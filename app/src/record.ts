@@ -211,7 +211,6 @@ export function log(type: string, data: Record<string, any> = {}) {
 }
 export const subscribe = (f: () => void) => { subs.add(f); return () => subs.delete(f); };
 export const useRecord = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => state);
-export const logLength = () => events.length;
 export const currentState = () => state;
 // everything that has happened in the open plan, oldest first (for the History list)
 export const currentEvents = () => { const sc = scope(events, state.current); return events.filter((e, i) => !e.type.startsWith('plan.') && e.type !== 'panel.name' && e.type !== 'fields.set' && (e.type === 'rewind' ? (e.plan || 'first') === state.current && state.rewinds.some((r) => r.k === e.k) : sc.counts(e, i))); };

@@ -1,0 +1,16 @@
+{
+  "entry": [
+    "helper/server.mjs",
+    "helper/start.mjs",
+    "scripts/*.mjs"
+  ],
+  "project": [
+    "src/**",
+    "helper/**",
+    "scripts/**"
+  ],
+  "ignoreDependencies": [
+    "@fontsource-variable/nunito"
+  ],
+  "ignoreExportsUsedInFile": true
+}

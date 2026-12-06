@@ -119,6 +119,11 @@ try:
         T(f"contract-{qid}-{L}").fill("Me"); T(f"contract-{qid}-{L}").press("Enter"); pg.wait_for_timeout(300); T(f"field-remove-{qid}").click(); pg.wait_for_timeout(300)
         ok("a removed question is listed under Removed", T(f"contract-{qid}-{L}").count()==0 and "Who checks it" in T("fields-gone").inner_text())
         T(f"field-restore-{qid}").click(); pg.wait_for_timeout(400); ok("and comes back with the answer it had", T(f"contract-{qid}-{L}").input_value()=="Me" and T("fields-gone").count()==0)
+        # ---- words on the chart can never run as code
+        pg.keyboard.press("Escape"); T("edit-Questions").click(); pg.wait_for_timeout(300); T("edit-name").fill('<img src=x onerror="window.__x=1">'); T("edit-name").press("Enter"); T("edit-about").fill('[tap me](javascript:window.__y=1) <script>window.__z=1</script>'); T("edit-about").press("Tab"); pg.wait_for_timeout(300); pg.keyboard.press("Escape")
+        T("btn-extra1").click(); pg.wait_for_timeout(1200)
+        ok("HTML typed into a step shows as plain words in the plan and never runs", pg.evaluate("[window.__x, window.__y, window.__z].every(v => v === undefined)") and T("plan").locator("img, script").count()==0 and "<img src=x" in T("plan").inner_text())
+        ok("a link in a step cannot carry code", all((h or "").startswith(("http","#","mailto")) for h in T("plan").locator("a").evaluate_all("els => els.map(e => e.getAttribute('href'))")))
         b.close(); ok("no page errors", not errs)
         if errs: print(errs[:3])
 finally: srv.terminate(); up.terminate()

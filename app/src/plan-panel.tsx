@@ -31,7 +31,10 @@ export function PlanPanel() {
       (a: any, b: any) => (order.get(a.id) ?? 999) - (order.get(b.id) ?? 999)
     );
     const md = toMarkdown(title, toSteps({ nodes, edges: (withEdits(surface, {}, rec.words).edges || []).map((x: any) => ({ ...x, data: { ...x.data, ...(rec.contracts[x.data?.id] ?? {}) } })), pins: rec.pins, fields: rec.fields, checks: rec.checks }), { simple });
-    return { html: marked.parse(md, { gfm: true }) as string, md };
+    // step names and write-ups come from the person or their AI; any HTML in them is shown as plain words, never run
+    const safe = md.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const html = (marked.parse(safe, { gfm: true }) as string).replace(/(href|src)="(?!https?:|mailto:|#)[^"]*"/gi, '$1="#"');
+    return { html, md };
   }, [surface, rec, simple]);
   // highlight any words in the plan, then ask about them in the same chat
   const art = useRef<HTMLElement>(null);

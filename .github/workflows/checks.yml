@@ -1,0 +1,117 @@
+# Runs on every push, every pull request, once a day, and whenever asked.
+# Other repos can use the same checks by pointing at this file (see "workflow_call").
+name: Checks
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 9 * * *"   # once a day, so a newly found hole in a library is caught even when nobody pushed
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets-and-libraries:
+    name: Leaked secrets, unsafe libraries, risky code
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Look for passwords and keys in the code and its history (gitleaks)
+        run: |
+          curl -sSL -o /tmp/gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+          /tmp/gitleaks git . --no-banner --redact
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Look for known holes in the libraries (npm audit)
+        working-directory: app
+        run: npm audit --omit=dev --audit-level=high
+      - name: Look for risky patterns in the code (semgrep)
+        run: |
+          pipx install semgrep
+          semgrep scan --config p/javascript --config p/nodejs --config p/secrets --metrics=off --error app/src app/helper
+
+  build-and-test:
+    name: Build, tidy-up checks, tests, break-in and random-abuse tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        working-directory: app
+        run: npm ci
+      - name: Types and build
+        working-directory: app
+        run: npx tsc --noEmit && npm run build
+      - name: Unused files, exports and libraries (knip)
+        working-directory: app
+        run: npx knip --no-progress
+      - name: Copy-pasted code (jscpd)
+        working-directory: app
+        run: npx jscpd src helper --min-lines 8 --threshold 1 --silent
+      - name: Browser for the tests
+        run: |
+          pip install playwright pillow
+          playwright install --with-deps chromium
+      - name: Chart-file checker used by one test (Archify)
+        run: git clone --depth 1 https://github.com/tt-a1i/archify /tmp/archify
+      - name: Every test, the break-in test and the random-abuse test
+        env:
+          ARCHIFY_BIN: /tmp/archify/archify/bin/archify.mjs
+        run: python3 tests/run_all.py
+      - name: Keep the pictures when something failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: audit-photos
+          path: docs/audit/photos
+          retention-days: 7
+
+  outside-scan:
+    name: Scan the running app from the outside (ZAP)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Build and start the app
+        working-directory: app
+        run: |
+          npm ci && npm run build
+          TREAT_ALL_AS_REMOTE=1 HOST=0.0.0.0 nohup node helper/server.mjs > /tmp/helper.log 2>&1 &
+          sleep 3 && curl -sf http://127.0.0.1:4317/api/health
+      - name: ZAP baseline scan (looks, does not attack)
+        run: |
+          mkdir -p zap && chmod 777 zap
+          docker run --network host -v "$PWD/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://127.0.0.1:4317 -r report.html -J report.json -a
+      - name: Keep the ZAP report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-report
+          path: zap
+          retention-days: 14

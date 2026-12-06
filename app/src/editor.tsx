@@ -13,6 +13,12 @@ import { Maximize, Plus, Minus, SquarePlus, Undo2, Redo2, Info, ChevronRight, X,
 import { Rectangle } from '@flowgram.ai/utils';
 import { useRecord, withEdits, startsFromSample } from './record';
 import '@flowgram.ai/free-layout-editor/index.css';
+import { PlaygroundDrag } from '@flowgram.ai/free-layout-editor';
+// The library scrolls the chart when something is dragged to its edge, but it assumes a mouse has moved first.
+// A finger or pen drag has no mouse move, so that step threw an error over and over. Skip it until there is one.
+{ const P: any = (PlaygroundDrag as any)?.prototype; const was = P?.fireScroll;
+  if (was && !P.__guarded) { P.__guarded = true; P.fireScroll = function (k: string, add: boolean) { if (!this._lastMouseMoveEvent) return; return was.call(this, k, add); }; } }
+
 import './chart.css';
 import chart from './generated/chart.json';
 import { toSurface, NARROW } from './archify-bridge';

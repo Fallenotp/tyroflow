@@ -5,8 +5,8 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { readFile, appendFile, mkdir, writeFile, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { randomBytes } from 'node:crypto';
-import { extname, join, normalize, dirname, basename, resolve as full } from 'node:path';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { extname, join, normalize, dirname, basename, sep, resolve as full } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'dist');
@@ -38,13 +38,15 @@ await loadCode();
 const isLocal = (req) => !process.env.TREAT_ALL_AS_REMOTE && !req.headers['x-forwarded-for'] && !req.headers['tailscale-user-login'] && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress || '');
 // Guessing is slowed down: after 8 wrong passcodes from one device, that device waits 5 minutes.
 const wrong = new Map();
-const who = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+// who is asking: the address added by the front door on this computer (the last one in the list), never one the sender typed themselves
+const who = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',').pop().trim();
+const same = (a, b) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
 const blocked = (req) => { const w = wrong.get(who(req)); return !!w && w.n >= 8 && Date.now() - w.at < 5 * 60000; };
 const allowed = (req) => {
   if (isLocal(req)) return true;
   if (blocked(req)) return false;
   const given = plain(req.headers['x-tyroflow-code']);
-  if (CODE && given && given === plain(CODE)) { wrong.delete(who(req)); return true; }
+  if (CODE && given && same(given, plain(CODE))) { wrong.delete(who(req)); return true; }
   if (given) { const w = wrong.get(who(req)); wrong.set(who(req), w && Date.now() - w.at < 5 * 60000 ? { n: w.n + 1, at: Date.now() } : { n: 1, at: Date.now() }); }
   return false;
 };
@@ -151,8 +153,18 @@ function ask({ message, context, sessionId, model, settings, connections, pictur
   });
 }
 
+// The page may only load its own files, and only talk to this helper. Nothing from other sites can run in it.
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+// Nothing sent to the helper may be bigger than this (a picture in the chat is the largest thing it ever gets).
+const MAX_BODY = 12 * 1024 * 1024;
+class TooBig extends Error {}
+const read = async (req, max = MAX_BODY) => { let body = '', n = 0; for await (const c of req) { n += c.length; if (n > max) throw new TooBig(); body += c; } return body; };
 const handle = async (req, res) => {
-  const send = (code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); res.end(body); };
+  const send = (code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'SAMEORIGIN', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin', 'permissions-policy': 'camera=(), geolocation=(), microphone=(self)', ...(type === 'text/html' ? { 'content-security-policy': CSP } : {}) }); res.end(body); };
+  try { return await route(req, res, send); }
+  catch (e) { try { send(e instanceof TooBig ? 413 : 400, JSON.stringify({ ok: false, error: e instanceof TooBig ? 'That is too big to send.' : 'Bad request' })); } catch {} }
+};
+const route = async (req, res, send) => {
   const okHere = allowed(req);
   if (req.url === '/api/health') return send(200, JSON.stringify({ ok: true, agent: 'Claude Code', locked: !okHere, wait: blocked(req), version: ABOUT.version, latest: LATEST && newer(LATEST, ABOUT.version) ? LATEST : '', repo: ABOUT.repo, ...(isLocal(req) ? { code: CODE, address: process.env.PUBLIC_URL || '' } : {}) }));
   if (req.url.startsWith('/api/') && !okHere) return send(blocked(req) ? 429 : 401, JSON.stringify({ ok: false, error: blocked(req) ? 'Too many wrong passcodes. Wait five minutes.' : 'Passcode needed.' }));
@@ -165,26 +177,25 @@ const handle = async (req, res) => {
     try { return send(200, JSON.stringify(await listFolders(new URL(req.url, 'http://x').searchParams.get('at') || ''))); } catch { return send(200, JSON.stringify({ ok: false, error: 'That folder cannot be opened.' })); }
   }
   if (req.url === '/api/folder/read' && req.method === 'POST') {
-    let body = ''; for await (const c of req) body += c;
+    const body = await read(req, 64 * 1024);
     try { return send(200, JSON.stringify(await readFolder(JSON.parse(body).path))); } catch { return send(200, JSON.stringify({ ok: false, error: 'That folder cannot be read.' })); }
   }
   if (req.url === '/api/log/count') return send(200, JSON.stringify({ count: (await readLog()).length }));
   if (req.url === '/api/log' && req.method === 'GET') return send(200, (await readLog()).join('\n'), 'text/plain');
   if (req.url === '/api/log' && req.method === 'POST') {
-    let body = '';
-    for await (const c of req) body += c;
-    try { JSON.parse(body); } catch { return send(400, JSON.stringify({ ok: false })); }
+    const body = await read(req, 1024 * 1024);
+    let ev; try { ev = JSON.parse(body); } catch { return send(400, JSON.stringify({ ok: false })); }
+    if (!ev || typeof ev !== 'object' || Array.isArray(ev) || typeof ev.type !== 'string') return send(400, JSON.stringify({ ok: false }));
     await mkdir(join(LOG, '..'), { recursive: true });
     await appendFile(LOG, body.replace(/\n/g, ' ') + '\n');
     return send(200, JSON.stringify({ ok: true, count: (await readLog()).length }));
   }
   if (req.url === '/api/chart' && req.method === 'POST') {
-    let body = ''; for await (const c of req) body += c;
+    const body = await read(req, 2 * 1024 * 1024);
     try { return send(200, JSON.stringify(await saveChart(JSON.parse(body)))); } catch (e) { return send(200, JSON.stringify({ ok: false, error: String(e.message || e) })); }
   }
   if (req.url === '/api/chat' && req.method === 'POST') {
-    let body = '';
-    for await (const c of req) body += c;
+    const body = await read(req);
     let j; try { j = JSON.parse(body); } catch { return send(400, JSON.stringify({ ok: false, error: 'Bad request' })); }
     if (!j.message || typeof j.message !== 'string') return send(400, JSON.stringify({ ok: false, error: 'No message' }));
     if (j.provider && j.provider.kind === 'openai' && j.provider.baseUrl && j.provider.model) return send(200, JSON.stringify(await askOther(j)));
@@ -193,9 +204,11 @@ const handle = async (req, res) => {
     if (picture) { try { await (await import('node:fs/promises')).unlink(picture); } catch {} }
     return send(200, JSON.stringify(answer));
   }
-  const path = normalize(decodeURIComponent((req.url || '/').split('?')[0])).replace(/^(\.\.[/\\])+/, '');
+  let raw = '/'; try { raw = decodeURIComponent((req.url || '/').split('?')[0]); } catch { return send(400, 'bad address', 'text/plain'); }
+  if (raw.includes('\0')) return send(400, 'bad address', 'text/plain');
+  const path = normalize(raw).replace(/^(\.\.[/\\])+/, '');
   const file = join(ROOT, path === '/' || path === '\\' ? 'index.html' : path);
-  if (!file.startsWith(ROOT)) return send(403, 'no', 'text/plain');
+  if (file !== ROOT && !file.startsWith(ROOT + sep)) return send(403, 'no', 'text/plain');
   try { send(200, await readFile(file), TYPES[extname(file)] || 'application/octet-stream'); }
   catch { try { send(200, await readFile(join(ROOT, 'index.html')), 'text/html'); } catch { send(404, 'not built', 'text/plain'); } }
 };

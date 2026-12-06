@@ -205,7 +205,7 @@ The [manual](docs/manual.md) lists every control.
 
 <p align="center">
 Before each release, a script presses every one of the 132 buttons and controls, checks that it did its job, and takes a picture.<br>
-Another 514 checks cover phones, tablets, touch, sync between devices, and the passcode lock.<br>
+Another 550 checks cover phones, tablets, touch, sync between devices, the passcode lock, a break-in test and a random-abuse test.<br>
 <a href="docs/audit/AUDIT.md"><b>See the pictures</b></a> &middot; <a href="tests">See the tests</a>
 </p>
 

@@ -2,7 +2,7 @@
 // Archify stays the source of truth; the drawing surface only supplies drag, draw and connect.
 import type { WorkflowJSON } from '@flowgram.ai/free-layout-editor';
 
-export const SCALE = 1.9; // Archify lays out in small drawing units; this is the on-screen size
+const SCALE = 1.9; // Archify lays out in small drawing units; this is the on-screen size
 export const NARROW = 560; // below this width the chart becomes a single column
 
 type Pt = [number, number];
