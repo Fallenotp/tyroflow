@@ -42,7 +42,11 @@ export const useKeepInView = (open: boolean, testid: string, pan: (dy: number) =
   if (!open || isPhone()) return;
   const t = setTimeout(() => {
     const el = document.querySelector<HTMLElement>(`[data-testid="${CSS.escape(testid)}"]`); if (!el) return;
-    const r = el.getBoundingClientRect(); const over = Math.min(r.bottom - (window.innerHeight - 16), r.top - 64);
+    const r = el.getBoundingClientRect();
+    // the buttons in the corner of the chart sit on top of cards, so a card under them is lifted clear
+    const bar = (el.closest('[data-testid="chart"]') || document).querySelector('.corner')?.getBoundingClientRect();
+    const floor = bar && r.right > bar.left && r.left < bar.right ? bar.top - 12 : window.innerHeight - 16;
+    const over = Math.min(r.bottom - floor, r.top - 64);
     if (over > 4) pan(over);
   }, 60);
   return () => clearTimeout(t);

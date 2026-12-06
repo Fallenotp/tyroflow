@@ -7,3 +7,8 @@ app/data/record*
 *.log
 .DS_Store
 app/data/
+/*.png
+/archify-out/
+/audit_photos/
+/gallery.py
+/shots*.py
