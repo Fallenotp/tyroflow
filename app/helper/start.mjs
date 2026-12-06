@@ -43,7 +43,8 @@ if (!flags.includes('--no-share') && !process.env.TAILSCALE_OFF) {
 if (address) process.env.PUBLIC_URL = address;
 process.env.PORT = String(PORT);
 
-// 3) the helper
+// 3) the helper (Node's own technical notes are kept out of the window: they mean nothing to the person starting it)
+process.removeAllListeners('warning'); process.on('warning', () => {});
 await import('./server.mjs');
 const health = await fetch(`http://127.0.0.1:${PORT}/api/health`).then((r) => r.json()).catch(() => ({}));
 say('');
