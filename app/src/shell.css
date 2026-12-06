@@ -1,0 +1,39 @@
+html, body, #root { height: 100%; margin: 0; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif; color: var(--text); -webkit-font-smoothing: antialiased; }
+.shell { display: flex; flex-direction: column; height: 100%; background: var(--bg); }
+.shell-bar { display: flex; align-items: center; gap: 4px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--hair); }
+.shell-bar button { min-height: 32px; border: 0; border-radius: 8px; padding: 0 12px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; touch-action: manipulation; transition: background 150ms; }
+.shell-bar button:hover { background: var(--bg); }
+.shell-bar button.on { background: var(--chip); color: var(--text); font-weight: 600; }
+.shell-bar button:focus-visible { outline: 2px solid var(--accent); }
+.shell-bar .spacer { flex: 1; }
+.shell-bar button.side { color: var(--faint); }
+.shell-bar button.icon { width: 32px; padding: 0; display: grid; place-items: center; }
+.shell.phone .shell-bar button.icon { width: 44px; }
+.shell-body { flex: 1; min-height: 0; display: flex; }
+.shell-pane { height: 100%; width: 100%; overflow: hidden; background: var(--panel); position: relative; }
+.shell-sep { width: 9px; flex: none; cursor: col-resize; background: var(--bg); position: relative; }
+.shell-sep::after { content: ''; position: absolute; top: 50%; left: 3px; width: 3px; height: 32px; margin-top: -16px; border-radius: 2px; background: var(--grip); }
+.shell-sep:hover::after, .shell-sep[data-separator="active"]::after { background: var(--accent); }
+.shell.phone .shell-body { display: block; }
+.shell.phone .shell-pane[hidden] { display: none; }
+.shell.phone .shell-bar .spacer { display: none; }
+.shell.phone .shell-bar { justify-content: space-around; gap: 0; border-bottom: 0; border-top: 1px solid var(--hair); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
+.shell.phone .shell-bar button { min-height: 44px; padding: 0 6px; font-size: 12px; }
+.placeholder { padding: 24px; color: var(--muted); font-size: 14px; }
+.placeholder h3 { margin: 0 0 8px; font-size: 16px; color: var(--text); }
+
+.shell-bar .brand { font-size: 13px; font-weight: 650; color: var(--text); margin: 0 12px 0 4px; white-space: nowrap; }
+
+.shell-bar { position: relative; }
+.shell-bar .plans-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--hair); max-width: 220px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-right: 8px; }
+.plans { position: absolute; left: 12px; top: calc(100% + 6px); z-index: 1200; width: min(340px, calc(100vw - 24px)); background: var(--chip); border: 1px solid var(--hair); border-radius: 14px; padding: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); }
+.shell.phone .plans { top: auto; bottom: calc(100% + 6px); }
+.plans-head { font-size: 12px; font-weight: 650; color: var(--muted); margin: 0 4px 8px; }
+.plans ul { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 2px; max-height: 45vh; overflow-y: auto; }
+.plans li { display: flex; align-items: center; gap: 2px; border-radius: 8px; }
+.plans li.on { background: var(--panel); }
+.plans li button { min-height: 40px; }
+.plans .plan-open { flex: 1; text-align: left; display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plans li input, .plans form input { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--text); background: var(--panel); border: 1px solid var(--hair); border-radius: 8px; padding: 8px 10px; }
+.plans form { display: flex; gap: 6px; }
+.plans form button { display: inline-flex; align-items: center; gap: 6px; background: var(--accent); color: #fff; font-weight: 600; white-space: nowrap; }

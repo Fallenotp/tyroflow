@@ -1,0 +1,205 @@
+// The small helper that runs on the Mac. No packages needed: plain Node.
+// 1) serves the app, 2) passes chat messages to the person's own Claude Code (their subscription),
+// the same way T3 Code and Orca do it: by driving the agent program already signed in on this computer.
+import http from 'node:http';
+import { spawn } from 'node:child_process';
+import { readFile, appendFile, mkdir, writeFile, readdir } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { randomBytes } from 'node:crypto';
+import { extname, join, normalize, dirname, basename, resolve as full } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'dist');
+const PORT = Number(process.env.PORT || 4317);
+const HOST = process.env.HOST || '127.0.0.1';
+// the record: one file, one line per action, shared by every device that opens the app
+const LOG = process.env.LOG_FILE || join(ROOT, '..', 'data', 'record.ndjson');
+const readLog = async () => { try { return (await readFile(LOG, 'utf8')).split('\n').filter(Boolean); } catch { return []; } };
+const CLAUDE = process.env.CLAUDE_BIN || 'claude';
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
+
+import { RULES } from '../src/rules.js';
+
+// A passcode protects the app from other devices. This computer itself never needs it.
+// It is made on first run and kept beside the record; nothing about the owner is written into the code.
+const CODE_FILE = join(LOG, '..', 'passcode.txt');
+let CODE = '';
+// New passcodes are 12 letters and numbers in three groups (no look-alikes such as 0/o or 1/l), easy to type on a phone.
+const ABC = 'abcdefghjkmnpqrstuvwxyz23456789';
+const newCode = () => Array.from(randomBytes(12), (b) => ABC[b % ABC.length]).join('').replace(/(.{4})(.{4})(.{4})/, '$1-$2-$3');
+const plain = (c) => String(c || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const saveCode = async () => { try { await mkdir(join(LOG, '..'), { recursive: true }); await writeFile(CODE_FILE, CODE + '\n'); } catch {} };
+const loadCode = async () => {
+  try { CODE = (await readFile(CODE_FILE, 'utf8')).trim(); } catch {}
+  if (!CODE) { CODE = newCode(); await saveCode(); }
+};
+await loadCode();
+// A request passed on by a secure front door on this computer (for example Tailscale's own HTTPS) comes from another device, so it needs the passcode too.
+const isLocal = (req) => !process.env.TREAT_ALL_AS_REMOTE && !req.headers['x-forwarded-for'] && !req.headers['tailscale-user-login'] && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress || '');
+// Guessing is slowed down: after 8 wrong passcodes from one device, that device waits 5 minutes.
+const wrong = new Map();
+const who = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+const blocked = (req) => { const w = wrong.get(who(req)); return !!w && w.n >= 8 && Date.now() - w.at < 5 * 60000; };
+const allowed = (req) => {
+  if (isLocal(req)) return true;
+  if (blocked(req)) return false;
+  const given = plain(req.headers['x-tyroflow-code']);
+  if (CODE && given && given === plain(CODE)) { wrong.delete(who(req)); return true; }
+  if (given) { const w = wrong.get(who(req)); wrong.set(who(req), w && Date.now() - w.at < 5 * 60000 ? { n: w.n + 1, at: Date.now() } : { n: 1, at: Date.now() }); }
+  return false;
+};
+
+// Which version this is, and whether a newer one is out. The check is one small public file; nothing about the person is sent.
+const VERSION_FILE = join(ROOT, '..', 'version.json');
+let ABOUT = { version: '0.0.0', repo: '' };
+try { ABOUT = { ...ABOUT, ...JSON.parse(await readFile(VERSION_FILE, 'utf8')) }; } catch {}
+const UPDATE_URL = process.env.UPDATE_URL || (ABOUT.repo ? `https://raw.githubusercontent.com/${ABOUT.repo}/main/app/version.json` : '');
+let LATEST = '';
+const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+const checkUpdate = async () => { if (!UPDATE_URL) return; try { const j = await (await fetch(UPDATE_URL, { signal: AbortSignal.timeout(8000) })).json(); if (j && typeof j.version === 'string' && /^\d+(\.\d+){0,2}$/.test(j.version)) LATEST = j.version; } catch {} };
+checkUpdate(); setInterval(checkUpdate, 24 * 3600 * 1000).unref();
+
+// Looking at folders on this computer, to start a plan from one. Names only, plus the folder's own read-me.
+const SKIP = new Set(['node_modules', 'dist', 'build', 'target', '__pycache__', 'venv', 'Library']);
+async function listFolders(at) {
+  const here = full(at || homedir());
+  const names = (await readdir(here, { withFileTypes: true })).filter((d) => d.isDirectory() && !d.name.startsWith('.')).map((d) => d.name).sort((a, b) => a.localeCompare(b));
+  return { ok: true, at: here, name: basename(here) || here, parent: dirname(here) !== here ? dirname(here) : '', folders: names.slice(0, 400) };
+}
+async function readFolder(at) {
+  const root = full(at); const files = []; let readme = '';
+  const walk = async (dir, depth) => {
+    let list = []; try { list = await readdir(dir, { withFileTypes: true }); } catch { return; }
+    for (const d of list.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (files.length >= 300 || d.name.startsWith('.') || SKIP.has(d.name)) continue;
+      const rel = join(dir, d.name).slice(root.length + 1);
+      if (d.isDirectory()) { files.push(rel + '/'); if (depth < 2) await walk(join(dir, d.name), depth + 1); }
+      else { files.push(rel); if (!readme && depth === 0 && /^readme(\.|$)/i.test(d.name)) { try { readme = (await readFile(join(dir, d.name), 'utf8')).slice(0, 6000); } catch {} } }
+    }
+  };
+  await walk(root, 0);
+  return { ok: true, name: basename(root), files, readme };
+}
+
+// Any model that speaks the common chat format: a local one (Ollama, LM Studio...) or an online one.
+async function askOther({ message, context, history, provider, image }) {
+  try {
+    const res = await fetch(provider.baseUrl.replace(/\/+$/, '') + '/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(provider.key ? { authorization: `Bearer ${provider.key}` } : {}) },
+      body: JSON.stringify({ model: provider.model, messages: [{ role: 'system', content: `${RULES}\n\n${context || ''}` }, ...(Array.isArray(history) ? history.slice(-6) : []), { role: 'user', content: image ? [{ type: 'text', text: message }, { type: 'image_url', image_url: { url: image } }] : message }] }),
+    });
+    const j = await res.json();
+    if (!res.ok) return { ok: false, error: (j.error && (j.error.message || j.error)) || `The model answered with an error (${res.status}).` };
+    const u = j.usage || {};
+    return { ok: true, text: j.choices?.[0]?.message?.content || '', tokens: { fresh: u.prompt_tokens || 0, cacheWrite: 0, cacheRead: 0, out: u.completion_tokens || 0 }, by: provider.model };
+  } catch (e) { return { ok: false, error: `Could not reach that model at ${provider.baseUrl}. ${e.message}` }; }
+}
+
+// The chart, written back as an Archify file (one per plan) and checked by Archify's own validator when it is on this computer.
+import { existsSync } from 'node:fs';
+const PLANS = join(LOG, '..', 'plans');
+const ARCHIFY = process.env.ARCHIFY_BIN || join(ROOT, '..', '..', 'refs', 'archify', 'archify', 'bin', 'archify.mjs');
+async function saveChart({ plan, doc }) {
+  const file = join(PLANS, `${String(plan || 'first').replace(/[^a-zA-Z0-9_-]/g, '')}.workflow.json`);
+  await mkdir(PLANS, { recursive: true }); await writeFile(file, JSON.stringify(doc, null, 1));
+  if (!existsSync(ARCHIFY)) return { ok: true, checked: false };
+  return new Promise((done) => {
+    const p = spawn('node', [ARCHIFY, 'validate', 'workflow', file, '--layout-json']); let out = '';
+    p.stdout.on('data', (d) => (out += d)); p.on('error', () => done({ ok: true, checked: false }));
+    p.on('close', () => { try { const j = JSON.parse(out); done({ ok: true, checked: true, passes: !!j.ok, problem: j.ok ? '' : (j.diagnostics?.[0]?.message || j.diagnostics?.[0]?.code || 'unknown') }); } catch { done({ ok: true, checked: false }); } });
+  });
+}
+
+// A picture sent with a message is put in a file just long enough for the AI to look at it, then removed.
+async function withPicture(image) {
+  const m = /^data:image\/(png|jpe?g|webp);base64,(.+)$/.exec(image || ''); if (!m) return null;
+  const dir = process.env.CHAT_CWD || join(LOG, '..'); await mkdir(dir, { recursive: true });
+  const file = join(dir, `picture-${Date.now()}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`);
+  await writeFile(file, Buffer.from(m[2], 'base64'));
+  return file;
+}
+function ask({ message, context, sessionId, model, settings, connections, picture }) {
+  return new Promise((resolve) => {
+    // with a picture, the AI is allowed one tool: reading that file
+    const args = ['-p', picture ? `${message}\n\n(The person attached a picture. Look at it first with the Read tool: ${picture})` : message, '--output-format', 'json', '--tools', picture ? 'Read' : '', ...(picture ? ['--allowedTools', 'Read'] : []), '--append-system-prompt', `${RULES}\n\n${context || ''}`];
+    // which of the person's own settings load: '' = none (cheapest), 'user' = their skills and CLAUDE.md
+    args.push('--setting-sources', settings || '');
+    // the person's connected tool servers are the biggest startup cost (measured: about 209,000 tokens with, about 3,500 without)
+    if (!connections) args.push('--strict-mcp-config');
+    if (model) args.push('--model', model);
+    if (sessionId) args.push('--resume', sessionId);
+    const child = spawn(CLAUDE, args, { cwd: process.env.CHAT_CWD || process.cwd(), env: process.env });
+    let out = '', err = '';
+    child.stdout.on('data', (d) => (out += d));
+    child.stderr.on('data', (d) => (err += d));
+    child.on('error', (e) => resolve({ ok: false, error: `Could not start Claude Code: ${e.message}` }));
+    child.on('close', () => {
+      try {
+        const r = JSON.parse(out);
+        const u = r.usage || {};
+        resolve({
+          ok: !r.is_error, text: r.result || '', sessionId: r.session_id,
+          error: r.is_error ? (r.result || 'Claude Code reported a problem.') : undefined,
+          tokens: { fresh: u.input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, out: u.output_tokens || 0 },
+          costUsd: r.total_cost_usd,
+        });
+      } catch {
+        resolve({ ok: false, error: (err || out || 'No answer came back from Claude Code.').slice(0, 400) });
+      }
+    });
+  });
+}
+
+const handle = async (req, res) => {
+  const send = (code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); res.end(body); };
+  const okHere = allowed(req);
+  if (req.url === '/api/health') return send(200, JSON.stringify({ ok: true, agent: 'Claude Code', locked: !okHere, wait: blocked(req), version: ABOUT.version, latest: LATEST && newer(LATEST, ABOUT.version) ? LATEST : '', repo: ABOUT.repo, ...(isLocal(req) ? { code: CODE, address: process.env.PUBLIC_URL || '' } : {}) }));
+  if (req.url.startsWith('/api/') && !okHere) return send(blocked(req) ? 429 : 401, JSON.stringify({ ok: false, error: blocked(req) ? 'Too many wrong passcodes. Wait five minutes.' : 'Passcode needed.' }));
+  // only this computer itself can make a new passcode; every other device then has to type the new one
+  if (req.url === '/api/passcode/new' && req.method === 'POST') {
+    if (!isLocal(req)) return send(403, JSON.stringify({ ok: false, error: 'Do this on the computer Tyroflow runs on.' }));
+    CODE = newCode(); await saveCode(); wrong.clear(); return send(200, JSON.stringify({ ok: true, code: CODE }));
+  }
+  if (req.url.startsWith('/api/folders')) {
+    try { return send(200, JSON.stringify(await listFolders(new URL(req.url, 'http://x').searchParams.get('at') || ''))); } catch { return send(200, JSON.stringify({ ok: false, error: 'That folder cannot be opened.' })); }
+  }
+  if (req.url === '/api/folder/read' && req.method === 'POST') {
+    let body = ''; for await (const c of req) body += c;
+    try { return send(200, JSON.stringify(await readFolder(JSON.parse(body).path))); } catch { return send(200, JSON.stringify({ ok: false, error: 'That folder cannot be read.' })); }
+  }
+  if (req.url === '/api/log/count') return send(200, JSON.stringify({ count: (await readLog()).length }));
+  if (req.url === '/api/log' && req.method === 'GET') return send(200, (await readLog()).join('\n'), 'text/plain');
+  if (req.url === '/api/log' && req.method === 'POST') {
+    let body = '';
+    for await (const c of req) body += c;
+    try { JSON.parse(body); } catch { return send(400, JSON.stringify({ ok: false })); }
+    await mkdir(join(LOG, '..'), { recursive: true });
+    await appendFile(LOG, body.replace(/\n/g, ' ') + '\n');
+    return send(200, JSON.stringify({ ok: true, count: (await readLog()).length }));
+  }
+  if (req.url === '/api/chart' && req.method === 'POST') {
+    let body = ''; for await (const c of req) body += c;
+    try { return send(200, JSON.stringify(await saveChart(JSON.parse(body)))); } catch (e) { return send(200, JSON.stringify({ ok: false, error: String(e.message || e) })); }
+  }
+  if (req.url === '/api/chat' && req.method === 'POST') {
+    let body = '';
+    for await (const c of req) body += c;
+    let j; try { j = JSON.parse(body); } catch { return send(400, JSON.stringify({ ok: false, error: 'Bad request' })); }
+    if (!j.message || typeof j.message !== 'string') return send(400, JSON.stringify({ ok: false, error: 'No message' }));
+    if (j.provider && j.provider.kind === 'openai' && j.provider.baseUrl && j.provider.model) return send(200, JSON.stringify(await askOther(j)));
+    const picture = j.image ? await withPicture(j.image).catch(() => null) : null;
+    const answer = await ask({ ...j, picture });
+    if (picture) { try { await (await import('node:fs/promises')).unlink(picture); } catch {} }
+    return send(200, JSON.stringify(answer));
+  }
+  const path = normalize(decodeURIComponent((req.url || '/').split('?')[0])).replace(/^(\.\.[/\\])+/, '');
+  const file = join(ROOT, path === '/' || path === '\\' ? 'index.html' : path);
+  if (!file.startsWith(ROOT)) return send(403, 'no', 'text/plain');
+  try { send(200, await readFile(file), TYPES[extname(file)] || 'application/octet-stream'); }
+  catch { try { send(200, await readFile(join(ROOT, 'index.html')), 'text/html'); } catch { send(404, 'not built', 'text/plain'); } }
+};
+// listens on this computer only, plus any extra address given (for example the Tailscale one, so the phone and tablet can reach it)
+for (const host of HOST.split(',').map((x) => x.trim()).filter(Boolean)) {
+  http.createServer(handle).listen(PORT, host, () => console.log(`Tyroflow on http://${host}:${PORT}`)).on('error', (e) => console.log(`could not listen on ${host}: ${e.message}`));
+}

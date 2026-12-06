@@ -1,0 +1,9 @@
+node_modules/
+dist/
+NOTES.md
+**/record.ndjson
+**/passcode.txt
+app/data/record*
+*.log
+.DS_Store
+app/data/

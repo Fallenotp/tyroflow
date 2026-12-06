@@ -1,0 +1,60 @@
+// What is on the chart right now, shared with the other panels so they update as the chart changes.
+import { useSyncExternalStore } from 'react';
+let current: any = { nodes: [], edges: [] };
+const subs = new Set<() => void>();
+export const setSurface = (json: any) => { current = json; subs.forEach((f) => f()); };
+export const useSurface = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => current);
+
+// Changes to the chart (from the + button or from the AI's reply) go through here, so they are logged and re-applied on reopening.
+let applier: ((op: any) => void) | null = null;
+export const registerApplier = (f: ((op: any) => void) | null) => { applier = f; };
+export const applyOp = (op: any) => applier?.(op);
+
+// Which drop-down is open. Only one at a time.
+let openId: string | null = null;
+const openSubs = new Set<() => void>();
+export const setOpen = (id: string | null) => { openId = id; openSubs.forEach((f) => f()); };
+export const useOpen = () => useSyncExternalStore((f) => { openSubs.add(f); return () => openSubs.delete(f); }, () => openId);
+export const isPhone = () => typeof window !== 'undefined' && window.innerWidth < 700;
+
+// Ask the frame to show a panel (used when you highlight words in the plan and want to talk about them).
+const showSubs = new Set<(id: string) => void>();
+export const onShow = (f: (id: string) => void) => { showSubs.add(f); return () => { showSubs.delete(f); }; };
+export const showPanel = (id: string) => showSubs.forEach((f) => f(id));
+
+// What happened the last time the chart was written back to its Archify file.
+let fileNote = '';
+const noteSubs = new Set<() => void>();
+export const setFileNote = (t: string) => { if (t !== fileNote) { fileNote = t; noteSubs.forEach((f) => f()); } };
+export const useFileNote = () => useSyncExternalStore((f) => { noteSubs.add(f); return () => noteSubs.delete(f); }, () => fileNote);
+
+// Send a message into the chat from elsewhere (used by "Ask the AI to fill these in").
+const askSubs = new Set<(t: string) => void>();
+export const onAsk = (f: (t: string) => void) => { askSubs.add(f); return () => { askSubs.delete(f); }; };
+let waiting = '', waitingSkill = '';
+export const askChat = (t: string, skill = '') => { waiting = t; waitingSkill = skill; askSubs.forEach((f) => f(t)); };
+// the chat takes the message when it is open and connected (it may still be opening when the message is sent)
+export const takeAsk = (): [string, string] => { const t: [string, string] = [waiting, waitingSkill]; waiting = ''; waitingSkill = ''; return t; };
+
+// A drop-down that opens near the bottom of the screen slides the chart up just enough to show all of itself.
+import { useEffect } from 'react';
+export const useKeepInView = (open: boolean, testid: string, pan: (dy: number) => void) => useEffect(() => {
+  if (!open || isPhone()) return;
+  const t = setTimeout(() => {
+    const el = document.querySelector<HTMLElement>(`[data-testid="${CSS.escape(testid)}"]`); if (!el) return;
+    const r = el.getBoundingClientRect(); const over = Math.min(r.bottom - (window.innerHeight - 16), r.top - 64);
+    if (over > 4) pan(over);
+  }, 60);
+  return () => clearTimeout(t);
+}, [open, testid]);
+
+// The Details panel shows a step, or its blank page (the AI writing on the page switches to the page).
+let pageView = false;
+const pageSubs = new Set<() => void>();
+export const setPageView = (v: boolean) => { if (v !== pageView) { pageView = v; pageSubs.forEach((f) => f()); } };
+export const usePageView = () => useSyncExternalStore((f) => { pageSubs.add(f); return () => pageSubs.delete(f); }, () => pageView);
+
+// Show the whole chart, from anywhere (used when the step list closes and before a picture is taken).
+let fitter: (() => void) | null = null;
+export const registerFit = (f: (() => void) | null) => { fitter = f; };
+export const fitChart = () => fitter?.();

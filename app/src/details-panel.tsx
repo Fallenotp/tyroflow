@@ -1,0 +1,94 @@
+// The Details panel: the full write-up of whichever step you last tapped, with more context than the quick drop-down.
+// When no step is chosen it is the blank page (which the AI can also write on).
+import { useEffect, useState } from 'react';
+import { Sparkles, Pencil, FileText, ArrowRight, Layers, X } from 'lucide-react';
+import { log, useRecord, withEdits } from './record';
+import { useSurface, setOpen, showPanel, askChat, usePageView, setPageView } from './live';
+import { Speak } from './speak';
+
+function FreePage({ id }: { id: string }) {
+  const rec = useRecord();
+  const text = rec.panelText[id] ?? '';
+  return (
+    <div className="freepage">
+      <textarea key={rec.current + ':' + text} data-testid={`page-${id}`} defaultValue={text} placeholder="A blank page. Write anything you want to keep with this plan. Tap a step on the chart to see its details here instead." aria-label="Blank page"
+        onBlur={(e) => { if (e.target.value !== text) log('panel.text', { id, text: e.target.value }); }} />
+    </div>
+  );
+}
+
+export function DetailsPanel({ id }: { id: string }) {
+  const rec = useRecord();
+  const surface = withEdits(useSurface(), rec.edits, rec.words);
+  const page = usePageView();
+  const [last, setLast] = useState<string | null>(null);
+  const p = rec.pointer;
+  useEffect(() => { if (p?.kind === 'box') { setLast(p.id); setPageView(false); } }, [p?.kind, p?.id]);
+  const node = (surface.nodes || []).find((n: any) => n.id === (p?.kind === 'box' ? p.id : last));
+  if (!node || page) {
+    return (
+      <div className="details-wrap">
+        {node && <div className="details-switch"><button data-testid="details-back" onClick={() => setPageView(false)}><ArrowRight size={14} strokeWidth={1.75} style={{ transform: 'scaleX(-1)' }} />Back to the details of "{node.data?.label}"</button></div>}
+        <FreePage id={id} />
+      </div>
+    );
+  }
+  const d = node.data || {}; const nid = node.id;
+  const nameOf = (x: string) => (surface.nodes || []).find((n: any) => n.id === x)?.data?.label ?? 'another step';
+  const ins = (surface.edges || []).filter((x: any) => x.targetNodeID === nid), outs = (surface.edges || []).filter((x: any) => x.sourceNodeID === nid);
+  const pins = rec.pins[nid] ?? [];
+  const child = rec.plans.find((x) => x.parent === rec.current && x.box === nid && !x.removed);
+  const detail = rec.edits[nid]?.detail ?? d.detail ?? '';
+  const status = d.status || 'todo';
+  const checks = rec.checks[nid] ?? [];
+  const fact = (x: any) => { const c: any = rec.contracts[x.data?.id] || {}; return (rec.fields || []).filter((f) => !f.off && !f.gone && c[f.id]).map((f) => `${f.id === 'goal' ? 'It is for' : f.id === 'grade' ? 'Good enough when' : f.id === 'onFail' ? 'If not' : f.label}: ${c[f.id]}.`).join(' '); };
+  const spoken = [`${d.label}.`, d.explanation, d.how && `How it works. ${d.how}`, d.watch && `Watch out for. ${d.watch}`, detail && `In detail. ${detail}`,
+    ...ins.map((x: any) => `It gets ${x.data?.label || 'its work'} from ${nameOf(x.sourceNodeID)}. ${fact(x)}`), ...outs.map((x: any) => `It gives ${x.data?.label || 'its work'} to ${nameOf(x.targetNodeID)}. ${fact(x)}`),
+    pins.length ? `It uses ${pins.join(', ')}.` : ''].filter(Boolean).join(' ');
+  const point = () => log('point', { kind: 'box', id: nid, label: d.label });
+  const ask = () => { point(); showPanel('chat'); askChat('Write this step up in full detail for me, in plain English, and put it on the step.', 'how'); };
+  return (
+    <div className="details-wrap">
+      <article className="details" data-testid="details" data-step={nid}>
+        <header>
+          <div><h1>{d.label}</h1>{d.sublabel && <p className="sub">{d.sublabel}</p>}</div>
+          <Speak text={spoken} label={`all the details of ${d.label}`} />
+        </header>
+        <p className="lead">{d.explanation || 'Nothing written about this step yet.'}</p>
+        {d.how && <><h2>How it works</h2><p>{d.how}</p></>}
+        {d.watch && <><h2>Watch out for</h2><p>{d.watch}</p></>}
+        <div className="status" role="group" aria-label="How far along this step is">
+          {([['todo', 'Not started'], ['doing', 'In progress'], ['done', 'Done']] as const).map(([v, t]) => (
+            <button key={v} data-testid={`status-${v}`} className={status === v ? `on ${v}` : ''} aria-pressed={status === v} onClick={() => status !== v && log('box.edit', { box: nid, fields: { status: v } })}>{t}</button>
+          ))}
+        </div>
+        <h2>Checklist{checks.length > 0 && ` (${checks.filter((c) => c.done).length} of ${checks.length} done)`}</h2>
+        <ul className="checks" data-testid="checks">
+          {checks.map((c) => (
+            <li key={c.id} className={c.done ? 'done' : ''}>
+              <label><input type="checkbox" checked={c.done} onChange={() => log('check.toggle', { id: c.id })} /><span>{c.text}</span></label>
+              <button aria-label={`Remove ${c.text}`} onClick={() => log('check.remove', { id: c.id })}><X size={12} strokeWidth={1.75} /></button>
+            </li>
+          ))}
+        </ul>
+        <form className="check-add" onSubmit={(e) => { e.preventDefault(); const i = (e.currentTarget.elements.namedItem('c') as HTMLInputElement); const v = i.value.trim(); if (v) { log('check.add', { box: nid, id: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, text: v }); i.value = ''; } }}>
+          <input name="c" data-testid="check-input" placeholder="Add something that has to be done, then Enter" aria-label="Add to the checklist" />
+        </form>
+        <h2>In detail</h2>
+        <textarea key={nid + ':' + detail} className="detail-text" data-testid="detail-text" defaultValue={detail} rows={Math.min(18, Math.max(4, Math.ceil(detail.length / 60) + detail.split('\n').length))}
+          placeholder="The fine detail of this step. Ask the AI to write it, or write your own."
+          onBlur={(e) => { if (e.target.value !== detail) log('box.edit', { box: nid, fields: { detail: e.target.value } }); }} />
+        {(ins.length > 0 || outs.length > 0) && <h2>What comes in and goes out</h2>}
+        {ins.map((x: any) => <div className="flowline" key={x.data?.id}><strong>From {nameOf(x.sourceNodeID)}:</strong> {x.data?.label || 'no words on the line yet'}{fact(x) && <span> {fact(x)}</span>}</div>)}
+        {outs.map((x: any) => <div className={`flowline${x.data?.role === 'error' ? ' bad' : ''}`} key={x.data?.id}><strong>{x.data?.role === 'error' ? 'Back to' : 'To'} {nameOf(x.targetNodeID)}:</strong> {x.data?.label || 'no words on the line yet'}{fact(x) && <span> {fact(x)}</span>}</div>)}
+        {pins.length > 0 && <><h2>Uses</h2><ul className="pins read-pins">{pins.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
+        {child && <button className="plain-row" data-testid="details-inside" onClick={() => log('plan.open', { id: child.id })}><Layers size={14} strokeWidth={1.5} />Open the steps inside</button>}
+        <div className="card-foot">
+          <button data-testid="details-ask" onClick={ask}><Sparkles size={14} strokeWidth={1.5} />{detail ? 'Write it up again' : 'Ask the AI to write it up in detail'}</button>
+          <button data-testid="details-edit" onClick={() => { point(); showPanel('canvas'); setOpen(`edit:${nid}`); }}><Pencil size={14} strokeWidth={1.5} />Edit</button>
+          <button data-testid="details-page" onClick={() => setPageView(true)}><FileText size={14} strokeWidth={1.5} />Blank page</button>
+        </div>
+      </article>
+    </div>
+  );
+}

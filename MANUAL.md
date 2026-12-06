@@ -1,0 +1,233 @@
+# Tyroflow: every control, what it does, and whether it is tested
+
+117 automatic checks pass (frame 27, chart 23, dark/light 16, plan 18, details 33). Each row below is covered by at least one check.
+
+## Top bar (bottom bar on a phone)
+| Control | What it does | Tested |
+|---|---|---|
+| Chat | Shows or hides the chat panel (phone: switches to it) | yes |
+| Flowchart | Shows or hides the chart | yes |
+| Scratch pad | Shows or hides the scratch pad | yes |
+| Plan | Shows or hides the written plan | yes |
+| Panel | Shows or hides the spare empty panel (reserved) | yes |
+| Move chat to the right / left | Puts the chat on the other side (not on phone) | yes |
+| Sun / moon | Switches dark and light; remembered on this device | yes |
+| Bars between panels | Drag to resize; stops at a minimum; drag past it to close | yes |
+The last open panel cannot be closed.
+
+## Chart
+| Control | What it does | Tested |
+|---|---|---|
+| Click a box | Points the chat at that step; outlines it | yes |
+| Drag a box | Moves it; position kept when panels are resized | yes |
+| Small arrow on a box | Opens / closes the box's drop-down | yes |
+| Click the words on a line | Points the chat at that handoff and opens its card | yes |
+| + (corner) | Adds your own box (dotted) | yes |
+| Frame icon (corner) | Shows the whole chart | yes |
+Squeezing the chart panel re-arranges the boxes into one column; widening puts them back.
+
+## Box drop-down
+| Control | What it does | Tested |
+|---|---|---|
+| Speaker | Reads the box's name and explanation aloud; press again to stop | yes |
+| "Name a skill or tool" + Enter | Pins a skill or tool to the step; shows in the plan as "Uses" | yes |
+| x on a pinned item | Removes it | built, not separately tested |
+
+## Line (handoff) card
+| Control | What it does | Tested |
+|---|---|---|
+| What gets handed over | Shown, not editable here (it is the words on the line) | yes |
+| Goal of this handoff | Saved when you leave the field or press Enter; appears in the plan | yes |
+| Passing grade | Saved the same way; appears in the plan and the checklist; the line is marked as graded | yes |
+| If it fails | Saved the same way; appears in the plan | field tested, plan wording not separately |
+| Speaker | Reads the handoff aloud, including the passing grade | yes |
+| x | Closes the card | yes |
+
+## Chat panel
+| Control | What it does | Tested |
+|---|---|---|
+| "Talking about..." strip | Shows what you are pointing at | yes |
+| x on the strip | Stops pointing (back to the whole plan) | yes |
+| Message box | Disabled until the chat is connected on the Mac | n/a |
+
+## Scratch pad
+| Control | What it does | Tested |
+|---|---|---|
+| "Hold an idea" + Enter | Saves an idea, with what you were pointing at | yes |
+| Idea text | Editable; saved when you click away | yes |
+| x on an idea | Removes it | yes |
+
+## Plan panel
+Reads only. Rewrites itself when the chart, a handoff card or a pinned skill changes. Tested.
+
+## Saving
+Every action is one line in a single log. Closing and reopening rebuilds everything from it. Tested (held idea, pointer and passing grade all survive a reopen).
+
+
+## Added 2026-12-06 (all tested)
+
+| Control | Where | What it does |
+|---|---|---|
+| Plans button (shows the open plan's name) | left of the top bar | Opens the list of your plans |
+| A plan's name in the list | Plans list | Opens that plan; its chart, chats and notes come back as you left them |
+| Pencil | Plans list | Rename that plan |
+| Bin | Plans list | Remove that plan (hidden, still in the record) |
+| Name a new plan + New plan | Plans list | Starts a blank plan. This is also "start over" |
+| Redo (arrow next to Undo) | chart corner | Puts back the last thing Undo took away |
+| Name / One short line / What this is | a box's drop-down | Change the box's words |
+| Connect this step to | a box's drop-down | Draws a line from this box to the one you pick, no dragging |
+| Copy the plan | top of the Plan panel | Copies the whole written plan |
+| Save as a file | top of the Plan panel (not inside Claude) | Saves the plan as plan.md |
+| Who answers | chat settings (helper version) | Claude Code on this computer, or another model |
+| Its address / Model name / Key | chat settings, when "Another model" is chosen | Point the chat at any model that speaks the common chat format, such as a local one |
+| Passcode for your other devices | chat settings, on the computer running the helper | The code to type on a phone or tablet the first time |
+| Passcode box + Unlock | chat panel on another device | Lets that device in |
+| "i" button | chart corner | Opens the key: what every mark on the chart means, and whether the chart file was saved |
+| Break this into its own steps / Open the steps inside | a box's drop-down | Opens a chart that lives inside that box |
+| Trail (top left of the chart) | shown when you are inside a box | Click a name to go back out |
+| Small stacked mark on a box | on the box | This box has steps inside |
+| Amber dot on a line's words | on the line | That handoff has no passing grade yet |
+| "goes back if it fails" | under a red line's words | Where the work returns to when a check fails |
+| Dashed bands with a name | behind groups of boxes | Steps that belong to the same part of the plan |
+| Ask about the highlighted words | bottom of the Plan panel, after you highlight text | Opens the chat pointed at those words, with their own stored chat |
+
+## Moving around and arranging (added 2026-12-05, all tested on desktop, tablet and phone sizes)
+
+| What you do | What happens |
+|---|---|
+| Slide two fingers on a trackpad | The chart moves that way (left, right, up, down) |
+| Pinch on a trackpad, or pinch with two fingers on a tablet or phone | Zooms in or out, and stays there |
+| One finger on empty space (tablet, phone) | Slides the chart |
+| The "%" button in the corner | Back to regular size (100%) |
+| The square-corners button | Shows the whole chart |
+| Drag a box (mouse, finger or pen) | Moves the box. Where you put it is remembered |
+| Mouse: drag on empty space. Finger or pen: hold still on empty space until a small ring shows, then drag | Draws a pick box. Every step inside is picked |
+| Drag any picked box, or the frame around them | They all move together |
+| "Let go" in the note at the top, or tap empty space | Drops the pick |
+| Hover a box (or pick it) and drag from one of its dots to another box | Draws a line with an arrow. It is remembered |
+| Drag the arrow end of a line to another box | Moves the line there |
+| "add words" on a new line | Opens its handoff card so you can say what is passed along |
+| Handoff card: What is passed along | The words on the line. You can change them |
+| Handoff card: What it is for / How to tell it is good enough | Go into the written plan for whoever runs it |
+| Handoff card: If it is not good enough | Pick one. "Go back and do it again" also draws the red line back on the chart |
+| Handoff card: Ask the AI to fill these in | The chat opens on that handoff and the AI fills the card in |
+
+| Direction button (arrow in the chart corner) | chart corner | Switches the chart: automatic, top to bottom, left to right. The chart re-arranges itself |
+| Goes from / Goes to | handoff card | Moves the line to a different box. Its words and handoff are kept |
+| Move chat (small panel icon, top right) | top bar | Puts the chat on the other side |
+
+Every control was pressed once by the audit on 2026-12-05 (AUDIT.md, 75 of 75 work); photos are in audit_photos/.
+| A panel's name in the top switch: double-click (mouse) or press and hold (touch) | top bar | Rename that panel. The name follows you to your other devices |
+| The sliding highlight in the top switch | top bar | Shows which panel you are on (the last one you opened or touched) |
+| Pencil on a box | top right of every box | Rename the box right there |
+| The spare panel ("Panel", or whatever you rename it) | panel | A blank page to write on; kept with the plan |
+| "Back to ..." button on an empty chart | chart | Leaves an empty chart inside a box and returns to the plan |
+
+## Reading and editing are separate (2026-12-06, all tested)
+
+| What you do | What happens |
+|---|---|
+| Arrow on a box | Opens the reading card: what the step does, how it works, what to watch for, what it gets and gives, what it uses. Nothing to type in |
+| Speaker on the reading card | Reads that whole card out loud |
+| Ask the AI to explain it | The AI writes the explanation onto the step, using the whole "how" skill, in plain English |
+| Double-click a box (mouse), tap it twice or press and hold (finger, pen), the pencil, or Edit on the reading card | Opens the edit card: name, small line under the name, the explanation, skills and tools, connect, steps inside, remove |
+| Click the words on a line | Opens the handoff to read |
+| Double-click the words, press and hold them, or Edit | Opens the handoff edit card |
+| Click or tap anywhere outside a card, press Escape, or zoom the chart a good way | Closes the card |
+| Two fingers moving together (tablet, phone) | Slides the chart, also while pinching |
+| Pinch on a trackpad (iPad, Safari) | Zooms the chart, not the page |
+| Finger or pen on a box, then move | Drags the box; if it is one of a picked group, the whole group |
+| Drag a panel's name in the top switch | top bar | Moves that panel left or right. The order is remembered on that device. (Replaces the old "move chat" button) |
+| Kind of line (its colour) | handoff edit card | Normal grey, red "goes back if it fails", amber "only sometimes", blue "in the background", green "sends an answer back" |
+| Tap or click empty chart | chart | Closes any card, lets go of picked boxes, and stops pointing the chat at a step |
+| Tap between picked boxes (on their frame) or on one box | chart | Lets go of the picked group |
+| Highlight words in the Plan | Plan panel | "Ask about the highlighted words" appears right under them |
+| Details tab (the old spare panel) | top bar | Shows everything about the step you last tapped: what it does, how it works, what to watch for, the long write-up, what comes in and goes out, what it uses |
+| In detail box | Details panel | The long write-up of the step. Type your own, or let the AI write it |
+| Ask the AI to write it up in detail | Details panel | The AI writes the long version onto the step, using the whole how skill |
+| Speaker | Details panel | Reads all of it out loud, in pieces so long write-ups are not cut off |
+| Blank page / Back to the details | Details panel | Switches between the step and the free page |
+| Minus, %, plus | chart corner | Zoom out, back to 100%, zoom in |
+| Question mark on a box | bottom right of every box | Opens the short explanation card (it used to be a down arrow) |
+| Square with a plus | chart corner | Adds your own box (it used to be a plain plus) |
+| List button (bottom left of the chart) | chart | Slides out the list of steps, in order |
+| A step in the list | step list | Points the chat at that step, slides the chart to it, and opens the same explanation its box gives |
+| Speaker in an open step | step list | Reads that explanation out loud |
+| Open its details | step list | Opens the Details panel for that step |
+| Edit | step list | Opens that step's edit card and tucks the list away |
+| X | step list | Tucks the list away |
+| Shape (in the edit card) | edit card | "A step" or "A yes-or-no question". A question is drawn as a diamond |
+| How far along (edit card) / Not started, In progress, Done (Details) | edit card, Details panel | Marks the step. In progress shows a ring on the box, Done shows a green tick |
+| Checklist | Details panel | Things that have to be done in this step. Add, tick off, remove. The AI can write it too |
+| "1 of 8 done" | top of the step list | How many steps are marked done |
+| "The plan splits here" and 3a, 3b | step list | Steps on the same level are branches |
+| "Not connected to anything yet" | bottom of the step list | Boxes with no lines |
+| History | Plans list | Everything that has happened in this plan, newest first, in plain words |
+| Go back to before this | History | Takes the chart back to just before that change. Redo brings it forward again |
+| Save the chart as a picture | Plans list | Downloads a PNG of the chart |
+
+## Pictures in the chat
+
+- Tap the picture button left of the text box (or paste a picture). A small copy appears above the text box. Tap the x on it to take it off.
+- Send with or without words. The AI looks at the picture and answers.
+- Big pictures are shrunk before sending. Only a small copy is kept in your record; the full picture is not stored.
+- With Claude Code on your computer, the picture is put in a file just long enough for the AI to read it, then removed.
+
+## The questions on a handoff
+
+Every line has "What is passed along" plus a set of questions. Out of the box: what it is for, how to tell it is good enough, and what happens if it is not.
+
+- Open a line's edit card (double tap or hold), then "Change the questions on every handoff".
+- Reword any question, give it an example answer, hide a built-in one with the eye, remove one of your own with the x, or add your own.
+- The questions are the same on every handoff in all your plans. Answers already written are kept if you hide or remove a question.
+- "Ask the AI to fill it in" now also names what is passed along and answers your own questions.
+
+## Saving inside the Claude app
+
+"Save as a file" (the plan) and "Save the chart as a picture" now work inside Claude too: Claude shows its own save sheet.
+
+## Starting Tyroflow (for anyone who downloads it)
+
+Double-click "Start Tyroflow" for your computer (Mac: .command, Windows: .bat, Linux: start-tyroflow.sh). It gets itself ready the first time, turns on a private address for your phone and tablet if Tailscale is on the computer, prints the address and passcode, and opens the app.
+
+## Passcode and address
+
+- Chat settings (the sliders button) show the address for your phone or tablet, the passcode, and the version.
+- "Make a new passcode" (tap twice) replaces it. Other devices must type the new one. Only the computer itself can do this.
+- New passcodes are three groups of four. Dashes and capitals do not matter when typing.
+- After 8 wrong passcodes a device waits five minutes.
+
+## Update notice
+
+When a newer version is out, a strip appears above the chat. Tap x to hide it for that version.
+
+## Plans: copies, bringing back, starting points
+
+In the Plans list:
+
+- The copy button makes a copy of a plan with everything in it, including charts inside steps. The copy then goes its own way.
+- A removed plan goes to "Removed plans". "Bring back" restores it.
+- "Start from writing": paste notes or an outline; your AI draws the chart.
+- "Start from a folder" (when opened from your computer): pick a folder; your AI charts what is in it from the file names and its read-me.
+
+## History: going back
+
+"Go back to before this" takes the whole plan back to that point: the chart, write-ups, handoffs, checklists and notes. The chat stays. "Bring it all back" undoes the going-back. Nothing is erased.
+
+## The written plan
+
+- Each step's status and checklist are now in the plan.
+- "Full version / Short version" switches between everything and just the steps with what each one does.
+
+## Saved picture
+
+"Save the chart as a picture" now trims the empty space around the chart.
+
+## Scratch pad
+
+- The picture button keeps a picture (camera, photos or a file). You can also paste one.
+- A web address typed on its own is kept as a link you can tap.
+
+## Handoff questions
+
+A question you removed is listed under "Removed" in the question list. Tap its name to bring it back with its answers.

@@ -1,0 +1,65 @@
+import subprocess, time, os, json, shutil, glob
+from playwright.sync_api import sync_playwright
+from PIL import Image
+D="/tmp/hmh-pf"; shutil.rmtree(D, ignore_errors=True); os.makedirs(D); Image.new("RGB",(2400,1800),(220,30,30)).save("/tmp/red.png")
+if os.path.exists("/tmp/tf_qid"): os.remove("/tmp/tf_qid")
+env=dict(os.environ, CLAUDE_BIN="/home/claude/flowchart-app/fake_claude.sh", PORT="4415", LOG_FILE=D+"/record.ndjson", CHAT_CWD=D)
+srv = subprocess.Popen(["node","app/helper/server.mjs"],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+mdl = subprocess.Popen(["python3","fake_model.py","4416"]); time.sleep(1.5); R=[]; errs=[]
+def ok(n,c): R.append(bool(c)); print(("PASS " if c else "FAIL ")+n)
+try:
+  with sync_playwright() as p:
+    b=p.chromium.launch(); pg=b.new_page(viewport={"width":1400,"height":880}, color_scheme="dark"); pg.set_default_timeout(8000); pg.on("pageerror", lambda e: errs.append(str(e)[:200]))
+    pg.goto("http://127.0.0.1:4415/"); pg.wait_for_timeout(3300); T=lambda s: pg.locator(f'[data-testid="{s}"]')
+    # ---- picture in the chat
+    ok("the chat has an Add a picture button", T("chat-attach").is_visible())
+    T("chat-file").set_input_files("/tmp/red.png"); pg.wait_for_timeout(900)
+    ok("the picture shows by the text box before it is sent, as in Claude", T("chat-pic").locator("img").is_visible() and T("chat-send").is_enabled())
+    T("chat-pic-remove").click(); pg.wait_for_timeout(200); ok("it can be taken off again", T("chat-pic").count()==0)
+    T("chat-file").set_input_files("/tmp/red.png"); pg.wait_for_timeout(900); T("chat-input").fill("what is in this picture?"); T("chat-send").click(); pg.wait_for_timeout(2500)
+    ok("the sent message shows the picture in the chat", T("msg-pic").count()==1 and T("chat-pic").count()==0)
+    ok("the AI gets the picture and answers about it", "red square" in T("msg-ai").last.inner_text())
+    args=open("/tmp/fake_claude_args.txt").read()
+    ok("Claude Code is allowed exactly one tool for it: reading that picture", "--tools Read" in args.replace("\n"," ") and "picture-" in args)
+    ok("the picture file is removed again once the AI has looked", glob.glob(D+"/picture-*")==[])
+    ev=[json.loads(x) for x in open(D+"/record.ndjson") if x.strip()]; m=[e for e in ev if e["type"]=="chat.msg" and e.get("pic")][0]
+    ok("only a small copy of the picture is kept in the record", m["pic"].startswith("data:image/jpeg") and len(m["pic"])<40000)
+    pg.reload(); pg.wait_for_timeout(3300); ok("the picture is still in the chat after reopening", T("msg-pic").count()==1)
+    T("chat-set-btn").click(); T("set-who").select_option("other"); T("other-url").fill("http://127.0.0.1:4416/v1"); T("other-model").fill("vision-test"); T("other-model").press("Tab"); T("chat-set-btn").click()
+    T("chat-file").set_input_files("/tmp/red.png"); pg.wait_for_timeout(900); T("chat-send").click(); pg.wait_for_timeout(1800)
+    req=json.load(open('/tmp/fake_model_req.json')); u=req["body"]["messages"][-1]["content"]
+    ok("another model gets the picture in the common format (and a picture can go without words)", isinstance(u,list) and u[1]["type"]=="image_url" and u[1]["image_url"]["url"].startswith("data:image/jpeg;base64,") and u[0]["text"]=="Look at this picture.")
+    w,h=Image.open(__import__("io").BytesIO(__import__("base64").b64decode(u[1]["image_url"]["url"].split(",")[1]))).size
+    ok("big pictures are shrunk before sending (longest side 1568)", max(w,h)==1568)
+    T("chat-set-btn").click(); T("set-who").select_option("claude-code"); T("chat-set-btn").click()
+    # ---- handoff questions
+    L="questions_to_steps"; T("btn-chat").click(); pg.wait_for_timeout(900)
+    T(f"line-{L}").dblclick(); pg.wait_for_timeout(400); T("fields-edit").click(); pg.wait_for_timeout(300)
+    ok("the handoff edit card has a place to change the questions", T("fields-setup").is_visible() and T("field-goal").count()==1)
+    T("field-new").fill("Who signs it off"); T("field-add").click(); pg.wait_for_timeout(500)
+    qid=pg.locator('.field-row').last.get_attribute("data-testid").replace("field-",""); open("/tmp/tf_qid","w").write(qid)
+    ok("you can add your own question", T(f"contract-{qid}-{L}").count()==1 and "Who signs it off" in T(f"linedrop-{L}").inner_text())
+    T(f"field-hint-{qid}").fill("a name"); T(f"field-label-{qid}").click(); pg.wait_for_timeout(400); ok("and give it an example that shows as a hint", T(f"contract-{qid}-{L}").get_attribute("placeholder")=="for example: a name")
+    T("field-label-goal").fill("Why this matters"); T(f"field-label-{qid}").click(); pg.wait_for_timeout(400); ok("a built-in question can be reworded", "Why this matters" in T(f"linedrop-{L}").locator("label").nth(1).inner_text())
+    T("contract-grade-"+L).fill("no open questions"); T("contract-grade-"+L).press("Enter"); pg.wait_for_timeout(300)
+    T("field-toggle-grade").click(); pg.wait_for_timeout(400); ok("a built-in question can be hidden", T("contract-grade-"+L).count()==0 and T("nograde-idea_to_questions").count()==0)
+    T("field-toggle-grade").click(); pg.wait_for_timeout(400); ok("showing it again brings back what was written", T("contract-grade-"+L).input_value()=="no open questions")
+    T(f"contract-{qid}-{L}").fill("Me"); T(f"contract-{qid}-{L}").press("Enter"); pg.wait_for_timeout(300); pg.keyboard.press("Escape")
+    T("line-idea_to_questions").dblclick(); pg.wait_for_timeout(400); ok("the new question is on every handoff, not just that one", T(f"contract-{qid}-idea_to_questions").count()==1); pg.keyboard.press("Escape")
+    T(f"line-{L}").click(); pg.wait_for_timeout(400); r=T(f"lineread-{L}").inner_text()
+    ok("the reading card shows your question and its answer", "Who signs it off" in r and "Me" in r and "Why this matters" in r)
+    # AI fills words + your own question
+    T(f"ai-fill-{L}").click(); pg.wait_for_timeout(2600)
+    args=open("/tmp/fake_claude_args.txt").read(); ok("the AI is told about your question", f"Who signs it off [question id {qid}]" in args)
+    ok("the AI now also names what the line passes along", "the clear answers" in T(f"line-{L}").inner_text())
+    T(f"line-{L}").click(); pg.wait_for_timeout(400); r=T(f"lineread-{L}").inner_text(); ok("and answers your own question too", "You" in r.split("Who signs it off")[1]); pg.keyboard.press("Escape")
+    T("btn-extra1").click(); pg.wait_for_timeout(1000); ok("your question and answer go into the written plan", "Who signs it off: You." in T("plan").inner_text()); T("btn-extra1").click(); pg.wait_for_timeout(800)
+    T(f"line-{L}").dblclick(); pg.wait_for_timeout(400); T("fields-edit").click(); T(f"field-remove-{qid}").click(); pg.wait_for_timeout(400)
+    ok("your own question can be removed", T(f"contract-{qid}-{L}").count()==0 and T("field-"+qid).count()==0)
+    ok("its old answer stays in the record", '"value":"You"' in open(D+"/record.ndjson").read())
+    pg.screenshot(path="s19_fields.png"); pg.reload(); pg.wait_for_timeout(3300); T(f"line-{L}").dblclick(); pg.wait_for_timeout(400)
+    ok("the reworded question is remembered after reopening", "Why this matters" in T(f"linedrop-{L}").inner_text())
+    b.close(); ok("no page errors", not errs)
+    if errs: print(errs[:3])
+finally: srv.terminate(); mdl.terminate()
+print(f"{sum(R)}/{len(R)} passed")

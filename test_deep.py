@@ -1,0 +1,68 @@
+import subprocess, time, os, json, shutil
+from playwright.sync_api import sync_playwright
+D="/tmp/hmh-deep"; shutil.rmtree(D, ignore_errors=True); os.makedirs(D)
+env=dict(os.environ, CLAUDE_BIN="/home/claude/flowchart-app/fake_claude.sh", PORT="4370", LOG_FILE=D+"/record.ndjson", ARCHIFY_BIN="/home/claude/refs/archify/archify/bin/archify.mjs")
+srv = subprocess.Popen(["node","app/helper/server.mjs"],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1.5); R=[]; errs=[]
+def ok(n,c): R.append(bool(c)); print(("PASS " if c else "FAIL ")+n)
+try:
+  with sync_playwright() as p:
+    b=p.chromium.launch(); pg=b.new_page(viewport={"width":1400,"height":850}, color_scheme="dark"); pg.set_default_timeout(7000); pg.on("pageerror", lambda e: errs.append(str(e)[:200]))
+    pg.goto("http://127.0.0.1:4370/"); pg.wait_for_timeout(3200); T=lambda s: pg.locator(f'[data-testid="{s}"]')
+    # bands, key, badges
+    bands=[x.inner_text() for x in pg.locator('[data-testid="band"]').all()]
+    ok("bands show which steps belong together (Planning, Building)", sorted(bands)==["Building","Planning"])
+    bb=pg.locator('[data-testid="band"]').first.bounding_box(); bx=T("box-Your idea").bounding_box()
+    ok("a band sits around its boxes", bb["x"]<bx["x"] and bb["y"]<bx["y"] and bb["x"]+bb["width"]>bx["x"]+bx["width"])
+    ok("the line that sends work back says so in plain words", T("badge-check_back").inner_text()=="goes back if it fails")
+    ok("handoffs with no passing grade carry a mark", T("nograde-idea_to_questions").count()==1)
+    T("line-idea_to_questions").dblclick(); T("contract-grade-idea_to_questions").fill("Clear enough to draw"); T("contract-grade-idea_to_questions").press("Enter"); pg.wait_for_timeout(400)
+    ok("the mark goes once a passing grade is set", T("nograde-idea_to_questions").count()==0); pg.keyboard.press("Escape"); T("line-idea_to_questions").dblclick()
+    T("key").click(); ok("the key explains every mark", T("mapkey").locator("li").count()==11 and "passing grade" in T("mapkey").inner_text())
+    pg.wait_for_timeout(1800)
+    ok("the chart is written back to its Archify file and passes Archify's check", "passes Archify" in T("file-note").inner_text())
+    f=json.load(open(D+"/plans/first.workflow.json"))
+    ok("that file holds the chart in Archify's format", f["schema_version"]==2 and len(f["nodes"])==6 and len(f["edges"])==6 and {l["label"] for l in f["lanes"]}=={"Planning","Building"})
+    T("key").click()
+    # a change on the chart reaches the file
+    T("edit-Steps").click(); T("edit-name").fill("Break it down"); T("edit-name").press("Enter"); T("drop-close").click(); T("add-box").click(); pg.wait_for_timeout(2600)
+    f=json.load(open(D+"/plans/first.workflow.json"))
+    ok("renaming a box and adding one both land in the file", any(n["label"]=="Break it down" for n in f["nodes"]) and len(f["nodes"])==7)
+    r=subprocess.run(["node","/home/claude/refs/archify/archify/bin/archify.mjs","validate","workflow",D+"/plans/first.workflow.json","--layout-json"],capture_output=True,text=True)
+    ok("Archify itself accepts the changed file", json.loads(r.stdout)["ok"])
+    # drilling
+    T("edit-Build a step").click(); pg.wait_for_timeout(300); T("drill-Build a step").click(); pg.wait_for_timeout(1300)
+    ok("breaking a box into its own steps opens an empty chart inside it", pg.locator(".box").count()==0 and T("trail").count()==1)
+    ok("the trail shows where you are", T("trail").inner_text().replace("\n","")=="Sample planBuild a step")
+    T("add-box").click(); pg.wait_for_timeout(600); T("add-box").click(); pg.wait_for_timeout(600); ok("you can add steps inside", pg.locator(".box").count()==2)
+    T("trail-0").click(); pg.wait_for_timeout(1300)
+    ok("the trail takes you back out", pg.locator(".box").count()==7 and T("trail").count()==0)
+    ok("the box now shows it has steps inside", T("inside-Build a step").count()==1)
+    T("edit-Build a step").click(); pg.wait_for_timeout(300); ok("its drop-down now says Open the steps inside", "Open the steps inside" in T("drill-Build a step").inner_text())
+    T("drill-Build a step").click(); pg.wait_for_timeout(1300); ok("going back in shows the steps you left there", pg.locator(".box").count()==2)
+    T("btn-plans").click(); ok("inner charts do not clutter the list of plans", pg.locator('[data-testid="plan-row"]').count()==1); T("btn-plans").click()
+    T("trail-0").click(); pg.wait_for_timeout(1200)
+    # highlight to ask
+    T("btn-chat").click(); T("btn-extra1").click(); pg.wait_for_timeout(900)
+    ok("no ask button until words are highlighted", T("plan-ask").count()==0)
+    pg.evaluate("""() => { const p=[...document.querySelectorAll('[data-testid=plan] p')].find(x=>x.textContent.length>40); const r=document.createRange(); r.selectNodeContents(p); const s=getSelection(); s.removeAllRanges(); s.addRange(r); window.__picked=p.textContent.trim(); }""")
+    pg.wait_for_timeout(400); ok("highlighting words in the plan offers to ask about them", T("plan-ask").count()==1)
+    sel=pg.evaluate("()=>{const r=getSelection().getRangeAt(0).getBoundingClientRect(); return [r.left,r.right,r.bottom]}"); ab=T("plan-ask").bounding_box()
+    ok("the Ask button appears right under the highlighted words", 0 <= ab["y"]-sel[2] <= 40 and sel[0]-200 < ab["x"]+ab["width"]/2 < sel[1]+200)
+    T("plan-ask").click(); pg.wait_for_timeout(700)
+    ok("asking opens the chat pointed at those words", T("pane-chat").is_visible() and "the words" in T("pointer").inner_text() and pg.evaluate("window.__picked").split(" ")[0] in T("pointer").inner_text())
+    T("chat-input").fill("what does this mean"); T("chat-send").click(); pg.wait_for_timeout(1500)
+    ev=[json.loads(x) for x in open(D+"/record.ndjson") if x.strip()]
+    ok("the highlighted words get their own chat", [e for e in ev if e["type"]=="chat.msg"][-1]["about"].startswith("text:"))
+    pg.screenshot(path="s9_desktop.png")
+    b.close()
+    # phone
+    b=p.chromium.launch(); pg=b.new_page(viewport={"width":390,"height":800}, color_scheme="dark"); pg.on("pageerror", lambda e: errs.append(str(e)[:200])); pg.goto("http://127.0.0.1:4370/"); pg.wait_for_timeout(3200); T=lambda s: pg.locator(f'[data-testid="{s}"]')
+    T("key").click(); kb=T("mapkey").bounding_box(); ok("on a phone the key fits the screen", kb["x"]>=0 and kb["x"]+kb["width"]<=390); T("key").click()
+    T("box-Build a step").click(); pg.wait_for_timeout(400); T("open-inside-Build a step").click(); pg.wait_for_timeout(1300)
+    ok("on a phone you can step inside a box and see the trail", pg.locator(".box").count()==2 and T("trail").is_visible())
+    pg.screenshot(path="s9_phone_inside.png")
+    b.close()
+    ok("no page errors", not errs)
+    if errs: print(errs[:3])
+finally: srv.terminate()
+print(f"{sum(R)}/{len(R)} passed")

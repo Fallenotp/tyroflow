@@ -1,0 +1,306 @@
+// Chat panel (talks to the person's own AI through the helper on their computer) and the scratch pad.
+import { useEffect, useRef, useState } from 'react';
+import { X, SlidersHorizontal, ArrowUp, Mic, ImagePlus, RefreshCw, Link2 } from 'lucide-react';
+import { cap, api, getCode, setCode } from './claude-runtime';
+import { onAsk, takeAsk, showPanel, setPageView } from './live';
+import { RULES } from './rules';
+import { HOW } from './how';
+import { log, useRecord, withEdits, currentState } from './record';
+import { useSurface, applyOp } from './live';
+
+const HOUR = 60 * 60 * 1000;
+const lsGet = (k: string, d: string) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
+const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
+
+// The packet the AI is handed: the real record for what you are pointing at, short cards for the rest. Built by code.
+function packet(rec: any, surface0: any) {
+  const surface = withEdits(surface0, rec.edits || {}, rec.words || {});
+  const nodes = surface.nodes || [], edges = surface.edges || [];
+  const name = (id: string) => nodes.find((n: any) => n.id === id)?.data?.label ?? id;
+  const lines: string[] = ['The plan so far, as short cards:'];
+  nodes.forEach((n: any, i: number) => lines.push(`${i + 1}. [id ${n.id}] ${n.data?.label}: ${n.data?.sublabel || ''}${n.data?.madeBy === 'human' ? ' (the person added this by hand; not worked out yet)' : ''}`));
+  const p = rec.pointer;
+  if (!p) lines.push('', 'The person is talking about the whole plan.');
+  else if (p.kind === 'box') {
+    const n = nodes.find((x: any) => x.id === p.id);
+    lines.push('', `The person is pointing at the step "${p.label}". Full record of that step:`, `What it is: ${n?.data?.explanation || 'not explained yet'}`);
+    if (rec.pins[p.id]?.length) lines.push(`Skills and tools pinned to it: ${rec.pins[p.id].join(', ')}`);
+    edges.filter((e: any) => e.sourceNodeID === p.id || e.targetNodeID === p.id).forEach((e: any) => {
+      const c = rec.contracts[e.data?.id] || {};
+      lines.push(`Handoff [id ${e.data?.id}] ${name(e.sourceNodeID)} -> ${name(e.targetNodeID)}: hands over "${e.data?.label}"${c.goal ? `; goal: ${c.goal}` : ''}${c.grade ? `; passing grade: ${c.grade}` : '; no passing grade yet'}${c.onFail ? `; if it fails: ${c.onFail}` : ''}`);
+    });
+  } else if (p.kind === 'text') {
+    lines.push('', `The person highlighted these words in the written plan and is asking about them: "${p.label}"`);
+  } else {
+    const e = edges.find((x: any) => x.data?.id === p.id); const c = rec.contracts[p.id] || {};
+    lines.push('', `The person is pointing at the handoff "${p.label}" [id ${p.id}]. Full record of that handoff:`, `What gets handed over: ${e?.data?.label}`, ...((rec.fields || []).filter((f: any) => !f.off && !f.gone).map((f: any) => `${f.id === 'goal' ? 'Goal' : f.id === 'grade' ? 'Passing grade' : f.id === 'onFail' ? 'If it fails' : `${f.label} [question id ${f.id}]`}: ${(c as any)[f.id] || 'not set'}`)));
+  }
+  const page = (rec.panelText?.extra2 || '').trim();
+  lines.push('', `The spare page is named "${rec.panelNames?.extra2 || 'Panel'}". ${page ? `It says:\n${page.length > 1500 ? page.slice(0, 1500) + ' …' : page}` : 'It is empty.'}`);
+  return lines.join('\n');
+}
+
+export function ChatPanel() {
+  const rec = useRecord();
+  const surface = useSurface();
+  const [ready, setReady] = useState<boolean | null>(null);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [showSet, setShowSet] = useState(false);
+  const [model, setModel] = useState(() => lsGet('flowchart.model', ''));
+  const [settings, setSettings] = useState(() => lsGet('flowchart.settings', ''));
+  const [connections, setConnections] = useState(() => lsGet('flowchart.connections', ''));
+  const end = useRef<HTMLDivElement>(null);
+  const [who, setWho] = useState(() => lsGet('tyroflow.who', 'claude-code'));      // which AI answers when opened from the helper
+  const [other, setOther] = useState(() => { try { return JSON.parse(lsGet('tyroflow.other', '{}')); } catch { return {}; } });
+  const [locked, setLocked] = useState(false);
+  const [info, setInfo] = useState<any>({});
+  const [sure, setSure] = useState(false);
+  const [hideNew, setHideNew] = useState(() => { try { return localStorage.getItem('tyroflow.update.hide') || ''; } catch { return ''; } });
+  const newCode = async () => { if (!sure) return setSure(true); setSure(false); try { const j = await api('/api/passcode/new', { method: 'POST' }).then((r) => r.json()); if (j.code) setShareCode(j.code); } catch {} };
+  const [code, setCodeText] = useState('');
+  const [shareCode, setShareCode] = useState('');
+  const [ask, setAsk] = useState<any>(null);      // Claude itself, when the app is opened inside Claude
+  const [mic, setMic] = useState<any>(null);      // dictation, when offered
+  const [hearing, setHearing] = useState(false);
+  const [stream, setStream] = useState('');
+  const p = rec.pointer;
+  const about = p ? `${p.kind}:${p.id}` : 'plan';
+  const shown = rec.chat.filter((m) => m.about === about);
+
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const s = await cap('sample');
+      if (!live) return;
+      if (s) { setAsk(() => s); setReady(true); }
+      else api('/api/health').then((r) => r.json()).then((j) => { if (!live) return; setReady(!!j.ok && !j.locked); setLocked(!!j.locked); setInfo(j); if (j.code) setShareCode(j.code); }).catch(() => live && setReady(false));
+      const d = await cap('dictation');
+      if (!live || !d) return;
+      try {
+        d.onFinal(({ text: t }: any) => setText((x) => (x ? x + ' ' : '') + t));
+        d.onState(({ state }: any) => setHearing(state === 'listening'));
+        setMic(() => d);
+      } catch {}
+    })();
+    return () => { live = false; };
+  }, []);
+  const cut = (s: string) => { const at = s.lastIndexOf('CHART:'); return (at >= 0 ? s.slice(0, at) : s).trim(); };
+  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [shown.length, busy]);
+
+  const send = async (given?: string, skill = '') => {
+    const extra = skill === 'how' ? `${HOW}\n\n` : '';
+    const sending = given ? null : pic;
+    const message = (given ?? text).trim() || (sending ? 'Look at this picture.' : ''); if (!message || busy || !ready) return;
+    setText(''); setPic(null); setBusy(true);
+    log('chat.msg', { who: 'you', text: message, about, ...(sending ? { pic: sending.thumb } : {}) });
+    // carry on in the same session while it is warm; start fresh with the packet after an hour away
+    const warm = rec.session && Date.now() - rec.sessionAt < HOUR;
+    try {
+      let r: any;
+      if (ask) {
+        // inside Claude: ask Claude directly. It has no memory, so it gets the rules, the packet and the last few lines.
+        const recent = shown.slice(-6).map((m) => `${m.who === 'you' ? 'Person' : 'You'}: ${m.text}`).join('\n');
+        const input = `${RULES}\n\n${extra}${packet(rec, surface)}\n\n${recent ? `What was said about this so far:\n${recent}\n\n` : ''}The person now says: ${message}`;
+        const tier = /haiku/.test(model) ? 'quick' : /opus|fable/.test(model) ? 'complex' : 'default';
+        try {
+          let images: Blob[] | undefined;
+          if (sending) { let can = false; try { can = !!(await ask.limits?.())?.images; } catch {} if (can) images = [sending.blob]; else throw { code: 'no_images' }; }
+          const out = await ask(sending ? `${input}\n\n(The person attached a picture with this message. Look at it.)` : input, { ...(images ? { images } : {}), cache: false, modelTier: tier, ...(model ? { model } : {}), onText: ({ text: t }: any) => setStream(cut(String(t || ''))) });
+          r = { ok: true, text: out.text, by: out.modelApplied };
+        } catch (e: any) {
+          r = { ok: false, error: e?.code === 'not_granted' ? 'Claude was not allowed to answer for this app.' : e?.code === 'rate_limited' ? 'Too many messages just now. Try again in a moment.' : e?.code === 'no_images' ? 'Pictures cannot be sent to Claude from here yet.' : '' };
+        }
+        setStream('');
+      } else {
+        const provider = who === 'other' && other.baseUrl && other.model ? { kind: 'openai', baseUrl: other.baseUrl, model: other.model, key: other.key || '' } : undefined;
+        const history = shown.slice(-6).map((m) => ({ role: m.who === 'you' ? 'user' : 'assistant', content: m.text }));
+        r = await api('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ message, context: extra + packet(rec, surface), sessionId: warm && !provider && !extra ? rec.session : undefined, model: model || undefined, settings, connections: connections === 'yes', provider, history, image: sending?.data }) }).then((x) => x.json());
+      }
+      if (r.ok) {
+        // the AI flags chart changes on a last line; code applies them, so nothing is written twice
+        let said = r.text as string; const at = said.lastIndexOf('CHART:');
+        if (at >= 0) {
+          try { const ops = JSON.parse(said.slice(at + 6).trim().replace(/^```(json)?|```$/g, '')); (Array.isArray(ops) ? ops : [ops]).forEach((op: any) => {
+            if (op?.op === 'explain') { const f: any = {}; (['about', 'how', 'watch', 'short', 'detail'] as const).forEach((k) => { if (op[k]) f[k] = String(op[k]); }); if (op.id && Object.keys(f).length) log('box.edit', { box: op.id, fields: f }); if (f.detail) { setPageView(false); showPanel('extra2'); } return; }
+            if (op?.op === 'checklist') { (Array.isArray(op.items) ? op.items : []).slice(0, 20).forEach((x: any, i: number) => x && log('check.add', { box: op.id, id: `c${Date.now().toString(36)}${i}`, text: String(x) })); return; }
+            if (op?.op === 'write_page') {
+              const old = currentState().panelText.extra2 || ''; const text = String(op.text ?? '');
+              log('panel.text', { id: 'extra2', text: op.add && old.trim() ? `${old.replace(/\s+$/, '')}\n\n${text}` : text });
+              if (op.name) log('panel.name', { id: 'extra2', name: String(op.name).slice(0, 30) });
+              setPageView(true); showPanel('extra2'); return;
+            }
+            if (op?.op === 'set_handoff') {
+              ([['goal', op.goal], ['grade', op.grade], ['onFail', op.fails]] as const).forEach(([f, v]) => v && log('contract.set', { line: op.line, field: f, value: String(v) }));
+              if (op.words) log('line.edit', { line: op.line, label: String(op.words).slice(0, 60) });
+              if (op.more && typeof op.more === 'object') Object.entries(op.more).forEach(([f, v]) => v && currentState().fields.some((x) => x.id === f) && log('contract.set', { line: op.line, field: f, value: String(v) }));
+              return;
+            }
+            log('chart.op', { op }); applyOp(op); }); } catch {}
+          said = said.slice(0, at).trim();
+        }
+        log('chat.msg', { who: 'ai', text: said, about, tokens: r.tokens, by: r.by }); if (r.sessionId) log('chat.session', { id: r.sessionId });
+      }
+      else log('chat.msg', { who: 'problem', text: `That did not go through. ${r.error || ''}`.trim(), about });
+    } catch { log('chat.msg', { who: 'problem', text: 'That did not go through. The helper on this computer did not answer.', about }); }
+    setBusy(false);
+  };
+
+  const sendRef = useRef(send); sendRef.current = send;
+  const [nudge, setNudge] = useState(0);
+  // a picture waiting to go with the next message: shrunk first so it is quick to send and cheap to read
+  const [pic, setPic] = useState<{ blob: Blob; thumb: string; data: string } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const takePic = async (f?: File | null) => {
+    if (!f || !f.type.startsWith('image/')) return;
+    try {
+      const img = await createImageBitmap(f);
+      const draw = (max: number, q: number) => { const k = Math.min(1, max / Math.max(img.width, img.height)); const cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k); cv.getContext('2d')!.drawImage(img, 0, 0, cv.width, cv.height); return { cv, url: cv.toDataURL('image/jpeg', q) }; };
+      const big = draw(1568, 0.85), small = draw(220, 0.7);
+      const blob: Blob = await new Promise((res) => big.cv.toBlob((b) => res(b!), 'image/jpeg', 0.85));
+      setPic({ blob, thumb: small.url, data: big.url });
+    } catch {}
+    if (fileRef.current) fileRef.current.value = '';
+  };
+  useEffect(() => onAsk(() => setNudge((n) => n + 1)), []);
+  useEffect(() => { if (!ready || busy) return; const t = setTimeout(() => { const [m, sk] = takeAsk(); if (m) sendRef.current(m, sk); }, 200); return () => clearTimeout(t); }, [ready, busy, nudge, about]);
+
+  return (
+    <div className="sidepane" data-testid="chat">
+      <div className="sidepane-body chat-body">
+        {!ask && info.latest && hideNew !== info.latest && (
+          <p className="update-strip" data-testid="update-strip">A newer Tyroflow is out ({info.latest}). {info.repo ? <a href={`https://github.com/${info.repo}`} target="_blank" rel="noreferrer">Get it</a> : 'Download it again from where you got it.'} Your plans are kept.
+            <button aria-label="Hide this" data-testid="update-hide" onClick={() => { setHideNew(info.latest); try { localStorage.setItem('tyroflow.update.hide', info.latest); } catch {} }}><X size={12} strokeWidth={2} /></button></p>
+        )}
+        {locked && info.wait && <p className="dim" data-testid="lock-wait">Too many wrong passcodes. Wait five minutes, then try again.</p>}
+        {ready === false && !locked && <p className="dim" data-testid="chat-off">The chat is not connected. It connects to your own AI when the app is opened from the helper on your computer.</p>}
+        {locked && (
+          <form className="lock" data-testid="lock" onSubmit={(e) => { e.preventDefault(); setCode(code.trim()); location.reload(); }}>
+            <p>This is someone's own Tyroflow. Enter the passcode shown in the app on their computer.</p>
+            <input className="chat-input" data-testid="lock-code" value={code} onChange={(e) => setCodeText(e.target.value)} placeholder="Passcode" aria-label="Passcode" />
+            <button type="submit" className="lock-go">Unlock</button>
+          </form>
+        )}
+        {ready && shown.length === 0 && (p
+          ? <p className="dim">{`Nothing said about ${p.kind === 'box' ? 'this step' : p.kind === 'text' ? 'these words' : 'this handoff'} yet.`}</p>
+          : <div className="hello" data-testid="hello"><h2>What do you want to make?</h2><p>Say it however it comes out. I will ask questions and draw it as we go.</p></div>)}
+        {shown.map((m, i) => (
+          <div key={i} className={`msg ${m.who}`} data-testid={`msg-${m.who}`}>
+            <div className="bubble">{(m as any).pic && <img className="sent" data-testid="msg-pic" src={(m as any).pic} alt="A picture you sent" />}{m.text}</div>
+            {!m.tokens && (m as any).by && <div className="cost">Answered by {String((m as any).by)}</div>}
+            {m.tokens && <div className="cost" data-testid="cost">{(m.tokens.fresh + m.tokens.cacheWrite).toLocaleString()} new, {m.tokens.cacheRead.toLocaleString()} reused, {m.tokens.out.toLocaleString()} written</div>}
+          </div>
+        ))}
+        {busy && <div className="msg ai"><div className={`bubble${stream ? '' : ' dim'}`} data-testid="streaming">{stream || 'Thinking…'}</div></div>}
+        <div ref={end} />
+      </div>
+      <div className="sidepane-foot">
+        {p ? (
+          <div className="pointer" data-testid="pointer">
+            <span>Talking about {p.kind === 'box' ? 'the step' : p.kind === 'text' ? 'the words' : 'the handoff'} <strong>{p.kind === 'text' && p.label.length > 70 ? p.label.slice(0, 70) + '…' : p.label}</strong></span>
+            <button aria-label="Stop pointing at this" onClick={() => log('point', { id: null })}><X size={14} strokeWidth={1.5} /></button>
+          </div>
+        ) : (
+          <div className="pointer none" data-testid="pointer">Talking about the whole plan. Click a box or a line to point at it.</div>
+        )}
+        {showSet && (
+          <div className="chat-set" data-testid="chat-settings">
+            {!ask && <label><span>Who answers</span>
+              <select value={who} data-testid="set-who" onChange={(e) => { setWho(e.target.value); lsSet('tyroflow.who', e.target.value); }}>
+                <option value="claude-code">Claude Code on this computer</option><option value="other">Another model (local or online)</option>
+              </select></label>}
+            {!ask && who === 'other' && (<>
+              <label><span>Its address</span><input data-testid="other-url" defaultValue={other.baseUrl || ''} placeholder="http://localhost:11434/v1" onBlur={(e) => { const o = { ...other, baseUrl: e.target.value.trim() }; setOther(o); lsSet('tyroflow.other', JSON.stringify(o)); }} /></label>
+              <label><span>Model name</span><input data-testid="other-model" defaultValue={other.model || ''} placeholder="for example llama3.2" onBlur={(e) => { const o = { ...other, model: e.target.value.trim() }; setOther(o); lsSet('tyroflow.other', JSON.stringify(o)); }} /></label>
+              <label><span>Key (if it needs one)</span><input data-testid="other-key" type="password" defaultValue={other.key || ''} onBlur={(e) => { const o = { ...other, key: e.target.value.trim() }; setOther(o); lsSet('tyroflow.other', JSON.stringify(o)); }} /></label>
+            </>)}
+            {!ask && info.address && <label><span>Address for your phone or tablet</span><input readOnly value={info.address} data-testid="share-address" onFocus={(e) => e.target.select()} /></label>}
+            {!ask && shareCode && <label><span>Passcode for your other devices</span><input readOnly value={shareCode} data-testid="share-code" onFocus={(e) => e.target.select()} /></label>}
+            {!ask && shareCode && <button type="button" className="quiet-row" data-testid="new-code" onClick={newCode}><RefreshCw size={14} strokeWidth={1.5} />{sure ? 'Tap again to confirm: your other devices will need the new one' : 'Make a new passcode'}</button>}
+            {!ask && info.version && <p className="dim" data-testid="version">Tyroflow {info.version}{info.latest ? `. Version ${info.latest} is out.` : ', up to date.'}{info.latest && info.repo ? <> <a href={`https://github.com/${info.repo}`} target="_blank" rel="noreferrer">Get it</a></> : null}</p>}
+            {(ask || who !== 'other') && <label><span>Model</span>
+              <select value={model} data-testid="set-model" onChange={(e) => { setModel(e.target.value); lsSet('flowchart.model', e.target.value); }}>
+                <option value="">Your usual one</option>
+                <option value="claude-fable-5-2">Claude Fable 5.2</option>
+                <option value="claude-opus-5-5">Claude Opus 5.5</option>
+                <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
+                <option value="claude-haiku-5-5">Claude Haiku 5.5</option>
+              </select></label>}
+            {!ask && who !== 'other' && <label><span>Load my skills and notes file</span>
+              <select value={settings} data-testid="set-settings" onChange={(e) => { setSettings(e.target.value); lsSet('flowchart.settings', e.target.value); }}>
+                <option value="">No (cheapest)</option><option value="user">Yes, mine</option><option value="user,project">Yes, mine and this project's</option>
+              </select></label>}
+            {!ask && who !== 'other' && <label><span>Use my connected tools</span>
+              <select value={connections} data-testid="set-connections" onChange={(e) => { setConnections(e.target.value); lsSet('flowchart.connections', e.target.value); }}>
+                <option value="">No (cheapest)</option><option value="yes">Yes (costs a lot more to start)</option>
+              </select></label>}
+          </div>
+        )}
+        {pic && <div className="chat-pic" data-testid="chat-pic"><img src={pic.thumb} alt="The picture you are about to send" /><button type="button" aria-label="Take the picture off" data-testid="chat-pic-remove" onClick={() => setPic(null)}><X size={12} strokeWidth={2} /></button></div>}
+        <form className="chat-row" onSubmit={(e) => { e.preventDefault(); send(); }}>
+          <button type="button" className="speak" aria-label="Chat settings" aria-expanded={showSet} data-testid="chat-set-btn" onClick={() => setShowSet((s) => !s)}><SlidersHorizontal size={16} strokeWidth={1.5} /></button>
+          <input ref={fileRef} type="file" accept="image/*" hidden data-testid="chat-file" onChange={(e) => takePic(e.target.files?.[0])} />
+          <button type="button" className="speak" aria-label="Add a picture" title="Add a picture" data-testid="chat-attach" disabled={!ready || busy} onClick={() => fileRef.current?.click()}><ImagePlus size={16} strokeWidth={1.5} /></button>
+          <input className="chat-input" data-testid="chat-input" value={text} onPaste={(e) => { const f = Array.from(e.clipboardData?.files || []).find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); takePic(f); } }} onChange={(e) => setText(e.target.value)} disabled={!ready || busy} placeholder={ready ? 'Type here' : 'Not connected'} aria-label="Message" />
+          {mic && (
+            <button type="button" className={`speak mic${hearing ? ' on' : ''}`} data-testid="chat-mic" aria-label={hearing ? 'Stop listening' : 'Talk instead of typing'} aria-pressed={hearing}
+              onClick={() => { if (hearing) mic.stop().catch(() => {}); else mic.start().catch(() => {}); }}><Mic size={16} strokeWidth={1.5} /></button>
+          )}
+          <button type="submit" className="send" data-testid="chat-send" aria-label="Send" disabled={!ready || busy || (!text.trim() && !pic)}><ArrowUp size={16} strokeWidth={2} /></button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// shrink a picture so it is light enough to keep in the record
+const shrink = async (f: Blob, max: number, q: number): Promise<string> => {
+  const img = await createImageBitmap(f); const k = Math.min(1, max / Math.max(img.width, img.height));
+  const cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+  cv.getContext('2d')!.drawImage(img, 0, 0, cv.width, cv.height); return cv.toDataURL('image/jpeg', q);
+};
+const isLink = (t: string) => /^https?:\/\/\S+$/i.test(t.trim());
+export function ScratchPad() {
+  const rec = useRecord();
+  const [text, setText] = useState('');
+  const file = useRef<HTMLInputElement>(null);
+  const add = () => {
+    const v = text.trim(); if (!v) return;
+    log('note.add', { id: `n${Date.now()}`, text: v, about: rec.pointer?.label, ...(isLink(v) ? { link: v } : {}) });
+    setText('');
+  };
+  const addPic = async (f?: Blob | null) => {
+    if (!f || !f.type.startsWith('image/')) return;
+    try { log('note.add', { id: `n${Date.now()}`, text: text.trim(), about: rec.pointer?.label, pic: await shrink(f, 640, 0.72) }); setText(''); } catch {}
+    if (file.current) file.current.value = '';
+  };
+  return (
+    <div className="sidepane" data-testid="scratch">
+      <div className="sidepane-body">
+        <h3>Scratch pad</h3>
+        {rec.notes.length === 0 && <p className="dim">Ideas you want to hold on to go here: words, pictures, or a web address. They stay until you remove them.</p>}
+        <ul className="notes">
+          {rec.notes.map((n) => (
+            <li key={n.id + n.text} data-testid="note">
+              {n.pic && <img className="note-pic" data-testid="note-pic" src={n.pic} alt={n.text || 'A picture you kept'} />}
+              {n.link && <a className="note-link" data-testid="note-link" href={n.link} target="_blank" rel="noreferrer"><Link2 size={14} strokeWidth={1.5} />{n.link.replace(/^https?:\/\//, '').slice(0, 60)}</a>}
+              {(!n.link || n.text !== n.link) && <textarea defaultValue={n.text} aria-label="Held idea" placeholder={n.pic ? 'Add a few words about this picture' : ''} rows={n.pic && !n.text ? 1 : Math.min(6, Math.max(2, Math.ceil(n.text.length / 38)))}
+                onBlur={(e) => { const v = e.target.value.trim(); if ((v || n.pic) && v !== n.text) log('note.edit', { id: n.id, text: v }); }} />}
+              <div className="note-foot">
+                <span className="dim">{n.about ? `About: ${n.about}` : 'About: the whole plan'}</span>
+                <button aria-label="Remove this idea" data-testid="note-remove" onClick={() => log('note.remove', { id: n.id })}><X size={14} strokeWidth={1.5} /></button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <form className="sidepane-foot chat-row" onSubmit={(e) => { e.preventDefault(); add(); }}>
+        <input ref={file} type="file" accept="image/*" hidden data-testid="note-file" onChange={(e) => addPic(e.target.files?.[0])} />
+        <button type="button" className="speak" aria-label="Add a picture" title="Add a picture (camera, photos or a file)" data-testid="note-attach" onClick={() => file.current?.click()}><ImagePlus size={16} strokeWidth={1.5} /></button>
+        <input className="chat-input" data-testid="note-input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Hold an idea or a web address, then Enter" aria-label="Hold an idea"
+          onPaste={(e) => { const f = Array.from(e.clipboardData?.files || []).find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); addPic(f); } }} />
+      </form>
+    </div>
+  );
+}
