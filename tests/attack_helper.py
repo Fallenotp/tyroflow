@@ -63,6 +63,8 @@ try:
     ok("half-finished and garbage connections do not crash it", alive())
     st,body,hd=call("GET","/",None,KEY); hd={k.lower():v for k,v in hd.items()}
     ok("pages carry the basic safety headers", hd.get("x-content-type-options")=="nosniff" and hd.get("x-frame-options")=="SAMEORIGIN" and "referrer-policy" in hd)
+    csp=hd.get("content-security-policy",""); parts={d.strip().split(" ")[0]: d.strip() for d in csp.split(";") if d.strip()}
+    ok("the page policy only lets the app's own scripts run: no inline scripts, no other sites, no wildcards", parts.get("script-src")=="script-src 'self'" and parts.get("default-src")=="default-src 'self'" and "*" not in csp and "unsafe-eval" not in csp and "https:" not in csp and parts.get("object-src")=="object-src 'none'")
     conns=[]; 
     for i in range(150):
         try: c=socket.create_connection(("127.0.0.1",PORT),timeout=5); c.send(b"POST /api/log HTTP/1.1\r\nHost: x\r\nContent-Length: 1000000\r\n\r\n"); conns.append(c)

@@ -4,3 +4,4 @@
 10094	IGNORE	(Base64 disclosure: the font is built into the style sheet as base64. Nothing secret.)
 10027	IGNORE	(Suspicious comments: licence comments inside the bundled libraries.)
 90005	IGNORE	(Sec-Fetch-Dest missing: about the scanner's own requests, not about the app.)
+10055	IGNORE	(CSP style-src unsafe-inline: the chart library adds its own style blocks while running, so styles cannot be locked further. Scripts stay locked; tests/attack_helper.py checks that.)
