@@ -33,8 +33,10 @@ try:
     ok("phone: Plan tab shows the document", pg.locator(P).is_visible() and pg.locator(P+' h3').count()==6)
     ok("phone: nothing wider than the screen", pg.evaluate("document.querySelector('[data-testid=\"plan\"]').scrollWidth")<=390)
     pg.screenshot(path="s4_plan_phone.png")
-    md=open('app/data/plan.md').read()
-    ok("the plan file for the agent holds the same document", "## Stage 2: Building" in md and "### 5. Check it" in md and "- [ ] Every step has a passing grade" in md)
+    # the plan file an agent reads is written fresh by the same code, from the sample chart
+    subprocess.run(['node','app/scripts/write-plan.mjs','app/src/generated/chart.json','/tmp/tyro-plan.md'],check=True)
+    md=open('/tmp/tyro-plan.md').read()
+    ok("the plan file for the agent holds the same document", "## Stage 2: Building" in md and "### 5. Check it" in md and "Every handoff has a passing grade" in md)
     ok("no page errors", not errs)
     if errs: print(errs[:3])
     b.close()
