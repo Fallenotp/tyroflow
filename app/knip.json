@@ -10,7 +10,9 @@
     "scripts/**"
   ],
   "ignoreDependencies": [
-    "@fontsource-variable/nunito"
+    "@fontsource-variable/nunito",
+    "gremlins.js",
+    "jscpd"
   ],
   "ignoreExportsUsedInFile": true
 }

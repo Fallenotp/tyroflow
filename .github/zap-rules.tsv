@@ -1,0 +1,6 @@
+# What the outside scan may ignore, and why. Everything else fails the check.
+10049	IGNORE	(Non-storable content: on purpose. The helper tells browsers not to keep copies of anything.)
+10109	IGNORE	(Modern web application: a note, not a problem.)
+10094	IGNORE	(Base64 disclosure: the font is built into the style sheet as base64. Nothing secret.)
+10027	IGNORE	(Suspicious comments: licence comments inside the bundled libraries.)
+90005	IGNORE	(Sec-Fetch-Dest missing: about the scanner's own requests, not about the app.)

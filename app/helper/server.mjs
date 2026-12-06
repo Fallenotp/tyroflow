@@ -154,13 +154,13 @@ function ask({ message, context, sessionId, model, settings, connections, pictur
 }
 
 // The page may only load its own files, and only talk to this helper. Nothing from other sites can run in it.
-const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
 // Nothing sent to the helper may be bigger than this (a picture in the chat is the largest thing it ever gets).
 const MAX_BODY = 12 * 1024 * 1024;
 class TooBig extends Error {}
 const read = async (req, max = MAX_BODY) => { let body = '', n = 0; for await (const c of req) { n += c.length; if (n > max) throw new TooBig(); body += c; } return body; };
 const handle = async (req, res) => {
-  const send = (code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'SAMEORIGIN', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin', 'permissions-policy': 'camera=(), geolocation=(), microphone=(self)', ...(type === 'text/html' ? { 'content-security-policy': CSP } : {}) }); res.end(body); };
+  const send = (code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'SAMEORIGIN', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp', 'cross-origin-opener-policy': 'same-origin', 'permissions-policy': 'camera=(), geolocation=(), microphone=(self)', ...(type === 'text/html' ? { 'content-security-policy': CSP } : {}) }); res.end(body); };
   try { return await route(req, res, send); }
   catch (e) { try { send(e instanceof TooBig ? 413 : 400, JSON.stringify({ ok: false, error: e instanceof TooBig ? 'That is too big to send.' : 'Bad request' })); } catch {} }
 };

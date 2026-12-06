@@ -64,10 +64,10 @@ jobs:
         run: npx tsc --noEmit && npm run build
       - name: Unused files, exports and libraries (knip)
         working-directory: app
-        run: npx knip --no-progress
+        run: npx --no-install knip --no-progress
       - name: Copy-pasted code (jscpd)
         working-directory: app
-        run: npx jscpd src helper --min-lines 8 --threshold 1 --silent
+        run: npx --no-install jscpd src helper --min-lines 8 --threshold 1 --silent
       - name: Browser for the tests
         run: |
           pip install playwright pillow
@@ -105,9 +105,9 @@ jobs:
           sleep 3 && curl -sf http://127.0.0.1:4317/api/health
       - name: ZAP baseline scan (looks, does not attack)
         run: |
-          mkdir -p zap && chmod 777 zap
+          mkdir -p zap && cp .github/zap-rules.tsv zap/rules.tsv && chmod -R 777 zap
           docker run --network host -v "$PWD/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
-            zap-baseline.py -t http://127.0.0.1:4317 -r report.html -J report.json -a
+            zap-baseline.py -t http://127.0.0.1:4317 -c rules.tsv -r report.html -J report.json -a
       - name: Keep the ZAP report
         if: always()
         uses: actions/upload-artifact@v4
