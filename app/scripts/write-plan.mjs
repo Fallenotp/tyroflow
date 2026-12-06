@@ -1,7 +1,9 @@
 // Writes the plan file an agent reads (Markdown), straight from the chart data. No AI.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { toSteps, toMarkdown } from '../src/plan-text.js';
-const doc = JSON.parse(readFileSync(process.argv[2] || 'data/plan.workflow.json', 'utf8'));
+// takes either the plain chart file or the app's own sample file (which wraps the chart together with its positions)
+const raw = JSON.parse(readFileSync(process.argv[2] || 'data/plan.workflow.json', 'utf8'));
+const doc = raw.doc || raw;
 const lanes = doc.lanes.map((l) => l.id);
 const laneLabel = Object.fromEntries(doc.lanes.map((l) => [l.id, l.label]));
 const nodes = [...doc.nodes]
