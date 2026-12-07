@@ -23,7 +23,7 @@ try:
     T("chat-settings-btn").click() if T("chat-settings-btn").count() else pg.locator('[aria-label*="ettings"]').first.click(); pg.wait_for_timeout(300)
     ok("the setting is in the chat settings, unticked", T("pdf-md").count()==1 and not T("pdf-md").is_checked() and T("pdf-md-key").count()==0)
     T("pdf-md").check(); pg.wait_for_timeout(200)
-    ok("turning it on shows the service, a place for the key, and what it sends out", T("pdf-md-via").input_value()=="datalab" and T("pdf-md-key").count()==1 and "is sent to Datalab" in T("pdf-md-note").inner_text())
+    ok("turning it on shows the service, a place for the key, and what it sends out", T("pdf-md-via").input_value()=="datalab" and T("pdf-md-key").count()==1 and "is sent to Datalab" in T("pdf-md-note").inner_text() and "about 86 out of 100" in T("pdf-md-note").inner_text())
     attach(); ok("on but with no key, nothing is sent out", seen()==[] and "Markdown by" not in T("chat-doc").inner_text())
     T("pdf-md-key").fill("good-key"); T("pdf-md-key").blur(); pg.wait_for_timeout(200); attach()
     s=seen(); ok("with a key, the PDF goes to Datalab in its most accurate mode", len(s)==1 and s[0]["service"]=="datalab" and s[0]["key"]=="good-key" and s[0]["pdf"] and s[0]["mode"] and s[0]["markdown"])

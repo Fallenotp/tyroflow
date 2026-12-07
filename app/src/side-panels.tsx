@@ -1,6 +1,6 @@
 // Chat panel (talks to the person's own AI through the helper on their computer) and the scratch pad.
 import { FileText } from 'lucide-react';
-import { readDoc, ACCEPT, DOC_MAX, tokensOf, CONVERTERS, type Doc, type Converter } from './read-file';
+import { readDoc, ACCEPT, DOC_MAX, CONVERTERS, type Doc, type Converter } from './read-file';
 import { useEffect, useRef, useState } from 'react';
 import { X, SlidersHorizontal, ArrowUp, Mic, ImagePlus, RefreshCw, Link2 } from 'lucide-react';
 import { cap, api, getCode, setCode } from './claude-runtime';
@@ -239,7 +239,7 @@ export function ChatPanel() {
                   <option value="datalab">{CONVERTERS.datalab} (most accurate found)</option><option value="mistral">{CONVERTERS.mistral}</option>
                 </select></label>
               <label><span>Your key for it</span><input data-testid="pdf-md-key" type="password" defaultValue={conv.key || ''} onBlur={(e) => saveConv({ ...conv, key: e.target.value.trim() })} /></label>
-              <p className="set-note" data-testid="pdf-md-note">Keeps headings and tables, and reads scanned pages. Each PDF you attach is sent to {CONVERTERS[conv.via || 'datalab']} to be converted. Turned off, Tyroflow reads the words itself on your device and sends nothing out.</p>
+              <p className="set-note" data-testid="pdf-md-note">Keeps headings and tables, and reads scanned pages. {(conv.via || 'datalab') === 'datalab' ? 'On olmOCR-Bench, an independent test, Datalab reports its model scores about 86 out of 100. ' : ''}Each PDF you attach is sent to {CONVERTERS[conv.via || 'datalab']} to be converted. Turned off, Tyroflow reads the words itself on your device and sends nothing out.</p>
             </>)}
             {!ask && info.address && <label><span>Address for your phone or tablet</span><input readOnly value={info.address} data-testid="share-address" onFocus={(e) => e.target.select()} /></label>}
             {!ask && shareCode && <label><span>Passcode for your other devices</span><input readOnly value={shareCode} data-testid="share-code" onFocus={(e) => e.target.select()} /></label>}
@@ -265,7 +265,7 @@ export function ChatPanel() {
         )}
         {fileNote && <p className="chat-note" data-testid="chat-file-note">{fileNote}</p>}
         {reading && <p className="chat-reading" data-testid="chat-reading">Reading the file…</p>}
-        {doc && <div className="chat-doc" data-testid="chat-doc"><FileText size={14} strokeWidth={1.75} /><span><strong>{doc.name}</strong><em>{doc.cut ? `The first ${DOC_MAX.toLocaleString()} of ${doc.chars.toLocaleString()} characters will be sent` : `${doc.chars.toLocaleString()} characters`}, about {tokensOf(doc.chars).toLocaleString()} tokens{doc.by ? `. Turned into Markdown by ${doc.by}` : ''}</em></span><button type="button" aria-label="Take the file off" data-testid="chat-doc-remove" onClick={() => setDoc(null)}><X size={12} strokeWidth={2} /></button></div>}
+        {doc && <div className="chat-doc" data-testid="chat-doc"><FileText size={14} strokeWidth={1.75} /><span><strong>{doc.name}</strong><em>{doc.cut ? `The first ${DOC_MAX.toLocaleString()} of ${doc.chars.toLocaleString()} characters will be sent` : `${doc.chars.toLocaleString()} characters`}{doc.by ? `. Turned into Markdown by ${doc.by}` : ''}</em></span><button type="button" aria-label="Take the file off" data-testid="chat-doc-remove" onClick={() => setDoc(null)}><X size={12} strokeWidth={2} /></button></div>}
         {pic && <div className="chat-pic" data-testid="chat-pic"><img src={pic.thumb} alt="The picture you are about to send" /><button type="button" aria-label="Take the picture off" data-testid="chat-pic-remove" onClick={() => setPic(null)}><X size={12} strokeWidth={2} /></button></div>}
         <form className="chat-row" onSubmit={(e) => { e.preventDefault(); send(); }}>
           <button type="button" className="speak" aria-label="Chat settings" aria-expanded={showSet} data-testid="chat-set-btn" onClick={() => setShowSet((s) => !s)}><SlidersHorizontal size={16} strokeWidth={1.5} /></button>

@@ -48,5 +48,3 @@ export async function readDoc(f: File, conv: Converter = {}, helper = true): Pro
   if (!text) throw new Error('empty');
   return { name: f.name, text: text.slice(0, DOC_MAX), chars: text.length, cut: text.length > DOC_MAX, by, note };
 }
-// a rough count, to show what an attachment costs before it is sent
-export const tokensOf = (chars: number) => { const t = Math.min(chars, DOC_MAX) / 4; return t < 100 ? Math.max(1, Math.round(t)) : Math.round(t / 100) * 100; };

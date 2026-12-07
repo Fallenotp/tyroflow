@@ -176,7 +176,7 @@ Every control was pressed once by the audit on 2026-12-05 (docs/audit/AUDIT.md);
 ## Files in the chat
 
 - The same button takes a PDF or a text file (notes, an outline, a spreadsheet saved as CSV, code).
-- The file's name appears above the text box with its size and about how many tokens it will cost. Tap the x to take it off.
+- The file's name appears above the text box with its size. Tap the x to take it off.
 - Only the words are sent, and only the first 20,000 characters of a long file. The chip tells you when a file is cut.
 - A scanned PDF has no words in it. Attach the page as a picture, or turn on the setting below.
 
@@ -184,6 +184,7 @@ Every control was pressed once by the audit on 2026-12-05 (docs/audit/AUDIT.md);
 
 - Turned off, Tyroflow reads the words of a PDF itself, on your device. Nothing is sent out. Tables come through as loose words and scanned pages cannot be read.
 - Turned on, each PDF you attach is sent to a conversion service, which sends back Markdown: headings and tables kept, scanned pages read. The chip says who converted it.
+- Datalab is the most accurate one found: on olmOCR-Bench, an independent test, Datalab reports its model scores about 86 out of 100.
 - Pick the service (Datalab or Mistral OCR) and paste your own key for it. You get the key from that service; both charge by the page past any free allowance they give.
 - If the service refuses the key or does not answer, Tyroflow reads the words itself and tells you.
 - The setting only appears when Tyroflow runs from your computer, not inside the Claude app.
