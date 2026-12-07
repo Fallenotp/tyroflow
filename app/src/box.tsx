@@ -41,7 +41,8 @@ export function Box({ data }: { data: any }) {
   const pins = rec.pins[id] ?? [];
   const surface = useSurface();
   const ed = rec.edits[id] || {};
-  data = { ...data, label: ed.name ?? data?.label, sublabel: ed.short ?? data?.sublabel, explanation: ed.about ?? data?.explanation, how: ed.how ?? data?.how, watch: ed.watch ?? data?.watch, shape: ed.shape ?? data?.shape, status: ed.status ?? data?.status };
+  data = { ...data, label: ed.name ?? data?.label, sublabel: ed.short ?? data?.sublabel, explanation: ed.about ?? data?.explanation, how: ed.how ?? data?.how, watch: ed.watch ?? data?.watch, shape: ed.shape ?? data?.shape, status: ed.status ?? data?.status, lane: ed.group !== undefined ? ed.group || undefined : data?.lane };
+  const groupNames = [...new Set((surface.nodes || []).map((n: any) => (rec.edits[n.id]?.group !== undefined ? rec.edits[n.id]?.group : n.data?.lane)).filter(Boolean))] as string[];
   const others = (surface.nodes || []).filter((n: any) => n.id !== id).map((n: any) => ({ id: n.id, name: rec.edits[n.id]?.name ?? n.data?.label }));
   const save = (field: string, v: string) => { const t = v.trim(); const key = field === 'name' ? 'label' : field === 'short' ? 'sublabel' : field === 'about' ? 'explanation' : field; if ((t || field === 'how' || field === 'watch') && t !== ((data as any)[key] || '')) log('box.edit', { box: id, fields: { [field]: t } }); };
   const connect = (to: string) => { if (!to) return; const op = { op: 'add_line', from: id, to, words: 'next' }; log('chart.op', { op }); applyOp(op); };
@@ -163,6 +164,7 @@ export function Box({ data }: { data: any }) {
           <label><span>Watch out for</span><input data-testid="edit-watch" defaultValue={data?.watch || ''} placeholder="anything that could go wrong" onBlur={(e) => save('watch', e.target.value)} onKeyDown={kd} /></label>
           <div className="pair">
             <label><span>Shape</span><select data-testid="edit-shape" value={data?.shape === 'decision' ? 'decision' : 'step'} onChange={(e) => log('box.edit', { box: id, fields: { shape: e.target.value } })}><option value="step">A step</option><option value="decision">A yes-or-no question</option></select></label>
+            <label><span>Group it belongs to</span><input data-testid="edit-group" list={`groups-${id}`} defaultValue={data?.lane || ''} placeholder="for example: Front end" onBlur={(e) => { const v = e.target.value.trim(); if (v !== (data?.lane || '')) log('box.edit', { box: id, fields: { group: v } }); }} onKeyDown={kd} /><datalist id={`groups-${id}`}>{groupNames.map((g) => <option key={g} value={g} />)}</datalist></label>
             <label><span>How far along</span><select data-testid="edit-status" value={data?.status || 'todo'} onChange={(e) => log('box.edit', { box: id, fields: { status: e.target.value } })}><option value="todo">Not started</option><option value="doing">In progress</option><option value="done">Done</option></select></label>
           </div>
           <div className="drop-head"><span>Skills and tools for this step</span></div>

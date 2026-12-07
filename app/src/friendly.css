@@ -65,7 +65,7 @@ html, body, #root { font-size: 15px; letter-spacing: 0.005em; }
 .trail, .picked, .mapkey, .plans { border: 0; border-radius: 16px; background: var(--chip); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22); }
 .trail { font-size: 14px; font-weight: 600; padding: 4px 12px; }
 .band { border: 0; border-radius: 22px; background: color-mix(in srgb, var(--text) 5%, transparent); }
-.band span { font-size: 12px; font-weight: 700; letter-spacing: 0.02em; left: 14px; top: 6px; }
+.band > span { font-size: 12px; font-weight: 700; letter-spacing: 0.02em; left: 14px; top: 6px; }
 .mapkey { padding: 16px 18px; font-size: 14px; }
 
 /* ---- drop-downs and sheets ---- */
@@ -348,3 +348,24 @@ html, body { position: fixed; inset: 0; overflow: hidden; width: 100%; height: 1
 .fields-gone { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
 .fields-gone button { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 10px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--muted); font: inherit; cursor: pointer; }
 .plan-tools button[aria-pressed="true"] { color: var(--accent); }
+
+/* ---- groups: named bands that can close into one block ---- */
+.band { pointer-events: none; }
+.band-name { position: absolute; left: 10px; top: 4px; display: inline-flex; align-items: center; gap: 5px; min-height: 22px; padding: 0 8px; border: 0; border-radius: 11px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 800; letter-spacing: 0.02em; white-space: nowrap; cursor: pointer; pointer-events: auto; }
+.band-name:hover, .band-name[aria-expanded="true"] { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+.group-card { position: absolute; left: 6px; top: 32px; width: 300px; max-width: none; transform: none !important; pointer-events: auto; z-index: 60; }
+.group-card .swatches { display: flex; gap: 8px; align-items: center; margin: 2px 0 10px; }
+.group-card .swatches button { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; display: grid; place-items: center; color: var(--muted); }
+.group-card .swatches button[aria-pressed="true"] { border-color: var(--text); }
+.group-card .swatches .none { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.groupblock { position: absolute; z-index: 40; box-sizing: border-box; border: 1.5px solid color-mix(in srgb, var(--text) 30%, transparent); border-radius: 22px; background: color-mix(in srgb, var(--tint) 16%, var(--bg)); color: var(--text); font: inherit; cursor: pointer; display: grid; place-items: center; overflow: hidden; padding: 0; }
+.groupblock:hover { background: color-mix(in srgb, var(--tint) 24%, var(--bg)); }
+.gb-in { display: grid; justify-items: center; gap: 3px; text-align: center; width: 210px; }
+.gb-in b { font-size: 18px; font-weight: 800; }
+.gb-in em { font-style: normal; font-size: 13px; color: var(--muted); }
+.gb-in small { font-size: 12px; color: var(--muted); }
+.gb-bar { display: block; width: 120px; height: 5px; margin-top: 4px; border-radius: 3px; background: color-mix(in srgb, var(--text) 14%, transparent); }
+.gb-bar i { display: block; height: 5px; border-radius: 3px; background: var(--tint); }
+.corner button[aria-pressed="true"] { color: var(--accent); }
+.k-check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.picked input { min-width: 0; width: 230px; border: 0; border-radius: 10px; padding: 6px 10px; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font: inherit; font-size: 13px; }

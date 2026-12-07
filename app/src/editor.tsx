@@ -9,7 +9,7 @@ import {
 import { createFreeLinesPlugin } from '@flowgram.ai/free-lines-plugin';
 import { LineLabel } from './line-card';
 import { createFreeSnapPlugin } from '@flowgram.ai/free-snap-plugin';
-import { Maximize, Plus, Minus, SquarePlus, Undo2, Redo2, Info, ChevronRight, X, ArrowRight, ArrowDown, ArrowDownRight } from 'lucide-react';
+import { Maximize, Plus, Minus, SquarePlus, Undo2, Redo2, Info, ChevronRight, X, ArrowRight, ArrowDown, ArrowDownRight, Boxes, FolderClosed, FolderOpen } from 'lucide-react';
 import { Rectangle } from '@flowgram.ai/utils';
 import { useRecord, withEdits, startsFromSample } from './record';
 import '@flowgram.ai/free-layout-editor/index.css';
@@ -23,7 +23,7 @@ import './chart.css';
 import chart from './generated/chart.json';
 import { toSurface, NARROW } from './archify-bridge';
 import { Box } from './box';
-import { setSurface, registerApplier, applyOp, setOpen, useOpen, useSurface, setFileNote, useFileNote, registerFit } from './live';
+import { setSurface, registerApplier, applyOp, setOpen, useOpen, useSurface, setFileNote, useFileNote, registerFit, useKeepInView } from './live';
 import { log, currentState, subscribe } from './record';
 
 const SIDES = ['left', 'right', 'top', 'bottom'] as const;
@@ -238,7 +238,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
         }
         doc.createWorkflowNodeByType('box', pos, {
           id: op.id,
-          data: { lane: after?.data?.lane, shape: op.shape === 'decision' ? 'decision' : undefined, label: op.name || 'New idea', sublabel: op.short || (op.by === 'human' ? 'Not worked out yet' : ''), explanation: op.about, kind: op.by === 'human' ? 'external' : 'backend', w: 175, madeBy: op.by === 'human' ? 'human' : 'ai' },
+          data: { lane: op.group || after?.data?.lane, shape: op.shape === 'decision' ? 'decision' : undefined, label: op.name || 'New idea', sublabel: op.short || (op.by === 'human' ? 'Not worked out yet' : ''), explanation: op.about, kind: op.by === 'human' ? 'external' : 'backend', w: 175, madeBy: op.by === 'human' ? 'human' : 'ai' },
         } as any);
       } else if (op.op === 'add_line') {
         const a = doc.getNode(op.from), b = doc.getNode(op.to);
@@ -375,7 +375,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
     const dn = (ev: PointerEvent) => { at = { x: ev.clientX, y: ev.clientY, t: ev.target }; };
     const upp = (ev: PointerEvent) => {
       const s = at; at = null; const t = s?.t as HTMLElement; if (!t?.closest || Math.hypot(ev.clientX - s.x, ev.clientY - s.y) > 8) return;
-      if (t.closest('.drop, .box, .line-anchor, .corner, .mapkey, .plans, .shell-bar, .picked, .trail, .details-wrap, .steplist, .steps-btn')) return;
+      if (t.closest('.drop, .box, .line-anchor, .band-name, .groupblock, .corner, .mapkey, .plans, .shell-bar, .picked, .trail, .details-wrap, .steplist, .steps-btn')) return;
       close();
       if (t.closest('.chart') && !t.closest('[class*="gedit-selector-bounds"]')) {
         if (ctx.selection.selection.length) { ctx.selection.selection = []; setPicked(0); }
@@ -423,6 +423,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
 
   // bands behind the boxes that belong together (Archify's lanes), drawn from where the boxes really are on screen
   const [bands, setBands] = useState<any[]>([]);
+  const closedRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     const measure = () => {
       const host = box.current; if (!host) return;
@@ -434,10 +435,51 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
         return { label, left: Math.round(l - h.left - pad), top: Math.round(t - h.top - pad * 1.4), width: Math.round(r - l + pad * 2), height: Math.round(b - t + pad * 2.4) };
       });
       setBands((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
+      // a closed group also hides the lines that run between its own steps (they would poke out from under the block)
+      const laneOf = new Map<string, string>(); host.querySelectorAll<HTMLElement>('.box[data-node-id]').forEach((el) => laneOf.set(el.dataset.nodeId || '', el.dataset.lane || ''));
+      host.querySelectorAll<HTMLElement>('.gedit-flow-activity-line').forEach((el) => { const a = laneOf.get(el.dataset.fromNodeId || ''), b2 = laneOf.get(el.dataset.toNodeId || ''); const hide = !!a && a === b2 && closedRef.current.has(a); if ((el.style.visibility === 'hidden') !== hide) el.style.visibility = hide ? 'hidden' : ''; });
     };
     const iv = setInterval(measure, 250); measure();
     return () => clearInterval(iv);
   }, [box]);
+
+  // ---- groups: the big parts of the plan. Each can be shown open (its steps) or closed (one block).
+  // "The big picture" closes them all at once; zooming far out does the same on its own.
+  const [big, setBig] = useState(false);
+  const [autoFar, setAutoFar] = useState(() => { try { return localStorage.getItem('tyroflow.groups.auto') !== '0'; } catch { return true; } });
+  const [groupName, setGroupName] = useState('');
+  const far = autoFar && ((tools as any).zoom || 1) < 0.3;
+  const seen = withEdits(surface, rec.edits);
+  const groupInfo = (label: string) => {
+    const mine = (seen.nodes || []).filter((n: any) => n.data?.lane === label);
+    const meta = rec.groups[label] || {};
+    return { meta, count: mine.length, done: mine.filter((n: any) => n.data?.status === 'done').length, closed: big || far || !!meta.closed };
+  };
+  const openGroup = anyOpen?.startsWith('group:') ? anyOpen.slice(6) : '';
+  closedRef.current = new Set(bands.filter((b) => groupInfo(b.label).closed).map((b) => b.label));
+  useKeepInView(!!openGroup, `groupcard-${openGroup}`, (dy) => ctx.playground.config.updateConfig({ scrollY: ctx.playground.config.config.scrollY + dy }));
+  // show one group's area filling the chart (used when a closed block is tapped from the big picture)
+  const zoomTo = (b: any) => {
+    const c = ctx.playground.config.config; const z = c.zoom || 1;
+    ctx.playground.config.fitView(new Rectangle((b.left + c.scrollX) / z - 40, (b.top + c.scrollY) / z - 60, b.width / z + 80, b.height / z + 120), false, 0);
+  };
+  const tapBlock = (b: any) => {
+    const g = groupInfo(b.label);
+    if (g.meta.closed && !big && !far) return log('group.set', { name: b.label, fields: { closed: false } });
+    if (g.meta.closed) log('group.set', { name: b.label, fields: { closed: false } });
+    setBig(false); zoomTo(b);
+  };
+  const renameGroup = (from: string, to: string) => {
+    if (!to || to === from) return;
+    (seen.nodes || []).filter((n: any) => n.data?.lane === from).forEach((n: any) => log('box.edit', { box: n.id, fields: { group: to } }));
+    log('group.rename', { from, to }); setOpen(`group:${to}`);
+  };
+  const groupPicked = () => {
+    const v = groupName.trim(); if (!v) return;
+    ctx.selection.selection.forEach((n: any) => n?.id && log('box.edit', { box: n.id, fields: { group: v } }));
+    setGroupName('');
+  };
+  const SWATCH = ['#64d2ff', '#30d158', '#ff9f0a', '#bf5af2', '#ff6482'];
 
   // write every change back to the chart's Archify file (only when the helper on the computer is there to hold the file)
   const edits = rec.edits, current = rec.current;
@@ -455,8 +497,41 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
 
   return (<>
     {pick && <div className={`pickbox${pick.armed ? ' armed' : ''}`} data-testid="pickbox" style={{ left: pick.left, top: pick.top, width: pick.width, height: pick.height }} />}
-    {picked > 0 && pickedByBox.current && <div className="picked" data-testid="picked">{picked === 1 ? '1 step picked. Drag it to move it.' : `${picked} steps picked. Drag any one of them to move them all.`} <button onClick={() => { ctx.selection.selection = []; setPicked(0); }}>Let go</button></div>}
-    {!anyOpen && bands.map((b) => <div key={b.label} className="band" data-testid="band" style={{ left: b.left, top: b.top, width: b.width, height: b.height }}><span>{b.label}</span></div>)}
+    {picked > 0 && pickedByBox.current && <div className="picked" data-testid="picked">{picked === 1 ? '1 step picked. Drag it to move it.' : `${picked} steps picked. Drag any one of them to move them all.`} <input data-testid="group-picked" value={groupName} onChange={(ev) => setGroupName(ev.target.value)} onKeyDown={(ev) => { ev.stopPropagation(); if (ev.key === 'Enter') groupPicked(); }} placeholder="Put in a group: type its name, Enter" aria-label="Put the picked steps in a group" /> <button onClick={() => { ctx.selection.selection = []; setPicked(0); }}>Let go</button></div>}
+    {bands.map((b) => {
+      const g = groupInfo(b.label); const tintOf = (a: number) => (g.meta.color ? `color-mix(in srgb, ${g.meta.color} ${a}%, transparent)` : undefined);
+      if (g.closed) return (
+        <button key={b.label} className="groupblock" data-testid={`groupblock-${b.label}`} style={{ left: b.left, top: b.top, width: b.width, height: b.height, borderColor: g.meta.color, ['--tint' as any]: g.meta.color || 'var(--muted)' }}
+          title="Open this group" onClick={() => tapBlock(b)}>
+          <span className="gb-in" style={{ transform: `scale(${Math.max(0.5, Math.min(1.6, Math.min(b.width / 230, b.height / 120)))})` }}>
+            <FolderClosed size={20} strokeWidth={1.5} />
+            <b>{b.label}</b>
+            {g.meta.about && <em>{g.meta.about}</em>}
+            <small>{g.count} {g.count === 1 ? 'step' : 'steps'} · {g.done} done</small>
+            <i className="gb-bar"><i style={{ width: `${g.count ? Math.round((g.done / g.count) * 100) : 0}%` }} /></i>
+          </span>
+        </button>
+      );
+      if (anyOpen && !openGroup) return null;
+      return (
+        <div key={b.label} className="band" data-testid="band" style={{ left: b.left, top: b.top, width: b.width, height: b.height, background: tintOf(9), boxShadow: g.meta.color ? `inset 0 0 0 1px ${tintOf(45)}` : undefined }}>
+          <button className="band-name" data-testid={`group-${b.label}`} aria-expanded={openGroup === b.label} title="About this group" style={{ color: g.meta.color }} onClick={() => setOpen(openGroup === b.label ? null : `group:${b.label}`)}><FolderOpen size={12} strokeWidth={1.75} />{b.label}</button>
+          {openGroup === b.label && (
+            <div className="drop edit group-card" data-testid={`groupcard-${b.label}`} style={{ left: Math.max(8 - b.left, Math.min(6, (box.current?.clientWidth || 9999) - b.left - 312)) }} onClick={(ev) => ev.stopPropagation()} onPointerDown={(ev) => ev.stopPropagation()} onMouseDown={(ev) => ev.stopPropagation()} onTouchStart={(ev) => ev.stopPropagation()} onWheel={(ev) => ev.stopPropagation()}>
+              <div className="drop-head"><span>This group</span><span className="drop-tools"><button className="speak" aria-label="Close" data-testid="group-close" onClick={() => setOpen(null)}><X size={16} strokeWidth={1.5} /></button></span></div>
+              <p className="dim">{g.count} {g.count === 1 ? 'step' : 'steps'}, {g.done} done. A group is one of the big parts of the plan. Closed, it shows as a single block.</p>
+              <label><span>Name</span><input data-testid="group-name" defaultValue={b.label} onKeyDown={(ev) => { ev.stopPropagation(); if (ev.key === 'Enter') (ev.target as HTMLInputElement).blur(); }} onBlur={(ev) => renameGroup(b.label, ev.target.value.trim())} /></label>
+              <label><span>What it is for (one line)</span><input data-testid="group-about" defaultValue={g.meta.about || ''} placeholder="for example: what people see and tap" onKeyDown={(ev) => { ev.stopPropagation(); if (ev.key === 'Enter') (ev.target as HTMLInputElement).blur(); }} onBlur={(ev) => { const v = ev.target.value.trim(); if (v !== (g.meta.about || '')) log('group.set', { name: b.label, fields: { about: v } }); }} /></label>
+              <div className="swatches" role="group" aria-label="Colour of this group">
+                {SWATCH.map((c) => <button key={c} aria-label={`Colour ${c}`} aria-pressed={g.meta.color === c} data-testid={`group-colour-${c.slice(1)}`} style={{ background: c }} onClick={() => log('group.set', { name: b.label, fields: { color: c } })} />)}
+                <button className="none" aria-label="No colour" aria-pressed={!g.meta.color} data-testid="group-colour-none" onClick={() => log('group.set', { name: b.label, fields: { color: '' } })}><X size={12} strokeWidth={2} /></button>
+              </div>
+              <div className="card-foot"><button data-testid="group-shut" onClick={() => { log('group.set', { name: b.label, fields: { closed: true } }); setOpen(null); }}><FolderClosed size={14} strokeWidth={1.5} />Close this group into one block</button></div>
+            </div>
+          )}
+        </div>
+      );
+    })}
     <StepList host={box as any} />
     {(surface.nodes || []).length === 0 && (
       <div className="empty-chart" data-testid="empty-chart">
@@ -487,7 +562,8 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
           <li><i className="k-line blue" />Blue: happens in the background while other steps carry on</li>
           <li><i className="k-line green" />Green: sends an answer back</li>
           <li><i className="k-dot" />This handoff has no passing grade yet</li>
-          <li><i className="k-band" />Steps that belong to the same part of the plan</li>
+          <li><i className="k-band" />A group: steps that belong to the same part of the plan. Tap its name to rename, colour or close it</li>
+          <li><label className="k-check"><input type="checkbox" data-testid="groups-auto" checked={autoFar} onChange={(ev) => { setAutoFar(ev.target.checked); try { localStorage.setItem('tyroflow.groups.auto', ev.target.checked ? '1' : '0'); } catch {} }} />Close every group into a block when zoomed far out</label></li>
           <li><i className="k-dir">↘</i>The arrow button in the corner switches the chart between left to right, top to bottom, and automatic</li>
           <li><i className="k-in" />This step has more steps inside. Open it from its drop-down</li>
         </ul>
@@ -515,6 +591,9 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
         <button className="zoom" aria-label="Back to regular size" title="Back to regular size (100%)" data-testid="zoom" onClick={() => ctx.playground.config.updateConfig({ zoom: 1 })}>{zoomNow}%</button>
         <button aria-label="Zoom in" title="Zoom in" data-testid="zoom-in" onClick={() => (tools as any).zoomin?.()}><Plus size={16} strokeWidth={1.75} /></button>
       </span>
+      {bands.length > 0 && <button aria-label={big ? 'Show the steps again' : 'The big picture: only the groups'} title={big ? 'Show the steps again' : 'The big picture: only the groups'} data-testid="overview" aria-pressed={big} onClick={() => { setBig((v) => !v); setOpen(null); setTimeout(() => fitRef.current(), 60); }}>
+        <Boxes size={18} strokeWidth={1.5} />
+      </button>}
       <button aria-label="Show the whole chart" title="Show the whole chart" data-testid="fit" onClick={() => fit()}>
         <Maximize size={18} strokeWidth={1.5} />
       </button>

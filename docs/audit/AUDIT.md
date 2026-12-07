@@ -1,6 +1,6 @@
 # Tyroflow: every control pressed once
 
-132 controls pressed, 132 work, 0 failed. Page errors: 0.
+145 controls pressed, 145 work, 0 failed. Page errors: 0.
 
 Controls seen on screen but not pressed in this run: from-check_back, kind-check_back, to-check_back.
 
@@ -131,10 +131,23 @@ Controls seen on screen but not pressed in this run: from-check_back, kind-check
 | 123 | Handoff card | Goes from | Moves the other end | works | docs/audit/photos/123_goes_from.png |
 | 124 | Handoff card | Remove this line | Removes the line | works | docs/audit/photos/124_remove_this_line.png |
 | 125 | Handoff card | Close (x) | Closes the card | works | docs/audit/photos/125_close_(x).png |
-| 126 | Handoff card | Change the questions on every handoff | Opens the list of questions | works | docs/audit/photos/126_change_the_questions_on_every_handoff.png |
-| 127 | Questions | Add your own question | Adds a question to every handoff | works | docs/audit/photos/127_add_your_own_question.png |
-| 128 | Questions | Eye on a built-in question | Hides it, then shows it again | works | docs/audit/photos/128_eye_on_a_built-in_question.png |
-| 129 | Questions | Eye again | Shows the question again | works | docs/audit/photos/129_eye_again.png |
-| 130 | Questions | x on your own question | Removes it into the Removed row | works | docs/audit/photos/130_x_on_your_own_question.png |
-| 131 | Questions | A removed question's name | Brings it back | works | docs/audit/photos/131_a_removed_question's_name.png |
-| 132 | Questions | x again, then Done | Removes it and closes the list | works | docs/audit/photos/132_x_again,_then_done.png |
+| 126 | Groups | A group's name | Opens the group's card | works | docs/audit/photos/126_a_group's_name.png |
+| 127 | Group card | What it is for | Saves a line about the group | works | docs/audit/photos/127_what_it_is_for.png |
+| 128 | Group card | A colour | Colours the group | works | docs/audit/photos/128_a_colour.png |
+| 129 | Group card | No colour | Takes the colour off | works | docs/audit/photos/129_no_colour.png |
+| 130 | Group card | Name | Renames the group | works | docs/audit/photos/130_name.png |
+| 131 | Group card | Close (x) | Closes the card | works | docs/audit/photos/131_close_(x).png |
+| 132 | Group card | Close this group into one block | Shows the group as a single block | works | docs/audit/photos/132_close_this_group_into_one_block.png |
+| 133 | Groups | A closed block | Opens the group again | works | docs/audit/photos/133_a_closed_block.png |
+| 134 | Chart corner | The big picture | Closes every group into a block | works | docs/audit/photos/134_the_big_picture.png |
+| 135 | Chart corner | The big picture again | Shows the steps again | works | docs/audit/photos/135_the_big_picture_again.png |
+| 136 | Key | Close every group when zoomed far out | Turns that off and on | works | docs/audit/photos/136_close_every_group_when_zoomed_far_out.png |
+| 137 | Key | The same box again | Turns it back on | works | docs/audit/photos/137_the_same_box_again.png |
+| 138 | Step edit card | Group it belongs to | Moves the step into a group | works | docs/audit/photos/138_group_it_belongs_to.png |
+| 139 | Handoff card | Change the questions on every handoff | Opens the list of questions | works | docs/audit/photos/139_change_the_questions_on_every_handoff.png |
+| 140 | Questions | Add your own question | Adds a question to every handoff | works | docs/audit/photos/140_add_your_own_question.png |
+| 141 | Questions | Eye on a built-in question | Hides it, then shows it again | works | docs/audit/photos/141_eye_on_a_built-in_question.png |
+| 142 | Questions | Eye again | Shows the question again | works | docs/audit/photos/142_eye_again.png |
+| 143 | Questions | x on your own question | Removes it into the Removed row | works | docs/audit/photos/143_x_on_your_own_question.png |
+| 144 | Questions | A removed question's name | Brings it back | works | docs/audit/photos/144_a_removed_question's_name.png |
+| 145 | Questions | x again, then Done | Removes it and closes the list | works | docs/audit/photos/145_x_again,_then_done.png |

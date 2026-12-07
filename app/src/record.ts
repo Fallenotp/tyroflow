@@ -20,7 +20,9 @@ export type State = {
   plans: Plan[];
   current: string;
   undone: any[];
-  edits: Record<string, { name?: string; short?: string; about?: string; how?: string; watch?: string; detail?: string; shape?: string; status?: string }>;
+  edits: Record<string, { name?: string; short?: string; about?: string; how?: string; watch?: string; detail?: string; shape?: string; status?: string; group?: string }>;
+  // groups of steps (front end, back end...): what each is for, its colour, and whether it is shown closed as one block
+  groups: Record<string, { about?: string; color?: string; closed?: boolean }>;
   words: Record<string, string>;
   fields: Field[];
   panelNames: Record<string, string>;
@@ -39,7 +41,7 @@ export type State = {
   rewinds: { k: string; before: string; t: number }[];
 };
 const KEY = 'flowchart.log';
-const empty = (): State => ({ plans: [{ id: 'first', name: 'Sample plan' }], current: 'first', undone: [], opKeys: [], undoneKeys: [], checks: {}, edits: {}, words: {}, fields: DEFAULT_FIELDS, panelNames: {}, panelText: {}, ops: [], chat: [], session: null, sessionAt: 0, contracts: {}, pins: {}, notes: [], pointer: null, rewinds: [] });
+const empty = (): State => ({ plans: [{ id: 'first', name: 'Sample plan' }], current: 'first', undone: [], opKeys: [], undoneKeys: [], checks: {}, edits: {}, words: {}, groups: {}, fields: DEFAULT_FIELDS, panelNames: {}, panelText: {}, ops: [], chat: [], session: null, sessionAt: 0, contracts: {}, pins: {}, notes: [], pointer: null, rewinds: [] });
 
 // A copied plan starts with everything its original had at the moment of copying, then goes its own way.
 // Going back in History hides everything after a point; nothing is erased, so it can be brought back.
@@ -101,6 +103,8 @@ export function replay(events: Ev[]): State {
     else if (e.type === 'panel.text') s.panelText[e.id] = e.text;
     else if (e.type === 'line.edit') s.words[e.line] = e.label;
     else if (e.type === 'box.edit') s.edits[e.box] = { ...(s.edits[e.box] || {}), ...e.fields };
+    else if (e.type === 'group.set' && e.name) s.groups[e.name] = { ...(s.groups[e.name] || {}), ...e.fields };
+    else if (e.type === 'group.rename' && e.from && e.to) { s.groups[e.to] = { ...(s.groups[e.from] || {}), ...(s.groups[e.to] || {}) }; delete s.groups[e.from]; }
     else if (e.type === 'chat.msg') s.chat.push({ who: e.who, text: e.text, about: e.about, tokens: e.tokens, by: e.by, pic: e.pic } as any);
     else if (e.type === 'chat.session') { s.session = e.id; s.sessionAt = e.t; }
     else if (e.type === 'point') s.pointer = e.id ? { kind: e.kind, id: e.id, label: e.label } : null;
@@ -114,7 +118,7 @@ export const withEdits = (surface: any, edits: Record<string, any>, words: Recor
   edges: (surface.edges || []).map((x: any) => (words[x.data?.id] != null ? { ...x, data: { ...x.data, label: words[x.data.id] } } : x)),
   nodes: (surface.nodes || []).map((n: any) => {
     const e = edits[n.id]; if (!e) return n;
-    return { ...n, data: { ...n.data, label: e.name ?? n.data?.label, sublabel: e.short ?? n.data?.sublabel, explanation: e.about ?? n.data?.explanation, how: e.how ?? n.data?.how, watch: e.watch ?? n.data?.watch, detail: e.detail ?? n.data?.detail, shape: e.shape ?? n.data?.shape, status: e.status ?? n.data?.status } };
+    return { ...n, data: { ...n.data, label: e.name ?? n.data?.label, sublabel: e.short ?? n.data?.sublabel, explanation: e.about ?? n.data?.explanation, how: e.how ?? n.data?.how, watch: e.watch ?? n.data?.watch, detail: e.detail ?? n.data?.detail, shape: e.shape ?? n.data?.shape, status: e.status ?? n.data?.status, lane: e.group !== undefined ? e.group || undefined : n.data?.lane } };
   }),
 });
 

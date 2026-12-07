@@ -54,7 +54,7 @@
 .chart .gedit-playground { background-color: var(--panel) !important; }
 
 .band { position: absolute; z-index: 15; pointer-events: none; border: 1px dashed color-mix(in srgb, var(--text) 22%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--text) 4%, transparent); }
-.band span { position: absolute; left: 10px; top: 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--muted); white-space: nowrap; }
+.band > span { position: absolute; left: 10px; top: 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--muted); white-space: nowrap; }
 .trail { position: absolute; z-index: 20; left: 12px; top: 12px; display: flex; align-items: center; gap: 2px; padding: 4px 10px; background: var(--panel); border: 1px solid var(--hair); border-radius: 10px; font-size: 13px; color: var(--muted); max-width: calc(100% - 24px); overflow: hidden; }
 .trail span { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
 .trail button { min-height: 36px; border: 0; background: transparent; color: var(--accent); font: inherit; cursor: pointer; padding: 0 4px; }
@@ -84,4 +84,4 @@
 .gedit-selector-box { border: 1.5px solid var(--accent) !important; background: color-mix(in srgb, var(--accent) 14%, transparent) !important; border-radius: 6px; }
 
 .k-dir { font-style: normal; color: var(--muted); font-size: 15px; }
-@media (max-width: 420px) { .corner button { width: 40px; } .corner .zoom { min-width: 46px; } }
+@media (max-width: 420px) { .corner button { width: 34px; } .corner .zoom { min-width: 46px; } }
