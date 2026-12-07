@@ -20,7 +20,7 @@ function packet(rec: any, surface0: any) {
   const nodes = surface.nodes || [], edges = surface.edges || [];
   const name = (id: string) => nodes.find((n: any) => n.id === id)?.data?.label ?? id;
   const lines: string[] = ['The plan so far, as short cards:'];
-  nodes.forEach((n: any, i: number) => lines.push(`${i + 1}. [id ${n.id}] ${n.data?.label}${n.data?.owner ? ` (owner: ${n.data.owner})` : ''}${n.data?.days ? ` (days: ${n.data.days})` : ''}: ${n.data?.sublabel || ''}${n.data?.madeBy === 'human' ? ' (the person added this by hand; not worked out yet)' : ''}`));
+  nodes.forEach((n: any, i: number) => lines.push(`${i + 1}. [id ${n.id}] ${n.data?.label}${n.data?.owner ? ` (owner: ${n.data.owner})` : ''}: ${n.data?.sublabel || ''}${n.data?.madeBy === 'human' ? ' (the person added this by hand; not worked out yet)' : ''}`));
   const p = rec.pointer;
   if (!p) lines.push('', 'The person is talking about the whole plan.');
   else if (p.kind === 'box') {

@@ -76,10 +76,6 @@ export function DetailsPanel({ id }: { id: string }) {
             <input key={nid + ':owner:' + pm.owner} data-testid="pm-owner" type="text" defaultValue={pm.owner}
               onBlur={(e) => savePm('owner', e.currentTarget)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); }} />
           </label>
-          <label className="pm-field"><span>How long it should take (days)</span>
-            <input key={nid + ':days:' + pm.days} data-testid="pm-days" type="text" inputMode="decimal" defaultValue={pm.days}
-              onBlur={(e) => savePm('days', e.currentTarget)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); }} />
-          </label>
           <label className="pm-field"><span>How important</span>
             <select key={nid + ':priority:' + pm.priority} data-testid="pm-priority" defaultValue={pm.priority}
               onChange={(e) => { const v = e.currentTarget.value; if (v !== pm.priority) log('box.edit', { box: nid, fields: { priority: v } }); }} onKeyDown={(e) => e.stopPropagation()}>

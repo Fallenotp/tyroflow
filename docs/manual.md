@@ -265,8 +265,7 @@ Any step can hold its own board of steps, and any step in there can hold another
 In the Details panel, under the status buttons, each step can carry five optional facts:
 
 - **Who is doing it**
-- **How long it should take (days)**
 - **How important** (low, normal, high)
 - **Start** and **Finish by**
 
-Leave them empty and nothing changes. Fill any in and the written plan adds one line for that step, and the top of the plan adds up the time estimates. Your AI sees who owns a step and how long it should take.
+Leave them empty and nothing changes. Fill any in and the written plan adds one line for that step. Your AI sees who owns a step.

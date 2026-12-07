@@ -63,11 +63,6 @@ export function toMarkdown(title, steps, opts = {}) {
     );
     const marked = real.filter((s) => s.status);
     if (marked.length) out.push(`So far ${real.filter((s) => s.status === 'done').length} of ${real.length} steps are done${real.some((s) => s.status === 'doing') ? ` and ${real.filter((s) => s.status === 'doing').length} in progress` : ''}.`, '');
-    const timed = real.filter((s) => s.days);
-    if (timed.length) {
-      const total = Math.round(timed.reduce((sum, s) => sum + Number(s.days), 0) * 10) / 10;
-      out.push(`The steps with a time estimate add up to ${total} ${total === 1 ? 'day' : 'days'}.`, '');
-    }
   }
 
   if (real.length) {
@@ -87,7 +82,6 @@ export function toMarkdown(title, steps, opts = {}) {
       // who does it, how long, how important, when: one line, only when at least one is set
       const pm = [];
       if (s.owner) pm.push(`Who: ${s.owner}`);
-      if (s.days) pm.push(`Should take: ${s.days} ${Number(s.days) === 1 ? 'day' : 'days'}`);
       if (s.priority) pm.push(`Importance: ${s.priority}`);
       if (s.start) pm.push(`Start: ${s.start}`);
       if (s.due) pm.push(`Finish by: ${s.due}`);

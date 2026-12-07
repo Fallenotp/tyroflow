@@ -51,7 +51,6 @@ try:
     step("Details panel","Ask the AI to write it up","Chat asks for the full write-up", lambda: (T("details-ask").click(), pg.wait_for_timeout(1800)), lambda: "full detail" in T("msg-you").last.inner_text(), ["details-ask"])
     step("Details panel","Not started / In progress / Done","Marks how far along the step is", lambda: T("status-done").click(), lambda: T("box-Questions").get_attribute("data-status")=="done", ["status-todo","status-doing","status-done"])
     step("Details panel","Who is doing it","Saves who owns the step", lambda: (T("pm-owner").fill("Sam"), T("pm-owner").press("Enter"), pg.wait_for_timeout(200)), lambda: T("pm-owner").input_value()=="Sam", ["pm-owner"])
-    step("Details panel","How long it should take (days)","Saves a time estimate", lambda: (T("pm-days").fill("2"), T("pm-days").press("Enter"), pg.wait_for_timeout(200)), lambda: T("pm-days").input_value()=="2", ["pm-days"])
     step("Details panel","How important","Saves the importance", lambda: (T("pm-priority").select_option("high"), pg.wait_for_timeout(200)), lambda: T("pm-priority").input_value()=="high", ["pm-priority"])
     step("Details panel","Start","Saves a start date", lambda: (T("pm-start").fill("2027-01-01"), T("pm-start").press("Enter"), pg.wait_for_timeout(200)), lambda: T("pm-start").input_value()=="2027-01-01", ["pm-start"])
     step("Details panel","Finish by","Saves a finish date", lambda: (T("pm-due").fill("2027-01-15"), T("pm-due").press("Enter"), pg.wait_for_timeout(200)), lambda: T("pm-due").input_value()=="2027-01-15", ["pm-due"])
