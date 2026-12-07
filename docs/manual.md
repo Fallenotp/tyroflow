@@ -245,3 +245,14 @@ A group is one of the big parts of a plan: front end, back end, security, or wha
 - **Ask your AI:** "put these into groups" does it for you, and new steps can be added straight into a group.
 
 Groups are how the written plan is divided into stages. A plan with no groups works exactly as before.
+
+## Who, when and how important
+
+In the Details panel, under the status buttons, each step can carry five optional facts:
+
+- **Who is doing it**
+- **How long it should take (days)**
+- **How important** (low, normal, high)
+- **Start** and **Finish by**
+
+Leave them empty and nothing changes. Fill any in and the written plan adds one line for that step, and the top of the plan adds up the time estimates. Your AI sees who owns a step and how long it should take.

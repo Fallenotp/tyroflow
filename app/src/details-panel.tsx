@@ -41,7 +41,15 @@ export function DetailsPanel({ id }: { id: string }) {
   const detail = rec.edits[nid]?.detail ?? d.detail ?? '';
   const status = d.status || 'todo';
   const checks = rec.checks[nid] ?? [];
-  const fact = (x: any) => { const c: any = rec.contracts[x.data?.id] || {}; return (rec.fields || []).filter((f) => !f.off && !f.gone && c[f.id]).map((f) => `${f.id === 'goal' ? 'It is for' : f.id === 'grade' ? 'Good enough when' : f.id === 'onFail' ? 'If not' : f.label}: ${c[f.id]}.`).join(' '); };
+  // who does it, how long, how important, and when: saved as step edits, blank when not set
+  const pm = { owner: d.owner ?? '', days: d.days ?? '', priority: d.priority ?? '', start: d.start ?? '', due: d.due ?? '' };
+  const savePm = (field: 'owner' | 'days' | 'start' | 'due', el: HTMLInputElement) => {
+    const v = el.value.trim();
+    // a number of days: digits, optionally with a decimal part, above zero; anything else is ignored
+    if (field === 'days' && v !== '' && !(/^\d+(\.\d+)?$/.test(v) && Number(v) > 0)) { el.value = pm.days; return; }
+    if (v !== pm[field]) log('box.edit', { box: nid, fields: { [field]: v } });
+  };
+  const fact =(x: any) => { const c: any = rec.contracts[x.data?.id] || {}; return (rec.fields || []).filter((f) => !f.off && !f.gone && c[f.id]).map((f) => `${f.id === 'goal' ? 'It is for' : f.id === 'grade' ? 'Good enough when' : f.id === 'onFail' ? 'If not' : f.label}: ${c[f.id]}.`).join(' '); };
   const spoken = [`${d.label}.`, d.explanation, d.how && `How it works. ${d.how}`, d.watch && `Watch out for. ${d.watch}`, detail && `In detail. ${detail}`,
     ...ins.map((x: any) => `It gets ${x.data?.label || 'its work'} from ${nameOf(x.sourceNodeID)}. ${fact(x)}`), ...outs.map((x: any) => `It gives ${x.data?.label || 'its work'} to ${nameOf(x.targetNodeID)}. ${fact(x)}`),
     pins.length ? `It uses ${pins.join(', ')}.` : ''].filter(Boolean).join(' ');
@@ -61,6 +69,31 @@ export function DetailsPanel({ id }: { id: string }) {
           {([['todo', 'Not started'], ['doing', 'In progress'], ['done', 'Done']] as const).map(([v, t]) => (
             <button key={v} data-testid={`status-${v}`} className={status === v ? `on ${v}` : ''} aria-pressed={status === v} onClick={() => status !== v && log('box.edit', { box: nid, fields: { status: v } })}>{t}</button>
           ))}
+        </div>
+        <h2>Who, when and how important</h2>
+        <div className="pm-grid">
+          <label className="pm-field"><span>Who is doing it</span>
+            <input key={nid + ':owner:' + pm.owner} data-testid="pm-owner" type="text" defaultValue={pm.owner}
+              onBlur={(e) => savePm('owner', e.currentTarget)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); }} />
+          </label>
+          <label className="pm-field"><span>How long it should take (days)</span>
+            <input key={nid + ':days:' + pm.days} data-testid="pm-days" type="text" inputMode="decimal" defaultValue={pm.days}
+              onBlur={(e) => savePm('days', e.currentTarget)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); }} />
+          </label>
+          <label className="pm-field"><span>How important</span>
+            <select key={nid + ':priority:' + pm.priority} data-testid="pm-priority" defaultValue={pm.priority}
+              onChange={(e) => { const v = e.currentTarget.value; if (v !== pm.priority) log('box.edit', { box: nid, fields: { priority: v } }); }} onKeyDown={(e) => e.stopPropagation()}>
+              <option value="">Not set</option><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option>
+            </select>
+          </label>
+          <label className="pm-field"><span>Start</span>
+            <input key={nid + ':start:' + pm.start} data-testid="pm-start" type="date" defaultValue={pm.start}
+              onBlur={(e) => savePm('start', e.currentTarget)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); }} />
+          </label>
+          <label className="pm-field"><span>Finish by</span>
+            <input key={nid + ':due:' + pm.due} data-testid="pm-due" type="date" defaultValue={pm.due}
+              onBlur={(e) => savePm('due', e.currentTarget)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); }} />
+          </label>
         </div>
         <h2>Checklist{checks.length > 0 && ` (${checks.filter((c) => c.done).length} of ${checks.length} done)`}</h2>
         <ul className="checks" data-testid="checks">

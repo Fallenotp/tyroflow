@@ -21,7 +21,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/readme/stats-dark.svg">
-    <img src="assets/readme/stats-light.svg" width="880" alt="0 accounts to create, keys to paste, or stores to visit. 1 double-click to start on Mac, Windows or Linux. 3 screens, one plan: computer, tablet and phone. 145 buttons and controls, each one pressed and checked.">
+    <img src="assets/readme/stats-light.svg" width="880" alt="0 accounts to create, keys to paste, or stores to visit. 1 double-click to start on Mac, Windows or Linux. 3 screens, one plan: computer, tablet and phone. 150 buttons and controls, each one pressed and checked.">
   </picture>
 </p>
 
@@ -205,8 +205,8 @@ The [manual](docs/manual.md) lists every control.
 <h2 align="center">Tested the boring way</h2>
 
 <p align="center">
-Before each release, a script presses every one of the 145 buttons and controls, checks that it did its job, and takes a picture.<br>
-Another 577 checks cover phones, tablets, touch, sync between devices, the passcode lock, a break-in test and a random-abuse test.<br>
+Before each release, a script presses every one of the 150 buttons and controls, checks that it did its job, and takes a picture.<br>
+Another 595 checks cover phones, tablets, touch, sync between devices, the passcode lock, a break-in test and a random-abuse test.<br>
 <a href="docs/audit/AUDIT.md"><b>See the pictures</b></a> &middot; <a href="tests">See the tests</a>
 </p>
 

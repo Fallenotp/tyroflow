@@ -18,6 +18,11 @@ export function toSteps(surface) {
       stage: n.data?.lane || '',
       human: n.data?.madeBy === 'human',
       status: n.data?.status || '',
+      owner: n.data?.owner || '',
+      days: n.data?.days || '',
+      priority: n.data?.priority || '',
+      start: n.data?.start || '',
+      due: n.data?.due || '',
       checks: (surface.checks && surface.checks[n.id]) || [],
       receives: into.filter((e) => !fail(e)).map((e) => ({ what: e.data?.label || 'something', from: name.get(e.sourceNodeID) })),
       handsOn: out.filter((e) => !fail(e)).map((e) => ({ what: e.data?.label || 'something', to: name.get(e.targetNodeID), goal: e.data?.goal, grade: e.data?.grade, onFail: e.data?.onFail, more: (surface.fields || []).filter((f) => !f.off && !f.gone && !['goal', 'grade', 'onFail'].includes(f.id) && e.data?.[f.id]).map((f) => ({ label: f.label, value: e.data[f.id] })) })),
@@ -58,6 +63,11 @@ export function toMarkdown(title, steps, opts = {}) {
     );
     const marked = real.filter((s) => s.status);
     if (marked.length) out.push(`So far ${real.filter((s) => s.status === 'done').length} of ${real.length} steps are done${real.some((s) => s.status === 'doing') ? ` and ${real.filter((s) => s.status === 'doing').length} in progress` : ''}.`, '');
+    const timed = real.filter((s) => s.days);
+    if (timed.length) {
+      const total = Math.round(timed.reduce((sum, s) => sum + Number(s.days), 0) * 10) / 10;
+      out.push(`The steps with a time estimate add up to ${total} ${total === 1 ? 'day' : 'days'}.`, '');
+    }
   }
 
   if (real.length) {
@@ -74,6 +84,14 @@ export function toMarkdown(title, steps, opts = {}) {
       out.push(`### ${n}. ${s.name}`, '');
       if (s.explanation) out.push(s.explanation, '');
       if (s.status) out.push(`Status: ${STATUS[s.status] || s.status}.`, '');
+      // who does it, how long, how important, when: one line, only when at least one is set
+      const pm = [];
+      if (s.owner) pm.push(`Who: ${s.owner}`);
+      if (s.days) pm.push(`Should take: ${s.days} ${Number(s.days) === 1 ? 'day' : 'days'}`);
+      if (s.priority) pm.push(`Importance: ${s.priority}`);
+      if (s.start) pm.push(`Start: ${s.start}`);
+      if (s.due) pm.push(`Finish by: ${s.due}`);
+      if (pm.length) out.push(`${pm.join('; ')}.`, '');
       if (s.checks.length) { out.push('To do in this step:', ''); s.checks.forEach((c) => out.push(`- [${c.done ? 'x' : ' '}] ${c.text}`)); out.push(''); }
       if (simple) continue;
       const lines = [];
