@@ -1,223 +1,105 @@
-<h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/banner-dark.svg">
-    <img src="assets/readme/banner-light.svg" width="100%" alt="Tyroflow: talk it through, watch it become a plan.">
-  </picture>
-</h1>
+# Tyroflow
 
-<p align="center">
-  <img src="https://img.shields.io/badge/version-0.1.0-0a84ff?style=flat-square" alt="Version 0.1.0">
-  <img src="https://img.shields.io/badge/runs%20on-Mac%20%C2%B7%20Windows%20%C2%B7%20Linux-0a84ff?style=flat-square" alt="Runs on Mac, Windows and Linux">
-  <img src="https://img.shields.io/badge/also%20on-phone%20%26%20tablet-0a84ff?style=flat-square" alt="Also on phone and tablet">
-  <img src="https://img.shields.io/badge/AI-bring%20your%20own-0a84ff?style=flat-square" alt="Bring your own AI">
-  <img src="https://img.shields.io/badge/app%20store-not%20needed-0a84ff?style=flat-square" alt="No app store needed">
-  <a href="https://github.com/Fallenotp/tyroflow/stargazers"><img src="https://img.shields.io/github/stars/Fallenotp/tyroflow?style=flat-square&color=0a84ff&label=stars" alt="GitHub stars"></a>
-</p>
+Tyroflow turns a conversation about an idea into a flowchart and a written plan. It is for people who have something they want built and no background in building software.
 
-<p align="center">
-  <sub><a href="docs/walkthrough.md"><b>Walkthrough</b></a> &middot; <a href="docs/manual.md">Manual</a> &middot; <a href="#start-it">Start it</a> &middot; <a href="#on-your-phone-and-tablet">Phone and tablet</a> &middot; <a href="SECURITY.md">Safety</a></sub>
-</p>
+You describe what you want. Your AI asks questions and draws the steps while you talk. You can open any step, or any line between two steps, and read what it means in plain English. When you are done you have a plan you can hand to an AI coding agent.
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/stats-dark.svg">
-    <img src="assets/readme/stats-light.svg" width="880" alt="0 accounts to create, keys to paste, or stores to visit. 1 double-click to start on Mac, Windows or Linux. 3 screens, one plan: computer, tablet and phone. 1.3 MB to load on a phone or tablet, nothing to install.">
-  </picture>
-</p>
+![The chat on the left and the flowchart on the right. A new step has appeared at the end of the chart after the person asked for it.](docs/images/01-talk-and-chart-light.png)
 
-<p align="center"><b>From "I have an idea" to a plan an AI can build.</b></p>
+## Install
 
-<p align="center">
-Most planning tools assume you already know how software gets made. Tyroflow assumes you don't.<br>
-Describe what you want in your own words. Tyroflow maps it out while you talk and explains every step, and every handoff between steps, in plain language.<br>
-You understand the plan before anyone builds it. Then you hand it to your AI agent to carry out.
-</p>
+You need [Node.js](https://nodejs.org) on the computer. Tyroflow is tested on Node 22.
 
-<p align="center"><sub>Runs on your own computer, with the AI you already use. No account, no app store.</sub></p>
+1. [Download Tyroflow](https://github.com/Fallenotp/tyroflow/archive/refs/heads/main.zip) and unzip it.
+2. Double-click the start file for your computer:
 
-<p align="center"><img src="assets/readme/line.svg" width="100%" height="4" alt=""></p>
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/01-talk-and-chart.png">
-    <img src="docs/images/01-talk-and-chart-light.png" width="880" alt="Tyroflow: the chat on the left, the flowchart on the right. The person wrote 'After it works I want to put it online' and a new step, Put it online, has appeared at the end of the chart.">
-  </picture>
-</p>
-
-<p align="center"><sub>You talk on the left. The chart on the right keeps up. Dark and light, your choice.</sub></p>
-
-<p align="center"><img src="assets/readme/line.svg" width="100%" height="4" alt=""></p>
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/steps-dark.svg">
-    <img src="assets/readme/steps-light.svg" width="880" alt="How it works. 1 Talk: say what you want in your own words; type it, speak it, or show a picture. 2 Click into it: every box and every line opens; read it, hear it, or change it. 3 Hand it over: the plan writes itself as you go; copy it or save it for an agent to run.">
-  </picture>
-</p>
-
-<div align="center">
-<table>
-<tr>
-<td width="50%"><img src="docs/images/02-explain-a-step.png" alt="A step opened to its plain-English explanation: what it is, how it works, and what to watch for."></td>
-<td width="50%"><img src="docs/images/03-read-a-handoff.png" alt="A line opened to its handoff: what is passed along, what it is for, how to tell it is good enough, and what happens if it is not."></td>
-</tr>
-<tr>
-<td align="center"><sub><b>Every step explains itself.</b> Tap the question mark. Tap the speaker to hear it.</sub></td>
-<td align="center"><sub><b>Every line has rules.</b> What gets passed on, and when it is good enough to move forward.</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/images/06-written-plan.png" alt="The written plan beside the chart: context, overview, and each step written out in sentences."></td>
-<td width="50%"><img src="docs/images/07-details.png" alt="The Details panel for one step: status, a checklist, the fine detail, and what comes in and goes out."></td>
-</tr>
-<tr>
-<td align="center"><sub><b>The plan writes itself.</b> A real document, not a diagram export. Copy it or save it.</sub></td>
-<td align="center"><sub><b>Go as deep as you like.</b> Status, checklists and the fine detail live inside each step.</sub></td>
-</tr>
-</table>
-</div>
-
-<p align="center"><a href="docs/walkthrough.md"><b>Take the full walkthrough, with pictures of every screen &rarr;</b></a></p>
-
-<p align="center"><img src="assets/readme/line.svg" width="100%" height="4" alt=""></p>
-
-<h2 align="center" id="start-it">Start it</h2>
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/start-dark.svg">
-    <img src="assets/readme/start-light.svg" width="880" alt="Start it in one step. Double-click Start Tyroflow; a window shows: Tyroflow is running, the address on this computer, the address for your phone or tablet, and the passcode for them.">
-  </picture>
-</p>
-
-1. Install **Node** if you don't have it. It is free: [nodejs.org](https://nodejs.org).
-2. [**Download Tyroflow**](https://github.com/Fallenotp/tyroflow/archive/refs/heads/main.zip) and unzip it.
-3. Double-click the start file for your computer:
-
-| Your computer | Double-click |
+| Your computer | Start file |
 |---|---|
 | Mac | `Start Tyroflow.command` |
 | Windows | `Start Tyroflow.bat` |
 | Linux | `start-tyroflow.sh` |
 
-The first start takes a few minutes while Tyroflow gets itself ready. After that it opens in your browser. Leave the start window open while you work.
+The first start takes a few minutes while it downloads what it needs. Then Tyroflow opens in your browser. Keep the start window open while you work.
 
-<details>
-<summary><b>If your Mac says the file can't be opened</b></summary>
-<br>
+On a Mac, the first time, right-click `Start Tyroflow.command`, choose Open, then Open again. macOS asks this once for files that came from the internet.
 
-Macs are careful with files from the internet. Right-click `Start Tyroflow.command`, choose **Open**, then **Open** again. You only do this once.
-
-</details>
-
-<details>
-<summary><b>Which AI answers?</b></summary>
-<br>
-
-Out of the box Tyroflow talks to **Claude Code** if it is installed and signed in on your computer, so it uses the subscription you already pay for.
-
-In the chat settings you can switch to any other model that speaks the common chat format, including one running on your own computer (Ollama, LM Studio and the like). You type its address and model name once.
-
-Tyroflow keeps each message small on purpose. Your skills, notes file and connected tools stay switched off until you turn them on, because loading them is the biggest cost of starting a chat.
-
-</details>
-
-<details>
-<summary><b>Start it by hand</b></summary>
-<br>
+To start it from a terminal instead:
 
 ```bash
-cd app
+git clone https://github.com/Fallenotp/tyroflow.git
+cd tyroflow/app
 npm install
 npm run build
 node helper/start.mjs
 ```
 
-Add `--no-share` to skip the phone and tablet address, or `--no-open` to stop it opening the browser.
+Add `--no-open` to stop it opening the browser, or `--no-share` to skip the phone and tablet address.
 
-</details>
+## Use
 
-<p align="center"><img src="assets/readme/line.svg" width="100%" height="4" alt=""></p>
+1. Open the chat and say what you want to make. Type it, speak it, or attach a picture.
+2. Watch the chart fill in. Tap a step to read what it does. Tap a line to read what gets passed along and how to tell it is good enough.
+3. Open the Plan panel to read the written plan. Copy it or save it as a file for your AI agent.
 
-<h2 align="center" id="on-your-phone-and-tablet">On your phone and tablet</h2>
+A step that needs more room can hold its own chart: open the step's edit card and choose "Break this into its own steps". A step in there can hold another, as deep as you need. The trail at the top takes you back.
 
-<div align="center">
-<table>
-<tr>
-<td width="24%"><img src="docs/images/14-phone-chart.png" alt="Tyroflow on a phone: the chart runs top to bottom, with the panel tabs along the bottom."></td>
-<td width="24%"><img src="docs/images/15-phone-step.png" alt="Tyroflow on a phone: a step's explanation slides up from the bottom."></td>
-<td width="52%"><img src="docs/images/16-tablet.png" alt="Tyroflow on a tablet: chat and chart side by side."></td>
-</tr>
-</table>
-</div>
+To bring in a project you already have, open Plans and choose "Start from writing" to paste notes, or "Start from a folder" to point it at a folder on your computer.
 
-Start on the computer, carry on from the couch. Same plans, same chat, every screen.
+The [walkthrough](docs/walkthrough.md) shows each of these with pictures. The [manual](docs/manual.md) lists every control.
 
-1. Install [Tailscale](https://tailscale.com) (free) on the computer, the phone and the tablet. Sign in to the same account on each.
+## Which AI answers
+
+Tyroflow has no AI of its own. It uses [Claude Code](https://claude.com/claude-code) if that is installed and signed in on your computer. In the chat settings you can point it at any other model that accepts the common chat format, including one running on your own computer through Ollama or LM Studio.
+
+## Phone and tablet
+
+The phone and tablet open the copy running on your computer, so the computer has to be on.
+
+1. Install [Tailscale](https://tailscale.com) on the computer, the phone and the tablet, and sign in to the same account on each.
 2. Start Tyroflow. It shows an address and a passcode. Both are also in the chat settings.
-3. Open that address in the phone or tablet's browser and type the passcode.
-4. Add it to your home screen so it opens like an app. In Safari: Share, then **Add to Home Screen**. In Chrome: the menu, then **Add to Home screen**.
+3. Open that address in the phone's or tablet's browser and type the passcode.
+4. Add the page to your home screen so it opens like an app.
 
-No app store. Nothing to approve. Only devices signed in to *your* Tailscale can reach it, and they still need the passcode.
+Only devices signed in to your Tailscale can reach the address, and they still need the passcode. After eight wrong tries a device waits five minutes.
 
-<p align="center"><img src="assets/readme/line.svg" width="100%" height="4" alt=""></p>
+## What it needs
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/cheat-dark.svg">
-    <img src="assets/readme/cheat-light.svg" width="880" alt="Everything is one tap away. Tap the question mark on a box: a plain-English explanation of that step. Tap the words on a line: what one step gives the next, and the rules for it. Double-tap or hold a box or a line: edit it. Hold on empty space, then drag: select several boxes and move them together. Tap the speaker: hear it read out loud. Tap the picture button: show the AI a sketch or a screenshot. Tap the list button: every step in order, with what is done. Open Plan: the written plan, ready to copy or save.">
-  </picture>
-</p>
+| | Disk space | Memory while open |
+|---|---|---|
+| Computer | about 375 MB after the first start | about 70 MB, plus one browser tab |
+| Phone or tablet | none; about 1.3 MB loads when you open it | one browser tab, about 75 MB more than an empty one |
 
-<details>
-<summary><b>Everything else it does</b></summary>
-<br>
+These were measured on Linux with Chrome. Node.js and your AI use their own disk space and memory on top.
 
-- **Go deeper and deeper.** Any step opens into its own board of steps, and any step in there opens into another. A trail at the top takes you back to any level.
-- **Plans.** Keep as many as you like. Copy one, rename it, remove it, bring it back.
-- **Start from what you have.** Paste notes or an outline, or point it at a folder on your computer, and your AI draws the first chart.
-- **Charts inside steps.** Open any step into its own chart when it needs more room.
-- **History.** Every change is kept. Go back to any point, then come forward again.
-- **Lines that mean something.** Grey for the usual path, amber for "only sometimes", red for "go back if it fails".
-- **Your own questions.** Change what every handoff asks, in your own words.
-- **Scratch pad.** Hold ideas, pictures and web addresses until you are ready for them.
-- **Left to right or top to bottom.** One button rearranges the whole chart.
-- **Save the chart as a picture,** or the plan as a file.
+## Settings
 
-The [manual](docs/manual.md) lists every control.
+Most people never change these. Each is an environment variable read when Tyroflow starts.
 
-</details>
+| Name | What it does | Default |
+|---|---|---|
+| `PORT` | The port Tyroflow listens on | `4317` |
+| `LOG_FILE` | The file your plans are saved in; the passcode is kept beside it | `app/data/record.ndjson` |
+| `CLAUDE_BIN` | Where to find Claude Code | found on your path |
+| `TAILSCALE_OFF` | Set to `1` to never share to other devices | not set |
+| `NO_OPEN` | Set to `1` to not open the browser on start | not set |
 
-<p align="center"><img src="assets/readme/line.svg" width="100%" height="4" alt=""></p>
+## Where your data goes
 
-<h2 align="center">Yours stays yours</h2>
+Plans are kept in one folder on your computer, `app/data`. Chat messages go to the AI you chose and nowhere else. Tyroflow checks one public file for a newer version and sends nothing about you. See [SECURITY.md](SECURITY.md) for how to report a problem privately.
 
-<div align="center">
-<table>
-<tr><td><b>Your plans</b></td><td>Kept in one folder on your computer (<code>app/data</code>). Nowhere else.</td></tr>
-<tr><td><b>Your AI</b></td><td>Messages go only to the AI you chose. Tyroflow has no servers of its own.</td></tr>
-<tr><td><b>Your devices</b></td><td>The phone and tablet address lives inside your own Tailscale and is locked with a passcode. Eight wrong tries and that device waits five minutes.</td></tr>
-<tr><td><b>Updates</b></td><td>A notice appears when a newer version is out. The check reads one public file and sends nothing about you.</td></tr>
-</table>
-</div>
+## How the code is laid out
 
-<p align="center"><sub>More in <a href="SECURITY.md">SECURITY.md</a>.</sub></p>
+| Folder | What is in it |
+|---|---|
+| `app/src` | The app you see in the browser (React and TypeScript) |
+| `app/helper` | The small local server and the start script (plain Node, no packages) |
+| `tests` | Browser tests; run them with `python3 tests/run_all.py` |
+| `docs` | The walkthrough, the manual and their pictures |
 
-<p align="center"><img src="assets/readme/line.svg" width="100%" height="4" alt=""></p>
+## Help
 
-<h2 align="center">What it needs</h2>
+Report a bug or ask a question in [Issues](https://github.com/Fallenotp/tyroflow/issues).
 
-<div align="center">
+## Licence
 
-| | Disk space | Memory while open | To install |
-|---|---|---|---|
-| **Computer** (Mac, Windows, Linux) | about 375 MB after the first start | about 70 MB for Tyroflow, plus one browser tab | [Node.js](https://nodejs.org) (tested on version 22) |
-| **iPad or tablet** | none; about 1.3 MB is loaded when you open it | one browser tab, about 75 MB more than an empty one | nothing |
-| **Phone** | none; about 1.3 MB is loaded when you open it | one browser tab, about 75 MB more than an empty one | nothing |
-
-</div>
-
-<p align="center"><sub>The phone and tablet open the copy running on your computer, so the computer has to be on. Your AI (Claude Code or another model) uses its own memory on top of this.</sub></p>
-
-<p align="center"><img src="assets/readme/line.svg" width="100%" height="4" alt=""></p>
-
-<p align="center"><a href="https://github.com/Fallenotp/tyroflow/stargazers">⭐ Star the repo</a> if Tyroflow turned an idea into a plan for you. · <a href="https://github.com/Fallenotp/tyroflow/issues">Tell us what confused you</a>: that is the bug we most want to fix.</p>
+No licence has been chosen yet, so the code is not licensed for reuse. Notices for the open-source parts Tyroflow includes are in [NOTICE](NOTICE).
