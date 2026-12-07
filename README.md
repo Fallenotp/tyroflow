@@ -85,7 +85,7 @@ Most people never change these. Each is an environment variable read when Tyrofl
 
 ## Where your data goes
 
-Plans are kept in one folder on your computer, `app/data`. Chat messages go to the AI you chose and nowhere else. Tyroflow checks one public file for a newer version and sends nothing about you. See [SECURITY.md](SECURITY.md) for how to report a problem privately.
+Plans are kept in one folder on your computer, `app/data`. Chat messages go to the AI you chose and nowhere else. If you turn on the setting that converts PDFs to Markdown, each PDF you attach is also sent to the conversion service you picked. Tyroflow checks one public file for a newer version and sends nothing about you. See [SECURITY.md](SECURITY.md) for how to report a problem privately.
 
 ## How the code is laid out
 

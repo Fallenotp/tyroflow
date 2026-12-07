@@ -378,3 +378,7 @@ html, body { position: fixed; inset: 0; overflow: hidden; width: 100%; height: 1
 .chat-doc button { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
 .chat-note { margin: 0 0 6px; font-size: 13px; color: #d9534f; }
 .sent-doc { display: flex; align-items: center; gap: 5px; margin-bottom: 4px; font-size: 12px; opacity: .75; }
+
+.chat-reading { margin: 0 0 6px; font-size: 13px; color: var(--muted); }
+.chat-set label.check { display: flex; align-items: center; gap: 8px; } .chat-set label.check input { width: 18px; height: 18px; flex: none; }
+.chat-set .set-note { margin: 0; font-size: 12px; line-height: 1.4; color: var(--muted); }

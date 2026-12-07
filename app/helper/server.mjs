@@ -84,6 +84,37 @@ async function readFolder(at) {
 }
 
 // Any model that speaks the common chat format: a local one (Ollama, LM Studio...) or an online one.
+// Turning a PDF into Markdown with a service the person chose and gave a key for. The PDF goes to that service and nowhere else.
+const DATALAB = (process.env.DATALAB_URL || 'https://www.datalab.to').replace(/\/+$/, '');
+const MISTRAL = (process.env.MISTRAL_URL || 'https://api.mistral.ai').replace(/\/+$/, '');
+async function pdfToMarkdown({ name, data, via, key }) {
+  if (!key || typeof key !== 'string') return { ok: false, error: 'no key' };
+  if (!data || typeof data !== 'string') return { ok: false, error: 'no file' };
+  const bytes = Buffer.from(data, 'base64');
+  if (bytes.subarray(0, 5).toString('latin1') !== '%PDF-') return { ok: false, error: 'not a PDF' };
+  try {
+    if (via === 'mistral') {
+      const res = await fetch(MISTRAL + '/v1/ocr', { method: 'POST', signal: AbortSignal.timeout(120000), headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
+        body: JSON.stringify({ model: 'mistral-ocr-latest', document: { type: 'document_url', document_url: 'data:application/pdf;base64,' + data }, include_image_base64: false }) });
+      if (!res.ok) return { ok: false, error: res.status === 401 ? 'the key was refused' : 'error ' + res.status };
+      const j = await res.json(); const md = (j.pages || []).map((p) => p.markdown || '').join('\n\n').trim();
+      return md ? { ok: true, markdown: md, pages: (j.pages || []).length } : { ok: false, error: 'nothing came back' };
+    }
+    const form = new FormData(); form.append('file', new Blob([bytes], { type: 'application/pdf' }), String(name || 'file.pdf').slice(0, 120)); form.append('output_format', 'markdown'); form.append('mode', 'accurate');
+    const first = await fetch(DATALAB + '/api/v1/convert', { method: 'POST', signal: AbortSignal.timeout(60000), headers: { 'X-API-Key': key }, body: form });
+    if (!first.ok) return { ok: false, error: first.status === 401 || first.status === 403 ? 'the key was refused' : 'error ' + first.status };
+    const start = await first.json(); if (!start.request_check_url) return { ok: false, error: start.error || 'no answer' };
+    // only ever ask the service's own address for the result
+    if (!String(start.request_check_url).startsWith(DATALAB + '/')) return { ok: false, error: 'unexpected address' };
+    for (let i = 0; i < 90; i++) {
+      await new Promise((r) => setTimeout(r, i < 5 ? 1000 : 2000));
+      const j = await (await fetch(start.request_check_url, { signal: AbortSignal.timeout(30000), headers: { 'X-API-Key': key } })).json();
+      if (j.success === false || j.status === 'failed') return { ok: false, error: j.error || 'it failed' };
+      if (j.status === 'complete') return j.markdown ? { ok: true, markdown: String(j.markdown), pages: j.page_count } : { ok: false, error: 'nothing came back' };
+    }
+    return { ok: false, error: 'it took too long' };
+  } catch (e) { return { ok: false, error: e?.name === 'TimeoutError' ? 'it took too long' : 'it could not be reached' }; }
+}
 async function askOther({ message, context, history, provider, image }) {
   try {
     const res = await fetch(provider.baseUrl.replace(/\/+$/, '') + '/chat/completions', {
@@ -193,6 +224,10 @@ const route = async (req, res, send) => {
   if (req.url === '/api/chart' && req.method === 'POST') {
     const body = await read(req, 2 * 1024 * 1024);
     try { return send(200, JSON.stringify(await saveChart(JSON.parse(body)))); } catch (e) { return send(200, JSON.stringify({ ok: false, error: String(e.message || e) })); }
+  }
+  if (req.url === '/api/pdf' && req.method === 'POST') {
+    let j; try { j = JSON.parse(await read(req)); } catch { return send(400, JSON.stringify({ ok: false, error: 'Bad request' })); }
+    return send(200, JSON.stringify(await pdfToMarkdown(j)));
   }
   if (req.url === '/api/chat' && req.method === 'POST') {
     const body = await read(req);
