@@ -1,4 +1,4 @@
-"""One step at a time: on a touch-screen device (an iPad), a single step must move on its own with a mouse or trackpad and with a finger, also after the big picture was used."""
+"""One step at a time: on a touch-screen device (an iPad), a single step must move on its own with a mouse or trackpad and with a finger."""
 import subprocess, time, os, shutil, sys
 from playwright.sync_api import sync_playwright
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -19,7 +19,7 @@ try:
             q=T("box-"+n).bounding_box(); o[n]=(round(q["x"]),round(q["y"]))
         return o
     moved=lambda a,c: [n for n in a if abs(a[n][0]-c[n][0])>3 or abs(a[n][1]-c[n][1])>3]
-    T("overview").click(); pg.wait_for_timeout(1200); T("overview").click(); pg.wait_for_timeout(1200); T("fit").click(); pg.wait_for_timeout(700)
+    T("fit").click(); pg.wait_for_timeout(700)
     a=pos(); q=T("box-Questions").bounding_box(); x,y=q["x"]+q["width"]/2,q["y"]+q["height"]/2
     pg.mouse.move(x,y); pg.mouse.down(); pg.mouse.move(x+10,y+70,steps=8); pg.mouse.up(); pg.wait_for_timeout(700); c=pos()
     ok("a trackpad drag on a touch-screen device moves that one step, and only it", moved(a,c)==["Questions"])

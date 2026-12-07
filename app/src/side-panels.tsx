@@ -18,7 +18,7 @@ function packet(rec: any, surface0: any) {
   const nodes = surface.nodes || [], edges = surface.edges || [];
   const name = (id: string) => nodes.find((n: any) => n.id === id)?.data?.label ?? id;
   const lines: string[] = ['The plan so far, as short cards:'];
-  nodes.forEach((n: any, i: number) => lines.push(`${i + 1}. [id ${n.id}] ${n.data?.label}${n.data?.lane ? ` (group: ${n.data.lane})` : ''}${n.data?.owner ? ` (owner: ${n.data.owner})` : ''}${n.data?.days ? ` (days: ${n.data.days})` : ''}: ${n.data?.sublabel || ''}${n.data?.madeBy === 'human' ? ' (the person added this by hand; not worked out yet)' : ''}`));
+  nodes.forEach((n: any, i: number) => lines.push(`${i + 1}. [id ${n.id}] ${n.data?.label}${n.data?.owner ? ` (owner: ${n.data.owner})` : ''}${n.data?.days ? ` (days: ${n.data.days})` : ''}: ${n.data?.sublabel || ''}${n.data?.madeBy === 'human' ? ' (the person added this by hand; not worked out yet)' : ''}`));
   const p = rec.pointer;
   if (!p) lines.push('', 'The person is talking about the whole plan.');
   else if (p.kind === 'box') {
@@ -123,7 +123,6 @@ export function ChatPanel() {
         let said = r.text as string; const at = said.lastIndexOf('CHART:');
         if (at >= 0) {
           try { const ops = JSON.parse(said.slice(at + 6).trim().replace(/^```(json)?|```$/g, '')); (Array.isArray(ops) ? ops : [ops]).forEach((op: any) => {
-            if (op?.op === 'set_group') { (Array.isArray(op.ids) ? op.ids : []).forEach((id: any) => log('box.edit', { box: String(id), fields: { group: String(op.group || '').slice(0, 40) } })); if (op.group && op.about) log('group.set', { name: String(op.group).slice(0, 40), fields: { about: String(op.about).slice(0, 160) } }); return; }
             if (op?.op === 'explain') { const f: any = {}; (['about', 'how', 'watch', 'short', 'detail'] as const).forEach((k) => { if (op[k]) f[k] = String(op[k]); }); if (op.id && Object.keys(f).length) log('box.edit', { box: op.id, fields: f }); if (f.detail) { setPageView(false); showPanel('extra2'); } return; }
             if (op?.op === 'checklist') { (Array.isArray(op.items) ? op.items : []).slice(0, 20).forEach((x: any, i: number) => x && log('check.add', { box: op.id, id: `c${Date.now().toString(36)}${i}`, text: String(x) })); return; }
             if (op?.op === 'write_page') {

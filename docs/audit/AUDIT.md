@@ -1,6 +1,6 @@
 # Tyroflow: every control pressed once
 
-152 controls pressed, 152 work, 0 failed. Page errors: 0.
+137 controls pressed, 137 work, 0 failed. Page errors: 0.
 
 Controls seen on screen but not pressed in this run: from-check_back, kind-check_back, to-check_back.
 
@@ -136,25 +136,10 @@ Controls seen on screen but not pressed in this run: from-check_back, kind-check
 | 128 | Handoff card | Goes from | Moves the other end | works | docs/audit/photos/128_goes_from.png |
 | 129 | Handoff card | Remove this line | Removes the line | works | docs/audit/photos/129_remove_this_line.png |
 | 130 | Handoff card | Close (x) | Closes the card | works | docs/audit/photos/130_close_(x).png |
-| 131 | Groups | A group's name | Opens the group's card | works | docs/audit/photos/131_a_group's_name.png |
-| 132 | Group card | What it is for | Saves a line about the group | works | docs/audit/photos/132_what_it_is_for.png |
-| 133 | Group card | A colour | Colours the group | works | docs/audit/photos/133_a_colour.png |
-| 134 | Group card | No colour | Takes the colour off | works | docs/audit/photos/134_no_colour.png |
-| 135 | Group card | Name | Renames the group | works | docs/audit/photos/135_name.png |
-| 136 | Group card | Close (x) | Closes the card | works | docs/audit/photos/136_close_(x).png |
-| 137 | Group card | Close this group into one block | Shows the group as a single block | works | docs/audit/photos/137_close_this_group_into_one_block.png |
-| 138 | Groups | A closed block | Opens that group on its own board | works | docs/audit/photos/138_a_closed_block.png |
-| 139 | Trail | The plan's name | Goes back to the whole chart | works | docs/audit/photos/139_the_plan's_name.png |
-| 140 | Group card | Keep this group open on the main chart | Puts the group's steps back | works | docs/audit/photos/140_keep_this_group_open_on_the_main_chart.png |
-| 141 | Chart corner | The big picture | Closes every group into a block | works | docs/audit/photos/141_the_big_picture.png |
-| 142 | Chart corner | The big picture again | Shows the steps again | works | docs/audit/photos/142_the_big_picture_again.png |
-| 143 | Key | Close every group when zoomed far out | Turns that off and on | works | docs/audit/photos/143_close_every_group_when_zoomed_far_out.png |
-| 144 | Key | The same box again | Turns it back on | works | docs/audit/photos/144_the_same_box_again.png |
-| 145 | Step edit card | Group it belongs to | Moves the step into a group | works | docs/audit/photos/145_group_it_belongs_to.png |
-| 146 | Handoff card | Change the questions on every handoff | Opens the list of questions | works | docs/audit/photos/146_change_the_questions_on_every_handoff.png |
-| 147 | Questions | Add your own question | Adds a question to every handoff | works | docs/audit/photos/147_add_your_own_question.png |
-| 148 | Questions | Eye on a built-in question | Hides it, then shows it again | works | docs/audit/photos/148_eye_on_a_built-in_question.png |
-| 149 | Questions | Eye again | Shows the question again | works | docs/audit/photos/149_eye_again.png |
-| 150 | Questions | x on your own question | Removes it into the Removed row | works | docs/audit/photos/150_x_on_your_own_question.png |
-| 151 | Questions | A removed question's name | Brings it back | works | docs/audit/photos/151_a_removed_question's_name.png |
-| 152 | Questions | x again, then Done | Removes it and closes the list | works | docs/audit/photos/152_x_again,_then_done.png |
+| 131 | Handoff card | Change the questions on every handoff | Opens the list of questions | works | docs/audit/photos/131_change_the_questions_on_every_handoff.png |
+| 132 | Questions | Add your own question | Adds a question to every handoff | works | docs/audit/photos/132_add_your_own_question.png |
+| 133 | Questions | Eye on a built-in question | Hides it, then shows it again | works | docs/audit/photos/133_eye_on_a_built-in_question.png |
+| 134 | Questions | Eye again | Shows the question again | works | docs/audit/photos/134_eye_again.png |
+| 135 | Questions | x on your own question | Removes it into the Removed row | works | docs/audit/photos/135_x_on_your_own_question.png |
+| 136 | Questions | A removed question's name | Brings it back | works | docs/audit/photos/136_a_removed_question's_name.png |
+| 137 | Questions | x again, then Done | Removes it and closes the list | works | docs/audit/photos/137_x_again,_then_done.png |

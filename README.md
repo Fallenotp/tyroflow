@@ -21,17 +21,19 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/readme/stats-dark.svg">
-    <img src="assets/readme/stats-light.svg" width="880" alt="0 accounts to create, keys to paste, or stores to visit. 1 double-click to start on Mac, Windows or Linux. 3 screens, one plan: computer, tablet and phone. 150 buttons and controls, each one pressed and checked.">
+    <img src="assets/readme/stats-light.svg" width="880" alt="0 accounts to create, keys to paste, or stores to visit. 1 double-click to start on Mac, Windows or Linux. 3 screens, one plan: computer, tablet and phone. 137 buttons and controls, each one pressed and checked.">
   </picture>
 </p>
 
-<p align="center"><b>You don't need to know how to plan a project. You need to be able to describe one.</b></p>
+<p align="center"><b>From "I have an idea" to a plan an AI can build.</b></p>
 
 <p align="center">
-Tyroflow is for people with an idea and no engineering background.<br>
-Say what you want. Your own AI asks the questions, draws the steps, and explains each one the way a patient friend would.<br>
-When you are done talking, you have a plan an AI agent can follow.
+Most planning tools assume you already know how software gets made. Tyroflow assumes you don't.<br>
+Describe what you want in your own words. Tyroflow maps it out while you talk and explains every step, and every handoff between steps, in plain language.<br>
+You understand the plan before anyone builds it. Then you hand it to your AI agent to carry out.
 </p>
+
+<p align="center"><sub>Runs on your own computer, with the AI you already use. No account, no app store.</sub></p>
 
 <p align="center"><img src="assets/readme/line.svg" width="100%" height="4" alt=""></p>
 
@@ -170,7 +172,7 @@ No app store. Nothing to approve. Only devices signed in to *your* Tailscale can
 <summary><b>Everything else it does</b></summary>
 <br>
 
-- **Groups and the big picture.** Put steps into named groups (front end, back end, security). One button, or zooming far out, closes every group into a single block so you see the whole project at a glance. Tap a block to open it.
+- **Go deeper and deeper.** Any step opens into its own board of steps, and any step in there opens into another. A trail at the top takes you back to any level.
 - **Plans.** Keep as many as you like. Copy one, rename it, remove it, bring it back.
 - **Start from what you have.** Paste notes or an outline, or point it at a folder on your computer, and your AI draws the first chart.
 - **Charts inside steps.** Open any step into its own chart when it needs more room.
@@ -205,13 +207,11 @@ The [manual](docs/manual.md) lists every control.
 <h2 align="center">Tested the boring way</h2>
 
 <p align="center">
-Before each release, a script presses every one of the 150 buttons and controls, checks that it did its job, and takes a picture.<br>
-Another 595 checks cover phones, tablets, touch, sync between devices, the passcode lock, a break-in test and a random-abuse test.<br>
+Before each release, a script presses every one of the 137 buttons and controls, checks that it did its job, and takes a picture.<br>
+Another 583 checks cover phones, tablets, touch, sync between devices, the passcode lock, a break-in test and a random-abuse test.<br>
 <a href="docs/audit/AUDIT.md"><b>See the pictures</b></a> &middot; <a href="tests">See the tests</a>
 </p>
 
 <p align="center"><img src="assets/readme/line.svg" width="100%" height="4" alt=""></p>
 
 <p align="center"><a href="https://github.com/Fallenotp/tyroflow/stargazers">⭐ Star the repo</a> if Tyroflow turned an idea into a plan for you. · <a href="https://github.com/Fallenotp/tyroflow/issues">Tell us what confused you</a>: that is the bug we most want to fix.</p>
-
-<p align="center"><sub>Stands on good work: the chart file format and colours follow <a href="https://github.com/tt-a1i/archify">Archify</a> · drawing and dragging by <a href="https://github.com/bytedance/flowgram.ai">FlowGram</a> · plan layout inspired by <a href="https://github.com/backnotprop/plannotator">Plannotator</a> · explanations use the <a href="https://github.com/poteto/how">how</a> skill by Lauren Tan (<a href="NOTICE">notices</a>)</sub></p>
