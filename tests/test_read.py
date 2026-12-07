@@ -83,7 +83,7 @@ try:
     for k in range(1,9): touch("touchMove",[(600+k*5,650),(700-k*5,650)]); pg.wait_for_timeout(30)
     touch("touchEnd",[]); pg.wait_for_timeout(500); ok("tablet: zooming with an edit card open does not close it either", T("editcard-Steps").is_visible())
     touch("touchStart",[(960,150)]); pg.wait_for_timeout(50); touch("touchEnd",[]); pg.wait_for_timeout(600)
-    ok("tablet: a tap outside closes the edit card and keeps what you typed", pg.locator(".drop").count()==0 and "In the right order" in T("box-Steps").inner_text())
+    ok("tablet: a tap outside closes the edit card and keeps what you typed", pg.locator(".drop").count()==0 and "In the right order" in T("box-Steps").text_content())
     # pick box around one box (on a fresh chart)
     os.remove(D+"/record.ndjson"); pg.reload(); pg.wait_for_timeout(3500); w=bx("Working app")
     touch("touchStart",[(w["x"]-25,w["y"]-25)]); pg.wait_for_timeout(550)

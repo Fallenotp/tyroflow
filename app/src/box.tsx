@@ -71,13 +71,16 @@ export function Box({ data }: { data: any }) {
     // On a tablet the browser's own drag-and-drop would grab the box and cancel the finger drag, so it is switched off for fingers and the pen.
     const wrap = box.closest('[draggable]');
     const down = (e: PointerEvent) => {
-      if (wrap) wrap.setAttribute('draggable', e.pointerType === 'mouse' ? 'true' : 'false');
-      if (e.pointerType === 'mouse' || (e.target as HTMLElement).closest('button, input')) return;
+      // A mouse or trackpad on a device that also has a touch screen (an iPad with a trackpad): the chart library's own
+      // mouse drag does nothing there, so the pointer is handled here like a finger, for dragging only.
+      const mouse = e.pointerType === 'mouse'; const padMouse = mouse && (navigator.maxTouchPoints || 0) > 0;
+      if (wrap) wrap.setAttribute('draggable', mouse && !padMouse ? 'true' : 'false');
+      if ((mouse && !padMouse) || (mouse && e.button !== 0) || (e.target as HTMLElement).closest('button, input')) return;
       if (s) { s = null; clearTimeout(press.current); return; }   // a second finger: this is a pinch, not a drag
       const sel = cctx.selection.selection as any[]; const group = sel.some((n) => n.id === id) && sel.length > 1 ? sel.filter((n) => n.getData) : [node];
-      s = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), moved: false, nodes: group.map((n: any) => { const q = n.getData(TransformData).position; return { n, p: { x: q.x, y: q.y } }; }) };
+      s = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), moved: false, mouse, nodes: group.map((n: any) => { const q = n.getData(TransformData).position; return { n, p: { x: q.x, y: q.y } }; }) };
       try { box.setPointerCapture(e.pointerId); } catch {}
-      clearTimeout(press.current); press.current = setTimeout(() => { if (s && !s.moved) { s = null; edit(); } }, 550);
+      clearTimeout(press.current); if (!mouse) press.current = setTimeout(() => { if (s && !s.moved) { s = null; edit(); } }, 550);
     };
     const move = (e: PointerEvent) => {
       if (!s || e.pointerId !== s.id) return;
@@ -93,9 +96,11 @@ export function Box({ data }: { data: any }) {
       if (was.moved) {
         const moves = was.nodes.map(({ n }: any) => { const p = n.getData(TransformData).position; return { id: n.id, x: Math.round(p.x), y: Math.round(p.y) }; });
         log('chart.op', { op: { op: 'move', moves, narrow: mode() } });
+        // the click that follows a mouse drag must not also open or point at the box
+        if (was.mouse) { const eat = (c: Event) => { c.stopPropagation(); c.preventDefault(); }; window.addEventListener('click', eat, { capture: true, once: true }); setTimeout(() => window.removeEventListener('click', eat, { capture: true } as any), 80); }
         return;
       }
-      if (e.type === 'pointercancel') return;
+      if (e.type === 'pointercancel' || was.mouse) return;   // a plain mouse click is left to the ordinary click handling
       const now = Date.now();
       if ((cctx.selection.selection as any[]).length > 1) cctx.selection.selection = [node] as any;   // a tap on one box lets go of a picked group
       if (now - lastTap.current < 380) { lastTap.current = 0; edit(); return; }

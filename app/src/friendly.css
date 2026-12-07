@@ -152,7 +152,7 @@ html, body, #root { font-size: 15px; letter-spacing: 0.005em; }
 .empty-chart p { margin: 0 0 16px; font-size: 15px; line-height: 1.5; color: var(--muted); font-weight: 500; }
 .empty-chart button { pointer-events: auto; min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: var(--accent); color: #fff; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
 /* ---- corner controls never spill out of a narrow panel ---- */
-.corner { max-width: calc(100% - 20px); flex-wrap: wrap; justify-content: flex-end; }
+.corner { max-width: calc(100% - 84px); flex-wrap: wrap; justify-content: flex-end; }
 .trail { max-width: calc(100% - 28px); flex-wrap: wrap; }
 /* ---- the spare page ---- */
 .freepage { height: 100%; padding: 20px; box-sizing: border-box; }
@@ -358,7 +358,7 @@ html, body { position: fixed; inset: 0; overflow: hidden; width: 100%; height: 1
 .group-card .swatches button { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; display: grid; place-items: center; color: var(--muted); }
 .group-card .swatches button[aria-pressed="true"] { border-color: var(--text); }
 .group-card .swatches .none { background: color-mix(in srgb, var(--text) 8%, transparent); }
-.groupblock { position: absolute; z-index: 40; box-sizing: border-box; border: 1.5px solid color-mix(in srgb, var(--text) 30%, transparent); border-radius: 22px; background: color-mix(in srgb, var(--tint) 16%, var(--bg)); color: var(--text); font: inherit; cursor: pointer; display: grid; place-items: center; overflow: hidden; padding: 0; }
+.groupblock { position: absolute; z-index: 16; box-sizing: border-box; border: 1.5px solid color-mix(in srgb, var(--text) 30%, transparent); border-radius: 22px; background: color-mix(in srgb, var(--tint) 16%, var(--bg)); color: var(--text); font: inherit; cursor: pointer; display: grid; place-items: center; overflow: hidden; padding: 0; }
 .groupblock:hover { background: color-mix(in srgb, var(--tint) 24%, var(--bg)); }
 .gb-in { display: grid; justify-items: center; gap: 3px; text-align: center; width: 210px; }
 .gb-in b { font-size: 18px; font-weight: 800; }
@@ -374,3 +374,12 @@ html, body { position: fixed; inset: 0; overflow: hidden; width: 100%; height: 1
 .pm-field { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; color: var(--text); min-width: 0; }
 .pm-field input, .pm-field select { width: 100%; box-sizing: border-box; min-height: 40px; border: 1.5px solid transparent; border-radius: 12px; padding: 8px 12px; background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); font: inherit; font-size: 14px; }
 .pm-field input:focus, .pm-field select:focus { outline: 0; border-color: var(--accent); }
+
+/* a closed group is a small card; plain lines join the cards; neither may sit over the key, the corner buttons or an open card */
+.groupblock { border-radius: 18px; touch-action: none; }
+.joins { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 14; pointer-events: none; overflow: visible; }
+.joins line { stroke: var(--muted); stroke-width: 1.5; }
+.joins marker path { fill: var(--muted); }
+.mapkey li:has(.k-check) { display: block; }
+.mapkey .k-check { display: flex; align-items: flex-start; gap: 10px; line-height: 1.35; }
+.mapkey .k-check input { flex: none; width: 18px; height: 18px; margin: 1px 6px 0 6px; }

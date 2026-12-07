@@ -424,6 +424,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
   // bands behind the boxes that belong together (Archify's lanes), drawn from where the boxes really are on screen
   const [bands, setBands] = useState<any[]>([]);
   const closedRef = useRef<Set<string>>(new Set());
+  const [spots, setSpots] = useState<Record<string, any>>({});
   useEffect(() => {
     const measure = () => {
       const host = box.current; if (!host) return;
@@ -435,9 +436,15 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
         return { label, left: Math.round(l - h.left - pad), top: Math.round(t - h.top - pad * 1.4), width: Math.round(r - l + pad * 2), height: Math.round(b - t + pad * 2.4) };
       });
       setBands((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
-      // a closed group also hides the lines that run between its own steps (they would poke out from under the block)
-      const laneOf = new Map<string, string>(); host.querySelectorAll<HTMLElement>('.box[data-node-id]').forEach((el) => laneOf.set(el.dataset.nodeId || '', el.dataset.lane || ''));
-      host.querySelectorAll<HTMLElement>('.gedit-flow-activity-line').forEach((el) => { const a = laneOf.get(el.dataset.fromNodeId || ''), b2 = laneOf.get(el.dataset.toNodeId || ''); const hide = !!a && a === b2 && closedRef.current.has(a); if ((el.style.visibility === 'hidden') !== hide) el.style.visibility = hide ? 'hidden' : ''; });
+      // a closed group hides its own steps and every line that touches them; the block and plain lines between blocks stand in for them
+      const laneOf = new Map<string, string>(); const where: Record<string, any> = {};
+      host.querySelectorAll<HTMLElement>('.box[data-node-id]').forEach((el) => {
+        const id = el.dataset.nodeId || ''; laneOf.set(id, el.dataset.lane || '');
+        const r = el.getBoundingClientRect(); where[id] = { left: Math.round(r.left - h.left), top: Math.round(r.top - h.top), width: Math.round(r.width), height: Math.round(r.height) };
+        const f = focusRef.current; const hide = f ? (el.dataset.lane || '') !== f : closedRef.current.has(el.dataset.lane || ''); if ((el.style.visibility === 'hidden') !== hide) el.style.visibility = hide ? 'hidden' : '';
+      });
+      host.querySelectorAll<HTMLElement>('.gedit-flow-activity-line').forEach((el) => { const f = focusRef.current, la = laneOf.get(el.dataset.fromNodeId || '') || '', lb = laneOf.get(el.dataset.toNodeId || '') || ''; const hide = f ? !(la === f && lb === f) : closedRef.current.has(la) || closedRef.current.has(lb); if ((el.style.visibility === 'hidden') !== hide) el.style.visibility = hide ? 'hidden' : ''; });
+      setSpots((old) => (JSON.stringify(old) === JSON.stringify(where) ? old : where));
     };
     const iv = setInterval(measure, 250); measure();
     return () => clearInterval(iv);
@@ -446,16 +453,21 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
   // ---- groups: the big parts of the plan. Each can be shown open (its steps) or closed (one block).
   // "The big picture" closes them all at once; zooming far out does the same on its own.
   const [big, setBig] = useState(false);
+  // Pressing a closed block opens that group on its own, like opening the chart inside a step: only its steps, with a way back.
+  const [focus, setFocus] = useState('');
+  const focusRef = useRef(''); focusRef.current = focus;
+  useEffect(() => { setFocus(''); }, [rec.current]);
   const [autoFar, setAutoFar] = useState(() => { try { return localStorage.getItem('tyroflow.groups.auto') !== '0'; } catch { return true; } });
   const [groupName, setGroupName] = useState('');
-  const far = autoFar && ((tools as any).zoom || 1) < 0.3;
+  // zooming far out closes the groups, but never while a card is open on a step: that step must not vanish from under it
   const seen = withEdits(surface, rec.edits);
   const groupInfo = (label: string) => {
     const mine = (seen.nodes || []).filter((n: any) => n.data?.lane === label);
     const meta = rec.groups[label] || {};
-    return { meta, count: mine.length, done: mine.filter((n: any) => n.data?.status === 'done').length, closed: big || far || !!meta.closed };
+    return { meta, count: mine.length, done: mine.filter((n: any) => n.data?.status === 'done').length, closed: focus ? label !== focus : big || far || !!meta.closed };
   };
   const openGroup = anyOpen?.startsWith('group:') ? anyOpen.slice(6) : '';
+  const far = autoFar && !anyOpen && ((tools as any).zoom || 1) < 0.3;
   closedRef.current = new Set(bands.filter((b) => groupInfo(b.label).closed).map((b) => b.label));
   useKeepInView(!!openGroup, `groupcard-${openGroup}`, (dy) => ctx.playground.config.updateConfig({ scrollY: ctx.playground.config.config.scrollY + dy }));
   // show one group's area filling the chart (used when a closed block is tapped from the big picture)
@@ -463,16 +475,32 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
     const c = ctx.playground.config.config; const z = c.zoom || 1;
     ctx.playground.config.fitView(new Rectangle((b.left + c.scrollX) / z - 40, (b.top + c.scrollY) / z - 60, b.width / z + 80, b.height / z + 120), false, 0);
   };
-  const tapBlock = (b: any) => {
-    const g = groupInfo(b.label);
-    if (g.meta.closed && !big && !far) return log('group.set', { name: b.label, fields: { closed: false } });
-    if (g.meta.closed) log('group.set', { name: b.label, fields: { closed: false } });
-    setBig(false); zoomTo(b);
+  const tapBlock = (b: any) => { setOpen(null); setFocus(b.label); setTimeout(() => zoomTo(b), 80); };
+  // A closed block can be dragged: every step inside moves with it, so the big picture can be arranged too. A press without a drag opens it.
+  const dragBlock = useRef<any>(null);
+  const blockDown = (ev: any, b: any) => {
+    const ids = (seen.nodes || []).filter((n: any) => n.data?.lane === b.label).map((n: any) => n.id);
+    const nodes = ids.map((id: string) => ctx.document.getNode(id)).filter(Boolean).map((n: any) => { const q = n.getData(TransformData).position; return { n, p: { x: q.x, y: q.y } }; });
+    dragBlock.current = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, moved: false, nodes, b };
+    try { ev.currentTarget.setPointerCapture(ev.pointerId); } catch {}
   };
+  const blockMove = (ev: any) => {
+    const s = dragBlock.current; if (!s || s.id !== ev.pointerId) return;
+    const dx = ev.clientX - s.x, dy = ev.clientY - s.y; if (!s.moved && Math.hypot(dx, dy) < 8) return;
+    s.moved = true; const z = ctx.playground.config.config.zoom || 1;
+    s.nodes.forEach(({ n, p }: any) => n.getData(TransformData).update({ position: { x: p.x + dx / z, y: p.y + dy / z } }));
+  };
+  const blockUp = (ev: any) => {
+    const s = dragBlock.current; if (!s || s.id !== ev.pointerId) return; dragBlock.current = null;
+    if (!s.moved) return tapBlock(s.b);
+    const moves = s.nodes.map(({ n }: any) => { const p = n.getData(TransformData).position; return { id: n.id, x: Math.round(p.x), y: Math.round(p.y) }; });
+    if (moves.length) log('chart.op', { op: { op: 'move', moves, narrow: mode.current === 'narrow' } });
+  };
+  const leaveGroup = () => { setOpen(null); setFocus(''); setTimeout(() => fitRef.current(), 80); };
   const renameGroup = (from: string, to: string) => {
     if (!to || to === from) return;
     (seen.nodes || []).filter((n: any) => n.data?.lane === from).forEach((n: any) => log('box.edit', { box: n.id, fields: { group: to } }));
-    log('group.rename', { from, to }); setOpen(`group:${to}`);
+    log('group.rename', { from, to }); if (focus === from) setFocus(to); setOpen(`group:${to}`);
   };
   const groupPicked = () => {
     const v = groupName.trim(); if (!v) return;
@@ -480,6 +508,26 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
     setGroupName('');
   };
   const SWATCH = ['#64d2ff', '#30d158', '#ff9f0a', '#bf5af2', '#ff6482'];
+  // A closed group is a small card in the middle of the space its steps took up (not a slab the size of that space).
+  const blockOf = (b: any) => { const s = Math.max(0.45, Math.min(1, Math.min(b.width / 230, b.height / 120))); const w = 230 * s, h = 120 * s; return { left: b.left + b.width / 2 - w / 2, top: b.top + b.height / 2 - h / 2, width: w, height: h, s }; };
+  // The plain lines that stand in for the hidden ones: one between every pair of things that were joined (block to block, block to step).
+  const joins = (() => {
+    const blocks: Record<string, any> = {}; bands.forEach((b) => { if (groupInfo(b.label).closed) blocks[b.label] = blockOf(b); });
+    if (focus || !Object.keys(blocks).length) return [] as any[];
+    const laneOfId: Record<string, string> = {}; (seen.nodes || []).forEach((n: any) => { laneOfId[n.id] = n.data?.lane || ''; });
+    const end = (id: string) => (blocks[laneOfId[id]] ? { key: `g:${laneOfId[id]}`, r: blocks[laneOfId[id]] } : spots[id] ? { key: `n:${id}`, r: spots[id] } : null);
+    const out: any[] = []; const had = new Set<string>();
+    (seen.edges || []).forEach((x: any) => {
+      const a = end(x.sourceNodeID), z = end(x.targetNodeID); if (!a || !z || a.key === z.key || (a.key[0] === 'n' && z.key[0] === 'n')) return;
+      const k = `${a.key}>${z.key}`; if (had.has(k) || had.has(`${z.key}>${a.key}`)) return; had.add(k);
+      const ax = a.r.left + a.r.width / 2, ay = a.r.top + a.r.height / 2, zx = z.r.left + z.r.width / 2, zy = z.r.top + z.r.height / 2;
+      // stop each end at the edge of its card
+      const edge = (r: any, fx: number, fy: number, tx: number, ty: number) => { const dx = tx - fx, dy = ty - fy; if (!dx && !dy) return [fx, fy]; const t = Math.min(dx ? (r.width / 2 + 6) / Math.abs(dx) : Infinity, dy ? (r.height / 2 + 6) / Math.abs(dy) : Infinity); return [fx + dx * Math.min(t, 1), fy + dy * Math.min(t, 1)]; };
+      const [x1, y1] = edge(a.r, ax, ay, zx, zy), [x2, y2] = edge(z.r, zx, zy, ax, ay);
+      out.push({ k, x1, y1, x2, y2 });
+    });
+    return out;
+  })();
 
   // write every change back to the chart's Archify file (only when the helper on the computer is there to hold the file)
   const edits = rec.edits, current = rec.current;
@@ -498,12 +546,19 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
   return (<>
     {pick && <div className={`pickbox${pick.armed ? ' armed' : ''}`} data-testid="pickbox" style={{ left: pick.left, top: pick.top, width: pick.width, height: pick.height }} />}
     {picked > 0 && pickedByBox.current && <div className="picked" data-testid="picked">{picked === 1 ? '1 step picked. Drag it to move it.' : `${picked} steps picked. Drag any one of them to move them all.`} <input data-testid="group-picked" value={groupName} onChange={(ev) => setGroupName(ev.target.value)} onKeyDown={(ev) => { ev.stopPropagation(); if (ev.key === 'Enter') groupPicked(); }} placeholder="Put in a group: type its name, Enter" aria-label="Put the picked steps in a group" /> <button onClick={() => { ctx.selection.selection = []; setPicked(0); }}>Let go</button></div>}
+    {joins.length > 0 && (
+      <svg className="joins" data-testid="joins" aria-hidden="true">
+        <defs><marker id="join-head" orient="auto" markerWidth="8" markerHeight="8" refX="6" refY="4"><path d="M0 0 L8 4 L0 8 Z" /></marker></defs>
+        {joins.map((j) => <line key={j.k} x1={j.x1} y1={j.y1} x2={j.x2} y2={j.y2} markerEnd="url(#join-head)" />)}
+      </svg>
+    )}
     {bands.map((b) => {
-      const g = groupInfo(b.label); const tintOf = (a: number) => (g.meta.color ? `color-mix(in srgb, ${g.meta.color} ${a}%, transparent)` : undefined);
+      const g = groupInfo(b.label); const blk = blockOf(b); const tintOf = (a: number) => (g.meta.color ? `color-mix(in srgb, ${g.meta.color} ${a}%, transparent)` : undefined);
+      if (g.closed && focus) return null;
       if (g.closed) return (
-        <button key={b.label} className="groupblock" data-testid={`groupblock-${b.label}`} style={{ left: b.left, top: b.top, width: b.width, height: b.height, borderColor: g.meta.color, ['--tint' as any]: g.meta.color || 'var(--muted)' }}
-          title="Open this group" onClick={() => tapBlock(b)}>
-          <span className="gb-in" style={{ transform: `scale(${Math.max(0.5, Math.min(1.6, Math.min(b.width / 230, b.height / 120)))})` }}>
+        <button key={b.label} className="groupblock" data-testid={`groupblock-${b.label}`} style={{ left: blk.left, top: blk.top, width: blk.width, height: blk.height, borderColor: g.meta.color, ['--tint' as any]: g.meta.color || 'var(--muted)' }}
+          title="Press to open this group. Drag to move it." onPointerDown={(ev) => blockDown(ev, b)} onPointerMove={blockMove} onPointerUp={blockUp} onPointerCancel={() => { dragBlock.current = null; }} onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); tapBlock(b); } }}>
+          <span className="gb-in" style={{ transform: `scale(${blk.s})` }}>
             <FolderClosed size={20} strokeWidth={1.5} />
             <b>{b.label}</b>
             {g.meta.about && <em>{g.meta.about}</em>}
@@ -526,7 +581,9 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
                 {SWATCH.map((c) => <button key={c} aria-label={`Colour ${c}`} aria-pressed={g.meta.color === c} data-testid={`group-colour-${c.slice(1)}`} style={{ background: c }} onClick={() => log('group.set', { name: b.label, fields: { color: c } })} />)}
                 <button className="none" aria-label="No colour" aria-pressed={!g.meta.color} data-testid="group-colour-none" onClick={() => log('group.set', { name: b.label, fields: { color: '' } })}><X size={12} strokeWidth={2} /></button>
               </div>
-              <div className="card-foot"><button data-testid="group-shut" onClick={() => { log('group.set', { name: b.label, fields: { closed: true } }); setOpen(null); }}><FolderClosed size={14} strokeWidth={1.5} />Close this group into one block</button></div>
+              <div className="card-foot">{g.meta.closed
+                ? <button data-testid="group-open" onClick={() => { log('group.set', { name: b.label, fields: { closed: false } }); leaveGroup(); }}><FolderOpen size={14} strokeWidth={1.5} />Keep this group open on the main chart</button>
+                : <button data-testid="group-shut" onClick={() => { log('group.set', { name: b.label, fields: { closed: true } }); leaveGroup(); }}><FolderClosed size={14} strokeWidth={1.5} />Close this group into one block</button>}</div>
             </div>
           )}
         </div>
@@ -540,14 +597,15 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
         {trail.length > 1 && <button data-testid="empty-back" onClick={() => { setOpen(null); log('plan.open', { id: trail[trail.length - 2].id }); }}>Back to {trail[trail.length - 2].name}</button>}
       </div>
     )}
-    {trail.length > 1 && (
+    {(trail.length > 1 || focus) && (
       <nav className="trail" data-testid="trail" aria-label="Where you are">
         {trail.map((p, i) => (
           <span key={p.id}>
             {i > 0 && <ChevronRight size={14} strokeWidth={1.5} aria-hidden />}
-            {i < trail.length - 1 ? <button data-testid={`trail-${i}`} onClick={() => { setOpen(null); log('plan.open', { id: p.id }); }}>{p.name}</button> : <strong>{p.name}</strong>}
+            {i < trail.length - 1 ? <button data-testid={`trail-${i}`} onClick={() => { setOpen(null); log('plan.open', { id: p.id }); }}>{p.name}</button> : focus ? <button data-testid="trail-out" onClick={leaveGroup}>{p.name}</button> : <strong>{p.name}</strong>}
           </span>
         ))}
+        {focus && <span><ChevronRight size={14} strokeWidth={1.5} aria-hidden /><strong>{focus}</strong></span>}
       </nav>
     )}
     {keyOpen && (
@@ -591,7 +649,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
         <button className="zoom" aria-label="Back to regular size" title="Back to regular size (100%)" data-testid="zoom" onClick={() => ctx.playground.config.updateConfig({ zoom: 1 })}>{zoomNow}%</button>
         <button aria-label="Zoom in" title="Zoom in" data-testid="zoom-in" onClick={() => (tools as any).zoomin?.()}><Plus size={16} strokeWidth={1.75} /></button>
       </span>
-      {bands.length > 0 && <button aria-label={big ? 'Show the steps again' : 'The big picture: only the groups'} title={big ? 'Show the steps again' : 'The big picture: only the groups'} data-testid="overview" aria-pressed={big} onClick={() => { setBig((v) => !v); setOpen(null); setTimeout(() => fitRef.current(), 60); }}>
+      {bands.length > 0 && <button aria-label={big ? 'Show the steps again' : 'The big picture: only the groups'} title={big ? 'Show the steps again' : 'The big picture: only the groups'} data-testid="overview" aria-pressed={big} onClick={() => { if (focus) { setBig(true); leaveGroup(); return; } setBig((v) => !v); setOpen(null); setTimeout(() => fitRef.current(), 60); }}>
         <Boxes size={18} strokeWidth={1.5} />
       </button>}
       <button aria-label="Show the whole chart" title="Show the whole chart" data-testid="fit" onClick={() => fit()}>

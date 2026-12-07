@@ -136,7 +136,7 @@ Every control was pressed once by the audit on 2026-12-05 (docs/audit/AUDIT.md);
 | Click or tap anywhere outside a card, press Escape, or zoom the chart a good way | Closes the card |
 | Two fingers moving together (tablet, phone) | Slides the chart, also while pinching |
 | Pinch on a trackpad (iPad, Safari) | Zooms the chart, not the page |
-| Finger or pen on a box, then move | Drags the box; if it is one of a picked group, the whole group |
+| Finger, pen, mouse or trackpad on a box, then move | Drags that one box; if it is one of a picked group, the whole group |
 | Drag a panel's name in the top switch | top bar | Moves that panel left or right. The order is remembered on that device. (Replaces the old "move chat" button) |
 | Kind of line (its colour) | handoff edit card | Normal grey, red "goes back if it fails", amber "only sometimes", blue "in the background", green "sends an answer back" |
 | Tap or click empty chart | chart | Closes any card, lets go of picked boxes, and stops pointing the chat at a step |
@@ -237,12 +237,17 @@ A question you removed is listed under "Removed" in the question list. Tap its n
 A group is one of the big parts of a plan: front end, back end, security, or whatever you call yours. Its steps sit together on a tinted band with the group's name in the corner.
 
 - **Tap the group's name** to open its card: rename it, write one line on what it is for, pick a colour, or close it.
-- **Close this group into one block** hides its steps and shows a single block with the name, the line, how many steps it holds and how many are done. Tap the block to open it again.
-- **The big picture** (the stacked-boxes button in the corner of the chart) closes every group at once. Tap a block there to go straight to that group's steps.
+- **Close this group into one block** hides its steps and shows one small block with the name, the line, how many steps it holds and how many are done. Plain lines join it to whatever it hands off to.
+- **Press a block** to open that group on its own board: only its steps show, and the trail at the top (plan name › group name) takes you back. This is the same as opening a step that has its own steps inside.
+- **Drag a block** to move it. Every step inside moves with it.
+- **Keep this group open on the main chart** (on the group's card, when it is closed) puts its steps back among the others.
+- **The big picture** (the stacked-boxes button in the corner of the chart) closes every group at once, so the whole plan is a handful of blocks.
 - **Zooming far out** (below 30%) closes every group on its own. Switch that off in the key (the i button).
 - **Putting a step in a group:** its edit card has "Group it belongs to". Type a new name to start a group; clear it to take the step out.
 - **Several steps at once:** pick them (hold on empty space and drag a frame), then type the group's name in the bar that appears.
 - **Ask your AI:** "put these into groups" does it for you, and new steps can be added straight into a group.
+
+The sample plan comes with two groups, Planning and Building. They are only examples: rename them, or clear a step's group to take it out.
 
 Groups are how the written plan is divided into stages. A plan with no groups works exactly as before.
 
