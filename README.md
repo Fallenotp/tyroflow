@@ -21,7 +21,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/readme/stats-dark.svg">
-    <img src="assets/readme/stats-light.svg" width="880" alt="0 accounts to create, keys to paste, or stores to visit. 1 double-click to start on Mac, Windows or Linux. 3 screens, one plan: computer, tablet and phone. 137 buttons and controls, each one pressed and checked.">
+    <img src="assets/readme/stats-light.svg" width="880" alt="0 accounts to create, keys to paste, or stores to visit. 1 double-click to start on Mac, Windows or Linux. 3 screens, one plan: computer, tablet and phone. 1.3 MB to load on a phone or tablet, nothing to install.">
   </picture>
 </p>
 
@@ -204,13 +204,19 @@ The [manual](docs/manual.md) lists every control.
 
 <p align="center"><img src="assets/readme/line.svg" width="100%" height="4" alt=""></p>
 
-<h2 align="center">Tested the boring way</h2>
+<h2 align="center">What it needs</h2>
 
-<p align="center">
-Before each release, a script presses every one of the 137 buttons and controls, checks that it did its job, and takes a picture.<br>
-Another 583 checks cover phones, tablets, touch, sync between devices, the passcode lock, a break-in test and a random-abuse test.<br>
-<a href="docs/audit/AUDIT.md"><b>See the pictures</b></a> &middot; <a href="tests">See the tests</a>
-</p>
+<div align="center">
+
+| | Disk space | Memory while open | To install |
+|---|---|---|---|
+| **Computer** (Mac, Windows, Linux) | about 375 MB after the first start | about 70 MB for Tyroflow, plus one browser tab | [Node.js](https://nodejs.org) (tested on version 22) |
+| **iPad or tablet** | none; about 1.3 MB is loaded when you open it | one browser tab, about 75 MB more than an empty one | nothing |
+| **Phone** | none; about 1.3 MB is loaded when you open it | one browser tab, about 75 MB more than an empty one | nothing |
+
+</div>
+
+<p align="center"><sub>The phone and tablet open the copy running on your computer, so the computer has to be on. Your AI (Claude Code or another model) uses its own memory on top of this.</sub></p>
 
 <p align="center"><img src="assets/readme/line.svg" width="100%" height="4" alt=""></p>
 
