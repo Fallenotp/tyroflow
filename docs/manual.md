@@ -173,6 +173,15 @@ Every control was pressed once by the audit on 2026-12-05 (docs/audit/AUDIT.md);
 - Big pictures are shrunk before sending. Only a small copy is kept in your record; the full picture is not stored.
 - With Claude Code on your computer, the picture is put in a file just long enough for the AI to read it, then removed.
 
+## Files in the chat
+
+- The same button takes a PDF or a text file (notes, an outline, a spreadsheet saved as CSV, code).
+- The file's name appears above the text box with its size and about how many tokens it will cost. Tap the x to take it off.
+- Only the words are sent, and only the first 20,000 characters of a long file. The chip tells you when a file is cut.
+- A scanned PDF has no words in it. Attach the page as a picture.
+- The file itself is not kept. Your record holds its name and size.
+- Inside the Claude app the AI sees a file only in the message you send it with. Ask what you need in that message.
+
 ## The questions on a handoff
 
 Every line has "What is passed along" plus a set of questions. Out of the box: what it is for, how to tell it is good enough, and what happens if it is not.
@@ -213,6 +222,8 @@ In the Plans list:
 ## History: going back
 
 "Go back to before this" takes the whole plan back to that point: the chart, write-ups, handoffs, checklists and notes. The chat stays. "Bring it all back" undoes the going-back. Nothing is erased.
+
+Each change to the chart has a small picture of the chart as it was just before. Press the picture to see then and now side by side, with a line saying which steps were added, removed, renamed or moved. **Go back to how it was then** does the same as the button in the list.
 
 ## The written plan
 

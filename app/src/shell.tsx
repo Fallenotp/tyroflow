@@ -3,7 +3,9 @@ import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Group, Panel, Separator, useGroupRef } from 'react-resizable-panels';
 import { Moon, Sun, Download, Layers, Plus, Pencil, Trash2, Check, MessageCircle, Workflow, StickyNote, FileText, PanelRight, PanelLeftClose, PanelRightClose, BookOpen } from 'lucide-react';
 const TAB_ICON: Record<string, any> = { chat: MessageCircle, canvas: Workflow, scratch: StickyNote, extra1: FileText, extra2: BookOpen };
-import { log, useRecord, currentEvents, currentState } from './record';
+import { log, useRecord, currentEvents, currentState, stateBefore, startsFromSample } from './record';
+import { chartAt, changes, type Mini } from './chart-at';
+import { useMemo } from 'react';
 import { api } from './claude-runtime';
 import { askChat, showPanel } from './live';
 import { Copy, RotateCcw, FolderOpen, ClipboardPaste, Folder, ChevronUp } from 'lucide-react';
@@ -51,8 +53,46 @@ const say = (e: any): string | null => {
   if (e.type === 'chat.msg' && e.who === 'you') return `You said: "${String(e.text).slice(0, 60)}${String(e.text).length > 60 ? '…' : ''}"`;
   return null;
 };
+// A small drawing of the chart: boxes and the lines between them, no words. Enough to recognise a moment by its shape.
+function MiniChart({ m, label }: { m: Mini; label: string }) {
+  if (!m.nodes.length) return <svg className="mini" role="img" aria-label={`${label}: an empty chart`} viewBox="0 0 120 70"><text x="60" y="38" textAnchor="middle" fontSize="9" fill="currentColor" opacity=".5">empty</text></svg>;
+  const x0 = Math.min(...m.nodes.map((n) => n.x)) - 30, y0 = Math.min(...m.nodes.map((n) => n.y)) - 30;
+  const x1 = Math.max(...m.nodes.map((n) => n.x + n.w)) + 30, y1 = Math.max(...m.nodes.map((n) => n.y + n.h)) + 30;
+  const at = new Map(m.nodes.map((n) => [n.id, n]));
+  return (
+    <svg className="mini" role="img" aria-label={`${label}: ${m.nodes.length} steps`} viewBox={`${x0} ${y0} ${x1 - x0} ${y1 - y0}`} preserveAspectRatio="xMidYMid meet">
+      {m.lines.map((l, i) => { const a = at.get(l.from), b = at.get(l.to); return a && b ? <line key={i} x1={a.x + a.w / 2} y1={a.y + a.h / 2} x2={b.x + b.w / 2} y2={b.y + b.h / 2} className={l.role === 'error' ? 'mini-back' : 'mini-line'} vectorEffect="non-scaling-stroke" /> : null; })}
+      {m.nodes.map((n) => <rect key={n.id} x={n.x} y={n.y} width={n.w} height={n.h} rx={14} className={n.kind === 'external' ? 'mini-box mini-yours' : 'mini-box'} vectorEffect="non-scaling-stroke" />)}
+    </svg>
+  );
+}
+const CHART_CHANGE = new Set(['chart.op', 'chart.undo', 'chart.redo']);
 function HistoryList({ onBack }: { onBack: () => void }) {
   const rec = useRecord();
+  const [compare, setCompare] = useState<string | null>(null);
+  const sample = startsFromSample(rec.current);
+  const now = useMemo(() => chartAt(rec.ops, sample, rec.edits), [rec.ops, rec.edits, sample]);
+  // the chart as it was just before each change to it, drawn small
+  const before = useMemo(() => {
+    const out = new Map<string, Mini>();
+    currentEvents().filter((e) => CHART_CHANGE.has(e.type)).slice(-40).forEach((e) => { const s = stateBefore(e.k); if (s) out.set(e.k, chartAt(s.ops, sample, s.edits)); });
+    return out;
+  }, [rec, sample]);
+  if (compare && before.has(compare)) {
+    const b = before.get(compare)!; const d = changes(b, now);
+    const parts = [d.added.length && `Added since: ${d.added.slice(0, 5).join(', ')}${d.added.length > 5 ? ` and ${d.added.length - 5} more` : ''}.`, d.removed.length && `Removed since: ${d.removed.slice(0, 5).join(', ')}${d.removed.length > 5 ? ` and ${d.removed.length - 5} more` : ''}.`, d.renamed.length && `Renamed: ${d.renamed.slice(0, 5).join(', ')}.`, d.moved > 0 && `${d.moved} ${d.moved === 1 ? 'step has' : 'steps have'} moved.`, d.lines !== 0 && `${Math.abs(d.lines)} ${Math.abs(d.lines) === 1 ? 'line' : 'lines'} ${d.lines > 0 ? 'added' : 'removed'}.`].filter(Boolean) as string[];
+    return (
+      <div className="history" data-testid="compare">
+        <div className="plans-head"><button className="back" data-testid="compare-close" onClick={() => setCompare(null)}><ArrowLeft size={14} strokeWidth={1.75} />Back</button> Then and now</div>
+        <div className="compare">
+          <figure data-testid="compare-before"><MiniChart m={b} label="The chart then" /><figcaption>Then: {b.nodes.length} steps</figcaption></figure>
+          <figure data-testid="compare-now"><MiniChart m={now} label="The chart now" /><figcaption>Now: {now.nodes.length} steps</figcaption></figure>
+        </div>
+        <p className="compare-changes" data-testid="compare-changes">{parts.length ? parts.join(' ') : 'The chart is the same now as it was then.'}</p>
+        <button className="compare-go" data-testid="compare-restore" onClick={() => { log('rewind', { before: compare }); setCompare(null); }}>Go back to how it was then</button>
+      </div>
+    );
+  }
   const rows = currentEvents().map((e) => ({ e, text: say(e) })).filter((x) => x.text).slice(-80).reverse();
   return (
     <div className="history" data-testid="history">
@@ -62,7 +102,8 @@ function HistoryList({ onBack }: { onBack: () => void }) {
         {rows.map(({ e, text }) => {
           const talk = e.type === 'chat.msg';
           return (
-            <li key={e.k} data-testid="history-row">
+            <li key={e.k} data-testid="history-row" className={before.has(e.k) ? 'with-pic' : undefined}>
+              {before.has(e.k) && <button className="history-pic" data-testid="history-pic" title="See the chart as it was before this, next to how it is now" aria-label="Compare the chart before this change with now" onClick={() => setCompare(e.k)}><MiniChart m={before.get(e.k)!} label="The chart before this change" /></button>}
               <span><strong>{text}</strong><em>{ago(e.t)}</em></span>
               {e.type === 'rewind'
                 ? <button data-testid="history-forward" title="Puts back everything that going back took away." onClick={() => log('rewind.off', { k0: e.k })}>Bring it all back</button>

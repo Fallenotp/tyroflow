@@ -101,7 +101,7 @@ export function replay(events: Ev[]): State {
     else if (e.type === 'panel.text') s.panelText[e.id] = e.text;
     else if (e.type === 'line.edit') s.words[e.line] = e.label;
     else if (e.type === 'box.edit') s.edits[e.box] = { ...(s.edits[e.box] || {}), ...e.fields };
-    else if (e.type === 'chat.msg') s.chat.push({ who: e.who, text: e.text, about: e.about, tokens: e.tokens, by: e.by, pic: e.pic } as any);
+    else if (e.type === 'chat.msg') s.chat.push({ who: e.who, text: e.text, about: e.about, tokens: e.tokens, by: e.by, pic: e.pic, doc: e.doc } as any);
     else if (e.type === 'chat.session') { s.session = e.id; s.sessionAt = e.t; }
     else if (e.type === 'point') s.pointer = e.id ? { kind: e.kind, id: e.id, label: e.label } : null;
   }
@@ -216,4 +216,10 @@ export const currentState = () => state;
 export const currentEvents = () => { const sc = scope(events, state.current); return events.filter((e, i) => !e.type.startsWith('plan.') && e.type !== 'panel.name' && e.type !== 'fields.set' && (e.type === 'rewind' ? (e.plan || 'first') === state.current && state.rewinds.some((r) => r.k === e.k) : sc.counts(e, i))); };
 
 // does this plan begin from the sample chart? (the sample itself, or a copy of it, or a copy of a copy)
+// The plan as it stood just before one moment in its history (used to show a small picture of the chart at that point).
+export const stateBefore = (k: string): State | null => {
+  const i = events.findIndex((e) => e.k === k); if (i < 0) return null;
+  const upTo = events.slice(0, i); const s = replay(upTo);
+  return s.current === state.current ? s : replay([...upTo, { t: 0, type: 'plan.open', id: state.current }]);
+};
 export const startsFromSample = (id: string): boolean => { let p = state.plans.find((x) => x.id === id); for (let g = 0; p?.from && g < 50; g++) p = state.plans.find((x) => x.id === p!.from); return (p?.id ?? id) === 'first'; };

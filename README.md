@@ -37,7 +37,7 @@ Add `--no-open` to stop it opening the browser, or `--no-share` to skip the phon
 
 ## Use
 
-1. Open the chat and say what you want to make. Type it, speak it, or attach a picture.
+1. Open the chat and say what you want to make. Type it, speak it, or attach a picture, a PDF or a text file.
 2. Watch the chart fill in. Tap a step to read what it does. Tap a line to read what gets passed along and how to tell it is good enough.
 3. Open the Plan panel to read the written plan. Copy it or save it as a file for your AI agent.
 

@@ -1,4 +1,6 @@
 // Chat panel (talks to the person's own AI through the helper on their computer) and the scratch pad.
+import { FileText } from 'lucide-react';
+import { readDoc, ACCEPT, DOC_MAX, tokensOf, type Doc } from './read-file';
 import { useEffect, useRef, useState } from 'react';
 import { X, SlidersHorizontal, ArrowUp, Mic, ImagePlus, RefreshCw, Link2 } from 'lucide-react';
 import { cap, api, getCode, setCode } from './claude-runtime';
@@ -90,10 +92,11 @@ export function ChatPanel() {
 
   const send = async (given?: string, skill = '') => {
     const extra = skill === 'how' ? `${HOW}\n\n` : '';
-    const sending = given ? null : pic;
-    const message = (given ?? text).trim() || (sending ? 'Look at this picture.' : ''); if (!message || busy || !ready) return;
-    setText(''); setPic(null); setBusy(true);
-    log('chat.msg', { who: 'you', text: message, about, ...(sending ? { pic: sending.thumb } : {}) });
+    const sending = given ? null : pic; const sent = given ? null : doc;
+    const attach = sent ? `\n\n(The person attached the file "${sent.name}"${sent.cut ? `, cut to its first ${DOC_MAX} characters` : ''}. Its words are between the lines.)\n-----\n${sent.text}\n-----` : '';
+    const message = (given ?? text).trim() || (sending ? 'Look at this picture.' : sent ? 'Read this file.' : ''); if (!message || busy || !ready) return;
+    setText(''); setPic(null); setDoc(null); setBusy(true);
+    log('chat.msg', { who: 'you', text: message, about, ...(sending ? { pic: sending.thumb } : {}), ...(sent ? { doc: { name: sent.name, chars: Math.min(sent.chars, DOC_MAX) } } : {}) });
     // carry on in the same session while it is warm; start fresh with the packet after an hour away
     const warm = rec.session && Date.now() - rec.sessionAt < HOUR;
     try {
@@ -101,7 +104,7 @@ export function ChatPanel() {
       if (ask) {
         // inside Claude: ask Claude directly. It has no memory, so it gets the rules, the packet and the last few lines.
         const recent = shown.slice(-6).map((m) => `${m.who === 'you' ? 'Person' : 'You'}: ${m.text}`).join('\n');
-        const input = `${RULES}\n\n${extra}${packet(rec, surface)}\n\n${recent ? `What was said about this so far:\n${recent}\n\n` : ''}The person now says: ${message}`;
+        const input = `${RULES}\n\n${extra}${packet(rec, surface)}\n\n${recent ? `What was said about this so far:\n${recent}\n\n` : ''}The person now says: ${message}${attach}`;
         const tier = /haiku/.test(model) ? 'quick' : /opus|fable/.test(model) ? 'complex' : 'default';
         try {
           let images: Blob[] | undefined;
@@ -116,7 +119,7 @@ export function ChatPanel() {
         const provider = who === 'other' && other.baseUrl && other.model ? { kind: 'openai', baseUrl: other.baseUrl, model: other.model, key: other.key || '' } : undefined;
         const history = shown.slice(-6).map((m) => ({ role: m.who === 'you' ? 'user' : 'assistant', content: m.text }));
         r = await api('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ message, context: extra + packet(rec, surface), sessionId: warm && !provider && !extra ? rec.session : undefined, model: model || undefined, settings, connections: connections === 'yes', provider, history, image: sending?.data }) }).then((x) => x.json());
+          body: JSON.stringify({ message: message + attach, context: extra + packet(rec, surface), sessionId: warm && !provider && !extra ? rec.session : undefined, model: model || undefined, settings, connections: connections === 'yes', provider, history, image: sending?.data }) }).then((x) => x.json());
       }
       if (r.ok) {
         // the AI flags chart changes on a last line; code applies them, so nothing is written twice
@@ -152,6 +155,16 @@ export function ChatPanel() {
   // a picture waiting to go with the next message: shrunk first so it is quick to send and cheap to read
   const [pic, setPic] = useState<{ blob: Blob; thumb: string; data: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  // a PDF or text file waiting to go with the next message: only its words are sent, and only the first part of a long one
+  const [doc, setDoc] = useState<Doc | null>(null);
+  const [fileNote, setFileNoteLocal] = useState('');
+  const takeFile = async (f?: File | null) => {
+    if (!f) return; setFileNoteLocal('');
+    if (f.type.startsWith('image/')) return takePic(f);
+    try { setDoc(await readDoc(f)); setPic(null); }
+    catch (e: any) { setFileNoteLocal(e?.message === 'empty' ? `"${f.name}" has no words in it that can be read. A scanned page is a picture: attach it as a picture.` : e?.message === 'kind' ? 'Tyroflow can read pictures, PDFs and text files.' : `"${f.name}" could not be read.`); }
+    if (fileRef.current) fileRef.current.value = '';
+  };
   const takePic = async (f?: File | null) => {
     if (!f || !f.type.startsWith('image/')) return;
     try {
@@ -187,7 +200,7 @@ export function ChatPanel() {
           : <div className="hello" data-testid="hello"><h2>What do you want to make?</h2><p>Say it however it comes out. I will ask questions and draw it as we go.</p></div>)}
         {shown.map((m, i) => (
           <div key={i} className={`msg ${m.who}`} data-testid={`msg-${m.who}`}>
-            <div className="bubble">{(m as any).pic && <img className="sent" data-testid="msg-pic" src={(m as any).pic} alt="A picture you sent" />}{m.text}</div>
+            <div className="bubble">{(m as any).pic && <img className="sent" data-testid="msg-pic" src={(m as any).pic} alt="A picture you sent" />}{(m as any).doc && <span className="sent-doc" data-testid="msg-doc"><FileText size={12} strokeWidth={1.75} />{(m as any).doc.name}</span>}{m.text}</div>
             {!m.tokens && (m as any).by && <div className="cost">Answered by {String((m as any).by)}</div>}
             {m.tokens && <div className="cost" data-testid="cost">{(m.tokens.fresh + m.tokens.cacheWrite).toLocaleString()} new, {m.tokens.cacheRead.toLocaleString()} reused, {m.tokens.out.toLocaleString()} written</div>}
           </div>
@@ -237,17 +250,19 @@ export function ChatPanel() {
               </select></label>}
           </div>
         )}
+        {fileNote && <p className="chat-note" data-testid="chat-file-note">{fileNote}</p>}
+        {doc && <div className="chat-doc" data-testid="chat-doc"><FileText size={14} strokeWidth={1.75} /><span><strong>{doc.name}</strong><em>{doc.cut ? `The first ${DOC_MAX.toLocaleString()} of ${doc.chars.toLocaleString()} characters will be sent` : `${doc.chars.toLocaleString()} characters`}, about {tokensOf(doc.chars).toLocaleString()} tokens</em></span><button type="button" aria-label="Take the file off" data-testid="chat-doc-remove" onClick={() => setDoc(null)}><X size={12} strokeWidth={2} /></button></div>}
         {pic && <div className="chat-pic" data-testid="chat-pic"><img src={pic.thumb} alt="The picture you are about to send" /><button type="button" aria-label="Take the picture off" data-testid="chat-pic-remove" onClick={() => setPic(null)}><X size={12} strokeWidth={2} /></button></div>}
         <form className="chat-row" onSubmit={(e) => { e.preventDefault(); send(); }}>
           <button type="button" className="speak" aria-label="Chat settings" aria-expanded={showSet} data-testid="chat-set-btn" onClick={() => setShowSet((s) => !s)}><SlidersHorizontal size={16} strokeWidth={1.5} /></button>
-          <input ref={fileRef} type="file" accept="image/*" hidden data-testid="chat-file" onChange={(e) => takePic(e.target.files?.[0])} />
-          <button type="button" className="speak" aria-label="Add a picture" title="Add a picture" data-testid="chat-attach" disabled={!ready || busy} onClick={() => fileRef.current?.click()}><ImagePlus size={16} strokeWidth={1.5} /></button>
+          <input ref={fileRef} type="file" accept={ACCEPT} hidden data-testid="chat-file" onChange={(e) => takeFile(e.target.files?.[0])} />
+          <button type="button" className="speak" aria-label="Add a picture or a file" title="Add a picture, a PDF or a text file" data-testid="chat-attach" disabled={!ready || busy} onClick={() => fileRef.current?.click()}><ImagePlus size={16} strokeWidth={1.5} /></button>
           <input className="chat-input" data-testid="chat-input" value={text} onPaste={(e) => { const f = Array.from(e.clipboardData?.files || []).find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); takePic(f); } }} onChange={(e) => setText(e.target.value)} disabled={!ready || busy} placeholder={ready ? 'Type here' : 'Not connected'} aria-label="Message" />
           {mic && (
             <button type="button" className={`speak mic${hearing ? ' on' : ''}`} data-testid="chat-mic" aria-label={hearing ? 'Stop listening' : 'Talk instead of typing'} aria-pressed={hearing}
               onClick={() => { if (hearing) mic.stop().catch(() => {}); else mic.start().catch(() => {}); }}><Mic size={16} strokeWidth={1.5} /></button>
           )}
-          <button type="submit" className="send" data-testid="chat-send" aria-label="Send" disabled={!ready || busy || (!text.trim() && !pic)}><ArrowUp size={16} strokeWidth={2} /></button>
+          <button type="submit" className="send" data-testid="chat-send" aria-label="Send" disabled={!ready || busy || (!text.trim() && !pic && !doc)}><ArrowUp size={16} strokeWidth={2} /></button>
         </form>
       </div>
     </div>
