@@ -170,6 +170,7 @@ No app store. Nothing to approve. Only devices signed in to *your* Tailscale can
 <summary><b>Everything else it does</b></summary>
 <br>
 
+- **Groups and the big picture.** Put steps into named groups (front end, back end, security). One button, or zooming far out, closes every group into a single block so you see the whole project at a glance. Tap a block to open it.
 - **Plans.** Keep as many as you like. Copy one, rename it, remove it, bring it back.
 - **Start from what you have.** Paste notes or an outline, or point it at a folder on your computer, and your AI draws the first chart.
 - **Charts inside steps.** Open any step into its own chart when it needs more room.
@@ -205,7 +206,7 @@ The [manual](docs/manual.md) lists every control.
 
 <p align="center">
 Before each release, a script presses every one of the 145 buttons and controls, checks that it did its job, and takes a picture.<br>
-Another 550 checks cover phones, tablets, touch, sync between devices, the passcode lock, a break-in test and a random-abuse test.<br>
+Another 577 checks cover phones, tablets, touch, sync between devices, the passcode lock, a break-in test and a random-abuse test.<br>
 <a href="docs/audit/AUDIT.md"><b>See the pictures</b></a> &middot; <a href="tests">See the tests</a>
 </p>
 

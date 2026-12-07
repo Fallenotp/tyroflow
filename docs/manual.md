@@ -231,3 +231,17 @@ In the Plans list:
 ## Handoff questions
 
 A question you removed is listed under "Removed" in the question list. Tap its name to bring it back with its answers.
+
+## Groups and the big picture
+
+A group is one of the big parts of a plan: front end, back end, security, or whatever you call yours. Its steps sit together on a tinted band with the group's name in the corner.
+
+- **Tap the group's name** to open its card: rename it, write one line on what it is for, pick a colour, or close it.
+- **Close this group into one block** hides its steps and shows a single block with the name, the line, how many steps it holds and how many are done. Tap the block to open it again.
+- **The big picture** (the stacked-boxes button in the corner of the chart) closes every group at once. Tap a block there to go straight to that group's steps.
+- **Zooming far out** (below 30%) closes every group on its own. Switch that off in the key (the i button).
+- **Putting a step in a group:** its edit card has "Group it belongs to". Type a new name to start a group; clear it to take the step out.
+- **Several steps at once:** pick them (hold on empty space and drag a frame), then type the group's name in the bar that appears.
+- **Ask your AI:** "put these into groups" does it for you, and new steps can be added straight into a group.
+
+Groups are how the written plan is divided into stages. A plan with no groups works exactly as before.
