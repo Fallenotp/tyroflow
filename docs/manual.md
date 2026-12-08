@@ -397,3 +397,12 @@ Each panel has a small X in its top corner that puts that panel away. The last p
 You can also ask the AI: "open the scratch pad", "close the chat", "drop the middle panel". It can see which panels are on screen and does it for you. Putting the chat away does not end the conversation. The talk button stays, and everything said so far is there when you open the chat again.
 
 A phone shows one panel at a time, so it has none of this.
+
+## Proof it works
+
+Every step has a proof line: one plain sentence saying what you can see or try yourself that shows the step is really done. "The page opens on my phone" is a proof. "It works" is not.
+
+- **Where you see it.** In the step's panel, in the quick read you get from the question mark on a box, in the step list, and under each step in the written plan. The speaker reads it out with the rest.
+- **Who writes it.** The AI writes one for every step it adds. If a step has none, its panel says so and has a link, "Ask the AI to write it". The AI is also told which steps are still missing one and fills them in as you talk.
+- **Writing your own.** Double press a step to edit it and fill in "Proof it works".
+- **In the plan an agent runs.** Each step's proof is followed by an instruction not to call the step done until it has been checked for real. A step with no proof says "not written yet", so the gap is visible. Yes-or-no questions do not need one.

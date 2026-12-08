@@ -15,6 +15,8 @@ export function toSteps(surface) {
       name: n.data?.label || 'Untitled',
       summary: n.data?.sublabel || '',
       explanation: n.data?.explanation || '',
+      proof: n.data?.proof || '',
+      decision: n.data?.shape === 'decision',
       stage: n.data?.lane || '',
       human: n.data?.madeBy === 'human',
       status: n.data?.status || '',
@@ -78,6 +80,8 @@ export function toMarkdown(title, steps, opts = {}) {
       n += 1;
       out.push(`### ${n}. ${s.name}`, '');
       if (s.explanation) out.push(s.explanation, '');
+      if (s.proof) out.push(`**Proof it works:** ${s.proof} Do not call this step done until this has been checked for real.`, '');
+      else if (!s.decision) out.push('**Proof it works:** not written yet.', '');
       if (s.status) out.push(`Status: ${STATUS[s.status] || s.status}.`, '');
       // who does it, how long, how important, when: one line, only when at least one is set
       const pm = [];

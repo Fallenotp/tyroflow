@@ -3,6 +3,15 @@
 import type { WorkflowJSON } from '@flowgram.ai/free-layout-editor';
 
 const SCALE = 1.9; // Archify lays out in small drawing units; this is the on-screen size
+// The sample plan's proof lines: what shows each step is really done.
+const SAMPLE_PROOF: Record<string, string> = {
+  idea: 'You can read the idea back in two or three sentences and it says what you meant.',
+  questions: 'Every question has a written answer, and none of them is "not sure".',
+  steps: 'Each step has a name, one job, and its own proof line.',
+  build: 'The new part runs, and you can try it yourself and see it do its one job.',
+  check: 'The test for the step was run for real, and its result is written down as pass or fail.',
+  done: 'You can use the whole app from start to finish without it breaking.',
+};
 export const NARROW = 560; // below this width the chart becomes a single column
 
 type Pt = [number, number];
@@ -36,7 +45,7 @@ export function toSurface(chart: { doc: any; layout: any }, narrow: boolean): Wo
       meta: { position },
       data: {
         label: n.label, sublabel: n.sublabel, kind: n.type, icon: n.icon, tag: n.tag,
-        explanation: n.explanation, lane: laneLabel.get(n.lane), w, madeBy: 'ai',
+        explanation: n.explanation, proof: n.proof ?? SAMPLE_PROOF[n.id], lane: laneLabel.get(n.lane), w, madeBy: 'ai',
       },
     };
   });

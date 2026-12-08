@@ -242,7 +242,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
         }
         doc.createWorkflowNodeByType('box', pos, {
           id: op.id,
-          data: { lane: after?.data?.lane, shape: op.shape === 'decision' ? 'decision' : undefined, label: op.name || 'New idea', sublabel: op.short || (op.by === 'human' ? 'Not worked out yet' : ''), explanation: op.about, kind: op.by === 'human' ? 'external' : 'backend', w: 175, madeBy: op.by === 'human' ? 'human' : 'ai' },
+          data: { lane: after?.data?.lane, shape: op.shape === 'decision' ? 'decision' : undefined, label: op.name || 'New idea', sublabel: op.short || (op.by === 'human' ? 'Not worked out yet' : ''), explanation: op.about, proof: op.proof ? String(op.proof) : undefined, kind: op.by === 'human' ? 'external' : 'backend', w: 175, madeBy: op.by === 'human' ? 'human' : 'ai' },
         } as any);
       } else if (op.op === 'add_line') {
         const a = doc.getNode(op.from), b = doc.getNode(op.to);

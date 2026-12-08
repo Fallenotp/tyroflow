@@ -64,7 +64,7 @@ export function StepList({ host }: { host: React.RefObject<HTMLDivElement> }) {
           const ins = edges.filter((x) => x.targetNodeID === n.id), outs = edges.filter((x) => x.sourceNodeID === n.id);
           const child = rec.plans.find((x) => x.parent === rec.current && x.box === n.id && !x.removed);
           const about = d.explanation || (d.madeBy === 'human' ? 'This is your own idea. It has not been worked out yet.' : 'Nothing written about this step yet.');
-          const spoken = `${d.label}. ${about} ${d.how ? `How it works: ${d.how} ` : ''}${d.watch ? `Watch out for: ${d.watch}` : ''}`;
+          const spoken = `${d.label}. ${about} ${d.how ? `How it works: ${d.how} ` : ''}${d.watch ? `Watch out for: ${d.watch} ` : ''}${d.proof ? `Proof it works: ${d.proof}` : ''}`;
           return (
             <li key={n.id} data-branch={firstOfBranch(n) || undefined} className={`${here ? 'here' : ''}${on ? ' open' : ''}${d.madeBy === 'human' ? ' human' : ''}`} data-testid={`step-${d.label}`}>
               {firstLoose(n) && <div className="branch-note" data-testid="loose-note">Not connected to anything yet</div>}
@@ -79,6 +79,7 @@ export function StepList({ host }: { host: React.RefObject<HTMLDivElement> }) {
                   <div className="step-top"><p className="lead">{about}</p><Speak text={spoken} label={d.label} /></div>
                   {d.how && <><h4>How it works</h4><p>{d.how}</p></>}
                   {d.watch && <><h4>Watch out for</h4><p>{d.watch}</p></>}
+                  {d.proof && <><h4>Proof it works</h4><p>{d.proof}</p></>}
                   {(ins.length > 0 || outs.length > 0) && (
                     <ul className="flows">
                       {ins.map((x) => <li key={x.data?.id}><ArrowRight size={14} strokeWidth={1.75} /><span>{x.data?.label ? <>Gets <strong>{x.data.label}</strong> from {nameOf(x.sourceNodeID)}</> : <>Comes after <strong>{nameOf(x.sourceNodeID)}</strong></>}</span></li>)}

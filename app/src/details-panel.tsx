@@ -52,10 +52,11 @@ export function DetailsPanel({ id }: { id: string }) {
     if (v !== pm[field]) log('box.edit', { box: nid, fields: { [field]: v } });
   };
   const fact =(x: any) => { const c: any = rec.contracts[x.data?.id] || {}; return (rec.fields || []).filter((f) => !f.off && !f.gone && c[f.id]).map((f) => `${f.id === 'goal' ? 'It is for' : f.id === 'grade' ? 'Good enough when' : f.id === 'onFail' ? 'If not' : f.label}: ${c[f.id]}.`).join(' '); };
-  const spoken = [`${d.label}.`, d.explanation, d.how && `How it works. ${d.how}`, d.watch && `Watch out for. ${d.watch}`, detail && `In detail. ${detail}`,
+  const spoken = [`${d.label}.`, d.explanation, d.how && `How it works. ${d.how}`, d.watch && `Watch out for. ${d.watch}`, d.proof && `Proof it works. ${d.proof}`, detail && `In detail. ${detail}`,
     ...ins.map((x: any) => `It gets ${x.data?.label || 'its work'} from ${nameOf(x.sourceNodeID)}. ${fact(x)}`), ...outs.map((x: any) => `It gives ${x.data?.label || 'its work'} to ${nameOf(x.targetNodeID)}. ${fact(x)}`),
     pins.length ? `It uses ${pins.join(', ')}.` : ''].filter(Boolean).join(' ');
   const point = () => log('point', { kind: 'box', id: nid, label: d.label });
+  const askProof = () => { point(); askAI('Write the proof line for this step: one plain sentence saying what I can see or try myself that shows the step is really done. Put it on the step.'); };
   const ask = () => { point(); askAI('Write this step up in full detail for me, in plain English, and put it on the step.', 'how'); };
   return (
     <div className="details-wrap">
@@ -68,6 +69,9 @@ export function DetailsPanel({ id }: { id: string }) {
         <p className="lead">{d.explanation || 'Nothing written about this step yet.'}</p>
         {d.how && <><h2>How it works</h2><p>{d.how}</p></>}
         {d.watch && <><h2>Watch out for</h2><p>{d.watch}</p></>}
+        <h2>Proof it works</h2>
+        {d.proof ? <p data-testid="details-proof">{d.proof}</p>
+          : <p className="proof-none" data-testid="details-proof-none">Nothing yet says how you will know this step is really done. <button data-testid="proof-ask" onClick={askProof}>Ask the AI to write it</button></p>}
         <div className="status" role="group" aria-label="How far along this step is">
           {([['todo', 'Not started'], ['doing', 'In progress'], ['done', 'Done']] as const).map(([v, t]) => (
             <button key={v} data-testid={`status-${v}`} className={status === v ? `on ${v}` : ''} aria-pressed={status === v} onClick={() => status !== v && log('box.edit', { box: nid, fields: { status: v } })}>{t}</button>

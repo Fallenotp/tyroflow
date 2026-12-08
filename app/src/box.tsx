@@ -42,9 +42,9 @@ export function Box({ data }: { data: any }) {
   const pins = rec.pins[id] ?? [];
   const surface = useSurface();
   const ed = rec.edits[id] || {};
-  data = { ...data, label: ed.name ?? data?.label, sublabel: ed.short ?? data?.sublabel, explanation: ed.about ?? data?.explanation, how: ed.how ?? data?.how, watch: ed.watch ?? data?.watch, shape: ed.shape ?? data?.shape, status: ed.status ?? data?.status };
+  data = { ...data, label: ed.name ?? data?.label, sublabel: ed.short ?? data?.sublabel, explanation: ed.about ?? data?.explanation, how: ed.how ?? data?.how, watch: ed.watch ?? data?.watch, proof: ed.proof ?? data?.proof, shape: ed.shape ?? data?.shape, status: ed.status ?? data?.status };
   const others = (surface.nodes || []).filter((n: any) => n.id !== id).map((n: any) => ({ id: n.id, name: rec.edits[n.id]?.name ?? n.data?.label }));
-  const save = (field: string, v: string) => { const t = v.trim(); const key = field === 'name' ? 'label' : field === 'short' ? 'sublabel' : field === 'about' ? 'explanation' : field; if ((t || field === 'how' || field === 'watch') && t !== ((data as any)[key] || '')) log('box.edit', { box: id, fields: { [field]: t } }); };
+  const save = (field: string, v: string) => { const t = v.trim(); const key = field === 'name' ? 'label' : field === 'short' ? 'sublabel' : field === 'about' ? 'explanation' : field; if ((t || field === 'how' || field === 'watch' || field === 'proof') && t !== ((data as any)[key] || '')) log('box.edit', { box: id, fields: { [field]: t } }); };
   const connect = (to: string) => { if (!to) return; const op = { op: 'add_line', from: id, to, words: 'next' }; log('chart.op', { op }); applyOp(op); };
   const child = rec.plans.find((p) => p.parent === rec.current && p.box === id && !p.removed);
   const drill = () => { setOpen(null); if (child) log('plan.open', { id: child.id }); else log('plan.new', { id: `p${Date.now().toString(36)}`, name: data?.label || 'Step', parent: rec.current, box: id }); };
@@ -62,7 +62,7 @@ export function Box({ data }: { data: any }) {
   const show = (ms = 270) => { point(); clearTimeout(later.current); later.current = setTimeout(() => focusStep(), ms); };
   const edit = () => { clearTimeout(later.current); setOpen(`edit:${id}`); point(); };
   const explain = () => { point(); setOpen(null); askAI('Explain this step for me in plain English and put the explanation on the step.', 'how'); };
-  const spoken = `${data?.label}. ${explanation} ${data?.how ? `How it works: ${data.how} ` : ''}${data?.watch ? `Watch out for: ${data.watch} ` : ''}` +
+  const spoken = `${data?.label}. ${explanation} ${data?.how ? `How it works: ${data.how} ` : ''}${data?.watch ? `Watch out for: ${data.watch} ` : ''}${data?.proof ? `Proof it works: ${data.proof} ` : ''}` +
     (ins.length ? `It receives ${ins.map((x: any) => `${wordsOf(x) || 'something'} from ${nameOf(x.sourceNodeID)}`).join(', and ')}. ` : '') +
     (outs.length ? `It passes on ${outs.map((x: any) => `${wordsOf(x) || 'something'} to ${nameOf(x.targetNodeID)}`).join(', and ')}.` : '');
 
@@ -153,6 +153,7 @@ export function Box({ data }: { data: any }) {
           <p className="lead" data-testid="read-about">{explanation}</p>
           {data?.how && <><h4>How it works</h4><p data-testid="read-how">{data.how}</p></>}
           {data?.watch && <><h4>Watch out for</h4><p data-testid="read-watch">{data.watch}</p></>}
+          {data?.proof && <><h4>Proof it works</h4><p data-testid="read-proof">{data.proof}</p></>}
           {(ins.length > 0 || outs.length > 0) && (
             <ul className="flows" data-testid="read-flows">
               {ins.map((x: any) => <li key={x.data?.id}><ArrowRight size={14} strokeWidth={1.75} /><span>{wordsOf(x) ? <>Gets <strong>{wordsOf(x)}</strong> from {nameOf(x.sourceNodeID)}</> : <>Comes after <strong>{nameOf(x.sourceNodeID)}</strong>. The line between them has no words yet.</>}</span></li>)}
@@ -175,6 +176,7 @@ export function Box({ data }: { data: any }) {
           <label><span>What this step does</span><Grow testid="edit-about" defaultValue={data?.explanation || ''} placeholder="in your own words" onBlur={(e) => save('about', e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></label>
           <label><span>How it works</span><Grow testid="edit-how" defaultValue={data?.how || ''} placeholder="what happens, in order" onBlur={(e) => save('how', e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></label>
           <label><span>Watch out for</span><input data-testid="edit-watch" defaultValue={data?.watch || ''} placeholder="anything that could go wrong" onBlur={(e) => save('watch', e.target.value)} onKeyDown={kd} /></label>
+          <label><span>Proof it works</span><Grow testid="edit-proof" defaultValue={data?.proof || ''} placeholder="what you can see or try that shows this step is really done" onBlur={(e) => save('proof', e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></label>
           <div className="pair">
             <label><span>Shape</span><select data-testid="edit-shape" value={data?.shape === 'decision' ? 'decision' : 'step'} onChange={(e) => log('box.edit', { box: id, fields: { shape: e.target.value } })}><option value="step">A step</option><option value="decision">A yes-or-no question</option></select></label>
             <label><span>How far along</span><select data-testid="edit-status" value={data?.status || 'todo'} onChange={(e) => log('box.edit', { box: id, fields: { status: e.target.value } })}><option value="todo">Not started</option><option value="doing">In progress</option><option value="done">Done</option></select></label>
