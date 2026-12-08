@@ -39,7 +39,7 @@ Add `--no-open` to stop it opening the browser, or `--no-share` to skip the phon
 
 1. Open the chat and say what you want to make. Type it, speak it, or attach a picture, a PDF or a text file.
 2. Watch the chart fill in. Tap a step to open it beside the chart. Tap an arrow to read what gets passed along and how to tell it is good enough.
-3. Follow the five words across the top of the chart (Understand, Find, Design, Plan, Check). They show where you are in planning, and the AI works on one step at a time.
+3. Watch the green bar across the top of the chart. It shows how far through planning you are, and the AI works on one step at a time.
 4. Open the Plan panel to read the written plan. Copy it or save it as a file for your AI agent.
 
 A step that needs more room can hold its own chart: open the step's edit card and choose "Break this into its own steps". A step in there can hold another, as deep as you need. The trail at the top takes you back.

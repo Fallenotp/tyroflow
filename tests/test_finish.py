@@ -53,7 +53,7 @@ try:
         ok("settings show the address for the phone or tablet, the passcode, and the version", T("share-address").input_value().startswith("https://my-computer") and T("share-code").input_value()==new and "0.1.0" in T("version").inner_text())
         T("new-code").click(); pg.wait_for_timeout(200); ok("making a new passcode asks you to confirm first", "Tap again" in T("new-code").inner_text() and T("share-code").input_value()==new)
         T("new-code").click(); pg.wait_for_timeout(600); newer=T("share-code").input_value(); ok("then shows the new one", newer!=new and len(newer)==14)
-        T("chat-set-btn").click(); T("update-hide").click(); pg.reload(); pg.wait_for_timeout(3300); ok("the notice can be hidden and stays hidden for that version", T("update-strip").count()==0)
+        T("settings-close").click(); T("update-hide").click(); pg.reload(); pg.wait_for_timeout(3300); ok("the notice can be hidden and stays hidden for that version", T("update-strip").count()==0)
         # ---- going back in history covers everything
         T("edit-Steps").click(); pg.wait_for_timeout(300); T("edit-name").fill("Break it down"); T("edit-name").press("Enter"); pg.wait_for_timeout(300); pg.keyboard.press("Escape")
         T("btn-scratch").click(); pg.wait_for_timeout(600); T("note-input").fill("remember the logo"); T("note-input").press("Enter"); pg.wait_for_timeout(300)

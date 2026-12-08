@@ -45,7 +45,7 @@ try:
     # any model
     T("chat-set-btn").click(); T("set-who").select_option("other"); T("other-url").fill("http://127.0.0.1:4361/v1"); T("other-model").fill("llama-test"); T("other-key").fill("sk-test"); T("other-key").press("Tab")
     ok("this computer shows the passcode for other devices", len(T("share-code").input_value())==14)
-    code=T("share-code").input_value(); T("chat-set-btn").click()
+    code=T("share-code").input_value(); T("settings-close").click()
     T("chat-input").fill("hello local"); T("chat-send").click(); pg.wait_for_timeout(1500)
     ok("another model (here a local one) answers the chat", "Local model here" in pg.locator('[data-testid="msg-ai"]').last.inner_text())
     req=json.load(open('/tmp/fake_model_req.json'))

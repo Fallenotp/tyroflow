@@ -3,7 +3,8 @@ import { FileText , Volume2 } from 'lucide-react';
 import { readDoc, ACCEPT, DOC_MAX, CONVERTERS, type Doc, type Converter } from './read-file';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { guide, gateAsk, CHECKS } from './planning';
+import { guide, gateAsk, expertAsk, CHECKS } from './planning';
+import { setThemeChoice, useThemeChoice, setTextLook, useTextLook, FONTS } from './theme';
 import { getEar, sayAloud, hush, primeAudio, voiceInfo, setVoice, type VoiceInfo } from './voice';
 // where the voice button last sat in the chat panel, and where it last floated: it slides between the two
 let micHome: DOMRect | null = null, micAway: DOMRect | null = null;
@@ -12,7 +13,7 @@ const glide = (el: HTMLElement | null, from: DOMRect | null) => {
   const to = el.getBoundingClientRect(); if (!to.width) return;
   el.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})`, transformOrigin: 'top left' }, { transform: 'none', transformOrigin: 'top left' }], { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' });
 };
-import { X, SlidersHorizontal, ArrowUp, Mic, Keyboard, ImagePlus, RefreshCw, Link2 } from 'lucide-react';
+import { X, SlidersHorizontal, ArrowUp, Mic, Keyboard, Plus, ImagePlus, Sparkles, RefreshCw, Link2 } from 'lucide-react';
 import { cap, api, getCode, setCode } from './claude-runtime';
 import { onAsk, takeAsk, showPanel, setPageView, onGate } from './live';
 import { RULES } from './rules';
@@ -53,6 +54,15 @@ function packet(rec: any, surface0: any) {
   return lines.join('\n');
 }
 
+const MODEL_NAMES: Record<string, string> = { 'claude-fable-5-2': 'Claude Fable 5.2', 'claude-opus-5-5': 'Claude Opus 5.5', 'claude-sonnet-5-5': 'Claude Sonnet 5.5', 'claude-haiku-5-5': 'Claude Haiku 5.5' };
+const SECTIONS = [{ id: 'ai', name: 'Your AI' }, { id: 'plan', name: 'Planning' }, { id: 'voice', name: 'Voice', helper: true }, { id: 'look', name: 'Look and text' }, { id: 'files', name: 'Files', helper: true }, { id: 'devices', name: 'Other devices', helper: true }];
+// One switch with its name and a line saying what it does.
+function Toggle({ testid, on, set, name, note }: { testid: string; on: boolean; set: (v: boolean) => void; name: string; note?: string }) {
+  return (
+    <label className="toggle-row"><span className="toggle-words"><b>{name}</b>{note && <em>{note}</em>}</span>
+      <input type="checkbox" role="switch" className="switch" data-testid={testid} checked={on} onChange={(e) => set(e.target.checked)} /></label>
+  );
+}
 export function ChatPanel({ floating = false }: { floating?: boolean }) {
   const rec = useRecord();
   const surface = useSurface();
@@ -80,6 +90,29 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   const [micNote, setMicNote] = useState('');
   useEffect(() => { if (!micNote) return; const t = setTimeout(() => setMicNote(''), 8000); return () => clearTimeout(t); }, [micNote]);
   const [voice, setV] = useState<VoiceInfo | null>(null);
+  const themeNow = useThemeChoice(), look = useTextLook();
+  // The message box takes all the room there is and grows with what is typed (up to six lines). In a narrow panel the
+  // buttons drop to their own row under it; when the panel widens they slide back beside it.
+  const boxRef = useRef<HTMLTextAreaElement>(null), rowRef = useRef<HTMLFormElement>(null);
+  const [tight, setTight] = useState(false);
+  useLayoutEffect(() => { const el = boxRef.current; if (!el) return; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 6 * 22 + 20)}px`; });
+  useEffect(() => {
+    const row = rowRef.current; if (!row || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      const next = row.clientWidth < 360;
+      setTight((was) => {
+        if (was === next) return was;
+        // remember where each button is, so it can slide to its new place instead of jumping
+        const kids = Array.from(row.children) as HTMLElement[]; const from = kids.map((k) => k.getBoundingClientRect());
+        requestAnimationFrame(() => kids.forEach((k, i) => { const to = k.getBoundingClientRect(); if (!to.width || !k.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return; k.animate([{ transform: `translate(${from[i].left - to.left}px, ${from[i].top - to.top}px)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.8,.2,1)' }); }));
+        return next;
+      });
+    });
+    ro.observe(row); return () => ro.disconnect();
+  }, []);
+  // the model that actually answered last, so the choice can say its name instead of "your usual one"
+  const usualId = ([...rec.chat].reverse().find((m: any) => m.who === 'ai' && m.by) as any)?.by as string | undefined;
+  const usual = usualId ? (MODEL_NAMES[usualId] || usualId.replace(/^claude-/, 'Claude ').replace(/-(\d+)-(\d+).*$/, ' $1.$2').replace(/\b([a-z])/g, (c) => c.toUpperCase())) : '';
   useEffect(() => { voiceInfo().then(setV); }, []);
   const saveVoice = async (f: any) => { const j: any = await setVoice(f); if (j?.ok) setV(j); else if (j?.error) setMicNote(j.error); };
   const floatRef = useRef(floating); floatRef.current = floating;
@@ -213,8 +246,30 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   };
   const gateRef = useRef(gate); gateRef.current = gate;
   useEffect(() => onGate(() => gateRef.current()), []);
+  // "Call an expert": when the setting is on, the small AI is asked once per step whether that step deserves it
+  const asking = useRef(false);
+  const askExpert = async (n: number) => {
+    if (asking.current || !ready) return; asking.current = true;
+    const st = currentState(), top = topOf(st);
+    const cards = packet(st, surface).split('\n').filter((l) => /^\d+\. /.test(l)).map((l) => l.replace(/\[id [^\]]+\] /, '')).join('\n');
+    let said = '';
+    try {
+      if (ask) said = String((await ask(expertAsk(cards, n), { cache: false, modelTier: 'quick' }))?.text || '');
+      else {
+        const provider = who === 'other' && other.baseUrl && other.model ? { kind: 'openai', baseUrl: other.baseUrl, model: other.model, key: other.key || '' } : undefined;
+        const r = await api('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: expertAsk(cards, n), model: provider ? undefined : 'haiku', settings: '', connections: false, provider, bare: true }) }).then((x) => x.json());
+        said = r?.ok ? String(r.text || '') : '';
+      }
+      const m = said.match(/\{[\s\S]*\}/); const j = m ? JSON.parse(m[0]) : null;
+      log('planning.expert', { plan: top, step: n, yes: !!j?.expert, why: String(j?.why || '') });
+    } catch { log('planning.expert', { plan: top, step: n, yes: false, why: '' }); }
+    asking.current = false;
+  };
+  const expertRef = useRef(askExpert); expertRef.current = askExpert;
   const planStep = planningOf(rec).step, gated = planningOf(rec).gated;
-  useEffect(() => { if (planStep >= 8 && !gated && ready && !busy) gateRef.current(); }, [planStep, gated, ready, busy]);
+  const expertOn = !!rec.switches.expert && !rec.switches.no_path, expertKnown = !!planningOf(rec).expert?.[planStep];
+  useEffect(() => { if (expertOn && !expertKnown && ready && !busy) expertRef.current(planStep); }, [expertOn, expertKnown, planStep, ready, busy]);
+  useEffect(() => { if (planStep >= 8 && !gated && ready && !busy && !rec.switches.no_path) gateRef.current(); }, [planStep, gated, ready, busy]);
   const [nudge, setNudge] = useState(0);
   // a picture waiting to go with the next message: shrunk first so it is quick to send and cheap to read
   const [pic, setPic] = useState<{ blob: Blob; thumb: string; data: string } | null>(null);
@@ -299,8 +354,16 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
         ) : (
           <div className="pointer none" data-testid="pointer">Talking about the whole plan. Click a box or a line to point at it.</div>
         )}
-        {showSet && (
-          <div className="chat-set" data-testid="chat-settings">
+        {showSet && createPortal(
+          <div className="settings" data-testid="settings" role="dialog" aria-label="Settings" onPointerDown={(e) => { if (e.target === e.currentTarget) setShowSet(false); }}>
+           <div className="settings-sheet">
+            <header className="settings-top"><h2>Settings</h2><button type="button" className="speak" data-testid="settings-close" aria-label="Close settings" onClick={() => setShowSet(false)}><X size={18} strokeWidth={1.5} /></button></header>
+            <div className="settings-body">
+              <nav className="settings-toc" aria-label="Settings sections" data-testid="settings-toc">
+                {SECTIONS.filter((x) => !(ask && x.helper)).map((x) => <button key={x.id} type="button" data-testid={`toc-${x.id}`} onClick={() => document.getElementById(`set-${x.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{x.name}</button>)}
+              </nav>
+              <div className="chat-set settings-main" data-testid="chat-settings">
+                <section id="set-ai"><h3>Your AI</h3><div className="set-card">
             {!ask && <label><span>Who answers</span>
               <select value={who} data-testid="set-who" onChange={(e) => { setWho(e.target.value); lsSet('tyroflow.who', e.target.value); }}>
                 <option value="claude-code">Claude Code on this computer</option><option value="other">Another model (local or online)</option>
@@ -310,17 +373,38 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
               <label><span>Model name</span><input data-testid="other-model" defaultValue={other.model || ''} placeholder="for example llama3.2" onBlur={(e) => { const o = { ...other, model: e.target.value.trim() }; setOther(o); lsSet('tyroflow.other', JSON.stringify(o)); }} /></label>
               <label><span>Key (if it needs one)</span><input data-testid="other-key" type="password" defaultValue={other.key || ''} onBlur={(e) => { const o = { ...other, key: e.target.value.trim() }; setOther(o); lsSet('tyroflow.other', JSON.stringify(o)); }} /></label>
             </>)}
-            {!ask && <label className="check"><input type="checkbox" data-testid="pdf-md" checked={!!conv.on} onChange={(e) => saveConv({ ...conv, on: e.target.checked, via: conv.via || 'datalab' })} /><span>Turn PDFs into Markdown before the AI reads them</span></label>}
-            {!ask && conv.on && (<>
-              <label><span>Which service converts them</span>
-                <select data-testid="pdf-md-via" value={conv.via || 'datalab'} onChange={(e) => saveConv({ ...conv, via: e.target.value as any })}>
-                  <option value="datalab">{CONVERTERS.datalab} (most accurate found)</option><option value="mistral">{CONVERTERS.mistral}</option>
-                </select></label>
-              <label><span>Your key for it</span><input data-testid="pdf-md-key" type="password" defaultValue={conv.key || ''} onBlur={(e) => saveConv({ ...conv, key: e.target.value.trim() })} /></label>
-              <p className="set-note" data-testid="pdf-md-note">Keeps headings and tables, and reads scanned pages. {(conv.via || 'datalab') === 'datalab' ? 'On olmOCR-Bench, an independent test, Datalab reports its model scores about 86 out of 100. ' : ''}Each PDF you attach is sent to {CONVERTERS[conv.via || 'datalab']} to be converted. Turned off, Tyroflow reads the words itself on your device and sends nothing out.</p>
-            </>)}
+            {(ask || who !== 'other') && <label><span>Model</span>
+              <select value={model} data-testid="set-model" onChange={(e) => { setModel(e.target.value); lsSet('flowchart.model', e.target.value); }}>
+                <option value="">{usual ? `${usual} (your usual one)` : "Your account's usual model"}</option>
+                <option value="claude-fable-5-2">Claude Fable 5.2</option>
+                <option value="claude-opus-5-5">Claude Opus 5.5</option>
+                <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
+                <option value="claude-haiku-5-5">Claude Haiku 5.5</option>
+              </select></label>}
+            {!ask && who !== 'other' && <label><span>Load my skills and notes file</span>
+              <select value={settings} data-testid="set-settings" onChange={(e) => { setSettings(e.target.value); lsSet('flowchart.settings', e.target.value); }}>
+                <option value="">No (cheapest)</option><option value="user">Yes, mine</option><option value="user,project">Yes, mine and this project's</option>
+              </select></label>}
+            {!ask && who !== 'other' && <label><span>Use my connected tools</span>
+              <select value={connections} data-testid="set-connections" onChange={(e) => { setConnections(e.target.value); lsSet('flowchart.connections', e.target.value); }}>
+                <option value="">No (cheapest)</option><option value="yes">Yes (costs a lot more to start)</option>
+              </select></label>}
+                </div></section>
+                <section id="set-plan"><h3>Planning</h3><div className="set-card">
+                  <Toggle testid="set-path" on={!rec.switches.no_path} set={(v) => log('planning.switch', { id: 'no_path', on: !v })} name="Guide me through planning" note="Shows the green progress bar on the chart and has the AI work through one planning step at a time." />
+                  <Toggle testid="set-expert" on={!!rec.switches.expert} set={(v) => log('planning.switch', { id: 'expert', on: v })} name="Call an expert" note="At each step a small, cheap AI decides whether the step is worth doing the way a top professional would. When it is, your AI tells you what the expert view adds, then works to that standard. Deeper, not bigger." />
+                  <Toggle testid="path-short" on={planningOf(rec).short} set={(v) => log('planning.short', { plan: topOf(rec), short: v })} name="Short path for this plan" note="Skips the optional steps. Right for a small project. The small AI may set this for you when the design starts." />
+                </div>
+                <h4>Extra looks at the design</h4><div className="set-card">
+                  {CHECKS.filter((c) => c.at === 9).map((c) => <Toggle key={c.id} testid={`check-${c.id}`} on={!!rec.switches[c.id]} set={(v) => log('planning.switch', { id: c.id, on: v })} name={c.name} note={c.what} />)}
+                </div>
+                <h4>Safety net for the finished plan</h4><div className="set-card">
+                  {CHECKS.filter((c) => c.at === 16).map((c) => <Toggle key={c.id} testid={`check-${c.id}`} on={!!rec.switches[c.id]} set={(v) => log('planning.switch', { id: c.id, on: v })} name={c.name} note={c.what} />)}
+                </div>
+                <button type="button" className="quiet-row" data-testid="gate-run" onClick={() => gateRef.current()}><Sparkles size={14} strokeWidth={1.5} />Let the small AI suggest which of these this plan needs</button>
+                </section>
+                {!ask && voice && <section id="set-voice"><h3>Voice</h3><div className="set-card">
             {!ask && voice && (<div className="voice-set" data-testid="voice-set">
-              <p className="set-head">Voice</p>
               <p className="set-note" data-testid="voice-state">{voice.say || voice.hear
                 ? `A voice server is connected. ${voice.say ? `It speaks with ${voice.sayModel.split('/').pop()}${voice.voice ? ` (${voice.voice})` : ''}` : 'It does not speak'}${voice.hear ? ` and listens with ${voice.hearModel.split('/').pop()}.` : ' and does not listen.'} There is no time limit on either.`
                 : voice.down ? 'The voice server is not answering yet. If Tyroflow has just started it is still loading, which can take several minutes the first time. Until then this device\'s own voice and microphone are used.'
@@ -341,38 +425,46 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
                 <p className="set-note">Any server that speaks the common speech format works. Changing this changes it for every device that opens this Tyroflow. To switch a part off, leave its model empty.</p>
               </details>
             </div>)}
+                </div></section>}
+                <section id="set-look"><h3>Look and text</h3><div className="set-card">
+                  <label><span>Theme</span><span className="seg" role="group" aria-label="Theme">{(['system', 'light', 'dark'] as const).map((t) => <button key={t} type="button" data-testid={`theme-${t}`} aria-pressed={themeNow === t} className={themeNow === t ? 'on' : ''} onClick={() => setThemeChoice(t)}>{t === 'system' ? 'Device' : t === 'light' ? 'Light' : 'Dark'}</button>)}</span></label>
+                  <label><span>Text size</span><span className="size-row"><i>A</i><input type="range" min="0.8" max="1.5" step="0.05" value={look.size} data-testid="text-size" aria-label="Text size" onChange={(e) => setTextLook({ size: Number(e.target.value) })} /><b>A</b></span></label>
+                  <label><span>Font</span><select data-testid="text-font" value={look.font} onChange={(e) => setTextLook({ font: e.target.value as any })}>{Object.entries(FONTS).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}</select></label>
+                  <label><span>Line spacing</span><span className="seg" role="group" aria-label="Line spacing">{(['compact', 'default', 'relaxed'] as const).map((t) => <button key={t} type="button" data-testid={`spacing-${t}`} aria-pressed={look.spacing === t} className={look.spacing === t ? 'on' : ''} onClick={() => setTextLook({ spacing: t })}>{t[0].toUpperCase() + t.slice(1)}</button>)}</span></label>
+                  <button type="button" className="quiet-row" data-testid="text-reset" onClick={() => setTextLook(null)}><RefreshCw size={14} strokeWidth={1.5} />Reset text settings</button>
+                  <p className="set-note">Text size and spacing change the chat, the step panel, the written plan and the scratch pad. The chart has its own zoom. Kept on this device.</p>
+                </div></section>
+                {!ask && <section id="set-files"><h3>Files</h3><div className="set-card">
+            {!ask && <label className="check"><input type="checkbox" data-testid="pdf-md" checked={!!conv.on} onChange={(e) => saveConv({ ...conv, on: e.target.checked, via: conv.via || 'datalab' })} /><span>Turn PDFs into Markdown before the AI reads them</span></label>}
+            {!ask && conv.on && (<>
+              <label><span>Which service converts them</span>
+                <select data-testid="pdf-md-via" value={conv.via || 'datalab'} onChange={(e) => saveConv({ ...conv, via: e.target.value as any })}>
+                  <option value="datalab">{CONVERTERS.datalab} (most accurate found)</option><option value="mistral">{CONVERTERS.mistral}</option>
+                </select></label>
+              <label><span>Your key for it</span><input data-testid="pdf-md-key" type="password" defaultValue={conv.key || ''} onBlur={(e) => saveConv({ ...conv, key: e.target.value.trim() })} /></label>
+              <p className="set-note" data-testid="pdf-md-note">Keeps headings and tables, and reads scanned pages. {(conv.via || 'datalab') === 'datalab' ? 'On olmOCR-Bench, an independent test, Datalab reports its model scores about 86 out of 100. ' : ''}Each PDF you attach is sent to {CONVERTERS[conv.via || 'datalab']} to be converted. Turned off, Tyroflow reads the words itself on your device and sends nothing out.</p>
+            </>)}
+                </div></section>}
+                {!ask && <section id="set-devices"><h3>Other devices</h3><div className="set-card">
             {!ask && info.address && <label><span>Address for your phone or tablet</span><input readOnly value={info.address} data-testid="share-address" onFocus={(e) => e.target.select()} /></label>}
             {!ask && shareCode && <label><span>Passcode for your other devices</span><input readOnly value={shareCode} data-testid="share-code" onFocus={(e) => e.target.select()} /></label>}
             {!ask && shareCode && <button type="button" className="quiet-row" data-testid="new-code" onClick={newCode}><RefreshCw size={14} strokeWidth={1.5} />{sure ? 'Tap again to confirm: your other devices will need the new one' : 'Make a new passcode'}</button>}
             {!ask && info.version && <p className="dim" data-testid="version">Tyroflow {info.version}{info.latest ? `. Version ${info.latest} is out.` : ', up to date.'}{info.latest && info.repo ? <> <a href={`https://github.com/${info.repo}`} target="_blank" rel="noreferrer">Get it</a></> : null}</p>}
-            {(ask || who !== 'other') && <label><span>Model</span>
-              <select value={model} data-testid="set-model" onChange={(e) => { setModel(e.target.value); lsSet('flowchart.model', e.target.value); }}>
-                <option value="">Your usual one</option>
-                <option value="claude-fable-5-2">Claude Fable 5.2</option>
-                <option value="claude-opus-5-5">Claude Opus 5.5</option>
-                <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
-                <option value="claude-haiku-5-5">Claude Haiku 5.5</option>
-              </select></label>}
-            {!ask && who !== 'other' && <label><span>Load my skills and notes file</span>
-              <select value={settings} data-testid="set-settings" onChange={(e) => { setSettings(e.target.value); lsSet('flowchart.settings', e.target.value); }}>
-                <option value="">No (cheapest)</option><option value="user">Yes, mine</option><option value="user,project">Yes, mine and this project's</option>
-              </select></label>}
-            {!ask && who !== 'other' && <label><span>Use my connected tools</span>
-              <select value={connections} data-testid="set-connections" onChange={(e) => { setConnections(e.target.value); lsSet('flowchart.connections', e.target.value); }}>
-                <option value="">No (cheapest)</option><option value="yes">Yes (costs a lot more to start)</option>
-              </select></label>}
-          </div>
-        )}
+                </div></section>}
+              </div>
+            </div>
+           </div>
+          </div>, document.body)}
         {fileNote && <p className="chat-note" data-testid="chat-file-note">{fileNote}</p>}
         {(hearing || jotting || micNote) && <p className="chat-note mic" data-testid="chat-mic-note" role="status">{hearing ? 'Listening. Press the microphone again when you are done.' : jotting ? 'Writing down what you said…' : micNote}</p>}
         {reading && <p className="chat-reading" data-testid="chat-reading">Reading the file…</p>}
         {doc && <div className="chat-doc" data-testid="chat-doc"><FileText size={14} strokeWidth={1.75} /><span><strong>{doc.name}</strong><em>{doc.cut ? `The first ${DOC_MAX.toLocaleString()} of ${doc.chars.toLocaleString()} characters will be sent` : `${doc.chars.toLocaleString()} characters`}{doc.by ? `. Turned into Markdown by ${doc.by}` : ''}</em></span><button type="button" aria-label="Take the file off" data-testid="chat-doc-remove" onClick={() => setDoc(null)}><X size={12} strokeWidth={2} /></button></div>}
         {pic && <div className="chat-pic" data-testid="chat-pic"><img src={pic.thumb} alt="The picture you are about to send" /><button type="button" aria-label="Take the picture off" data-testid="chat-pic-remove" onClick={() => setPic(null)}><X size={12} strokeWidth={2} /></button></div>}
-        <form className="chat-row" onSubmit={(e) => { e.preventDefault(); send(); }}>
+        <form className={`chat-row${tight ? ' tight' : ''}`} ref={rowRef} onSubmit={(e) => { e.preventDefault(); send(); }}>
           <button type="button" className="speak" aria-label="Chat settings" aria-expanded={showSet} data-testid="chat-set-btn" onClick={() => setShowSet((s) => !s)}><SlidersHorizontal size={16} strokeWidth={1.5} /></button>
           <input ref={fileRef} type="file" accept={ACCEPT} hidden data-testid="chat-file" onChange={(e) => takeFile(e.target.files?.[0])} />
-          <button type="button" className="speak" aria-label="Add a picture or a file" title="Add a picture, a PDF or a text file" data-testid="chat-attach" disabled={!ready || busy} onClick={() => fileRef.current?.click()}><ImagePlus size={16} strokeWidth={1.5} /></button>
-          <input className="chat-input" data-testid="chat-input" value={text} onPaste={(e) => { const f = Array.from(e.clipboardData?.files || []).find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); takePic(f); } }} onChange={(e) => setText(e.target.value)} disabled={!ready || busy} placeholder={ready ? 'Type here' : 'Not connected'} aria-label="Message" />
+          <button type="button" className="speak" aria-label="Add a picture or a file" title="Add a picture, a PDF or a text file" data-testid="chat-attach" disabled={!ready || busy} onClick={() => fileRef.current?.click()}><Plus size={18} strokeWidth={1.75} /></button>
+          <textarea className="chat-input" rows={1} ref={boxRef} data-testid="chat-input" value={text} onPaste={(e) => { const f = Array.from(e.clipboardData?.files || []).find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); takePic(f); } }} onChange={(e) => setText(e.target.value)} disabled={!ready || busy} placeholder={ready ? 'Type here' : 'Not connected'} aria-label="Message" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
           {mic && (
             <button type="button" ref={micRef} className={`speak mic${hearing ? ' on' : ''}`} data-testid="chat-mic" aria-label={hearing ? 'Stop listening' : 'Talk instead of typing'} aria-pressed={hearing}
               onClick={() => { primeAudio(); if (hearing) mic.stop().catch(() => {}); else mic.start().catch(() => {}); }}><Mic size={16} strokeWidth={1.5} /></button>

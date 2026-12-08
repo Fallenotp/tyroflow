@@ -236,6 +236,8 @@ function ask({ message, context, sessionId, model, settings, connections, pictur
           error: r.is_error ? (r.result || 'Claude Code reported a problem.') : undefined,
           tokens: { fresh: u.input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, out: u.output_tokens || 0 },
           costUsd: r.total_cost_usd,
+          // which model answered, so settings can show its name (the main one is the one that wrote the most)
+          by: Object.entries(r.modelUsage || {}).sort((x, y) => (y[1]?.outputTokens || 0) - (x[1]?.outputTokens || 0))[0]?.[0] || '',
         });
       } catch {
         resolve({ ok: false, error: (err || out || 'No answer came back from Claude Code.').slice(0, 400) });

@@ -42,7 +42,7 @@ try:
     ok("talking fills in the message box", T("chat-input").input_value()=="add a sharing step")
     T("chat-set-btn").click(); 
     ok("the Claude Code-only switches are hidden inside Claude", T("set-settings").count()==0 and T("set-connections").count()==0 and T("set-model").count()==1)
-    T("set-model").select_option("claude-opus-5-5"); T("chat-set-btn").click()
+    T("set-model").select_option("claude-opus-5-5"); T("settings-close").click()
     T("chat-send").click(); pg.wait_for_timeout(120)
     ok("the answer appears as it is written", "Good idea." in (T("streaming").inner_text() if T("streaming").count() else ""))
     pg.wait_for_timeout(1500)

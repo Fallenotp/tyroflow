@@ -130,14 +130,14 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
         const t = Math.min(...j.nodes.map((n: any) => n.meta.position.y)), b = Math.max(...j.nodes.map((n: any) => n.meta.position.y + 110));
         const pad = Math.min(90, (box.current?.clientWidth || 800) * 0.07);
         // room is left at the top for the planning strip
-        ctx.playground.config.fitView(new Rectangle(l - pad, t - pad - 70, r - l + pad * 2, b - t + pad * 2 + 40 + 70), false, 0);
+        ctx.playground.config.fitView(new Rectangle(l - pad, t - pad - 30, r - l + pad * 2, b - t + pad * 2 + 40 + 30), false, 0);
         if (ctx.playground.config.config.zoom > 1.25) ctx.playground.config.updateConfig({ zoom: 1.25 });
         return;
       }
       const json = ctx.document.toJSON() as any; if (!json.nodes.length) return;
       const w = box.current.clientWidth, h = box.current.clientHeight, bw = 175 + 150;
       const top = Math.min(...json.nodes.map((n: any) => n.meta.position.y));
-      ctx.playground.config.fitView(new Rectangle(-bw / 2, top - 24, bw, (bw * h) / w), false, 0);
+      ctx.playground.config.fitView(new Rectangle(-bw / 2, top - 44, bw, (bw * h) / w), false, 0);   // the first step starts clear of the progress bar
     } catch {}
   };
   const fitRef = useRef(fit); fitRef.current = fit;

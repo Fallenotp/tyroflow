@@ -46,22 +46,35 @@ export const CHECKS: Check[] = [
   { id: 'rounds', at: 16, name: 'Go round again', what: 'Improve the plan in a second pass.', tell: 'go over the plan a second time and improve the weakest part' },
   { id: 'attack', at: 16, name: 'Try to break it', what: 'A reviewer whose only job is to find holes.', tell: 'attack the plan as a reviewer whose only job is to find holes, then fix what holds up' },
 ];
-export type Planning = { step: number; short: boolean; offered: Record<string, 'asked' | 'yes' | 'no'>; gated: boolean };
-export const startPlanning = (): Planning => ({ step: 1, short: false, offered: {}, gated: false });
+export type Planning = { step: number; short: boolean; offered: Record<string, 'asked' | 'yes' | 'no'>; gated: boolean; expert: Record<number, { yes: boolean; why: string }> };
+export const startPlanning = (): Planning => ({ step: 1, short: false, offered: {}, gated: false, expert: {} });
+// the steps a plan actually goes through: the short path leaves the optional ones out
+// (a step whose extra checks you switched on is never left out)
+const skipped = (s: Step, short: boolean, on: Record<string, boolean>) => short && !!s.light && !CHECKS.some((c) => c.at === s.n && on[c.id]);
+export const pathSteps = (short: boolean, on: Record<string, boolean> = {}) => STEPS.filter((s) => !skipped(s, short, on));
 export const stepAt = (n: number) => STEPS.find((s) => s.n === n) || STEPS[0];
 export const stageOf = (n: number) => stepAt(n).stage;
 // the step after n on the path the person is on (the short path leaves out the optional ones)
-export const after = (n: number, short: boolean) => { let m = n + 1; while (m < 19 && short && stepAt(m).light) m++; return Math.min(19, m); };
+export const after = (n: number, short: boolean, on: Record<string, boolean> = {}) => { let m = n + 1; while (m < 19 && skipped(stepAt(m), short, on)) m++; return Math.min(19, m); };
 // The line or two the AI is given each turn.
 export function guide(p: Planning, on: Record<string, boolean>): string {
   const s = stepAt(p.step); const checks = CHECKS.filter((c) => c.at === s.n && on[c.id]);
   const free = CHECKS.filter((c) => !on[c.id] && !p.offered[c.id]);
+  if (on.no_path) return '';
   return [
     `Planning path: step ${s.n} of 19, "${s.name}" (part: ${s.stage}${p.short ? ', short path' : ''}). At this step: ${s.tell}`,
+    on.expert && p.expert?.[s.n]?.yes ? EXPERT : '',
     checks.length ? `Switched on for this step: ${checks.map((c) => c.tell).join('; ')}.` : '',
-    s.n === 19 ? '' : `When this step is done, say so in a few words and put {"op":"plan_step","to":${after(s.n, p.short)}} in the CHART list. Do not skip ahead unless the person asks.`,
+    s.n === 19 ? '' : `When this step is done, say so in a few words and put {"op":"plan_step","to":${after(s.n, p.short, on)}} in the CHART list. Do not skip ahead unless the person asks.`,
     (s.n === 8 || s.n === 12 || s.n === 17) && free.length ? `If one extra check would clearly help this project, offer it with {"op":"offer_check","id":"one of: ${free.map((c) => c.id).join(', ')}"}; at most one per reply.` : '',
   ].filter(Boolean).join(' ');
 }
 // What the small AI is asked at step 17, in as few words as will do.
 export const gateAsk = (cards: string) => `A beginner is planning this project:\n${cards.slice(0, 1500)}\n\nAnswer with one line of JSON and nothing else: {"short": true if the project is small enough to skip the optional planning steps, otherwise false, "checks": [up to three ids of extra checks clearly worth doing, or none]}. The ids: ${CHECKS.map((c) => `${c.id} (${c.what})`).join('; ')}`;
+
+// "Call an expert". A setting, off to start. When it is on, the small AI is asked at each step whether that step is worth
+// doing to a professional's standard for this project. Only when it says yes is the main AI told to go deeper, and it
+// tells the person what the expert view adds before using it. The wording follows Felix Rieseberg's "deeper, not bigger"
+// prompt: same goal and scope, a higher standard for the same outcome.
+export const EXPERT = 'An expert has been called in for this step. Deeper, not bigger: keep the same goal and scope. First tell the person, in four short plain lines: (1) what a top professional in this field would do here that they did not ask for; (2) the rawest material that professional would start from, instead of something already digested; (3) the specific methods and tools they would use; (4) what, other than you or the person, would show the result is right. Then do this step to that standard.';
+export const expertAsk = (cards: string, n: number) => { const s = stepAt(n); return `A beginner is planning this project:\n${cards.slice(0, 1200)}\n\nThey are about to do this planning step: "${s.name}" (${s.what})\n\nWould doing this step the way a top professional in the field would (rawer sources, sharper methods, an outside check that the result is right) clearly change the result for this project? Say no for steps that are only talking things through, and for small simple projects. Answer with one line of JSON and nothing else: {"expert": true or false, "why": "one short plain sentence the beginner will read"}`; };

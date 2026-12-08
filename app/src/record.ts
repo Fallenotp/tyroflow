@@ -94,6 +94,7 @@ export function replay(events: Ev[]): State {
       else if (e.type === 'planning.offer') { if (!p.offered[e.id]) p.offered[e.id] = 'asked'; }
       else if (e.type === 'planning.answer') p.offered[e.id] = e.yes ? 'yes' : 'no';
       else if (e.type === 'planning.gate') p.gated = true;
+      else if (e.type === 'planning.expert') (p.expert ??= {})[Number(e.step)] = { yes: !!e.yes, why: String(e.why || '').slice(0, 240) };
     }
   }
   // everything else belongs to one plan; only the open plan's actions are replayed

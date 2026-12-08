@@ -29,7 +29,7 @@ try:
     ys=[bx(n)["y"] for n in NAMES]; ok("squeezed: boxes in reading order top to bottom", ys==sorted(ys))
     ok("squeezed: boxes keep readable size (not shrunk tiny)", bx("Steps")["width"]>120)
     ok("squeezed: still exactly 6 lines (no doubles)", pg.locator(".line-label").count()==6)
-    ok("squeezed: column starts at the top at a readable size (it scrolls, it does not shrink to fit)", 45 < bx("Your idea")["y"] < 200 and bx("Your idea")["width"] > 120)
+    ok("squeezed: column starts at the top at a readable size (it scrolls, it does not shrink to fit)", 45 < bx("Your idea")["y"] < 230 and bx("Your idea")["width"] > 120)
     pg.screenshot(path="s2_three.png")
     pg.click('[data-testid="btn-scratch"]'); pg.wait_for_timeout(1500)
     ok("widened again: back to across layout", mode()=="wide" and len(set(cx(n) for n in NAMES))>=4)

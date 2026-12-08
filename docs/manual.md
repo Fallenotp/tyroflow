@@ -331,18 +331,36 @@ Settings for whoever starts the helper: `VOICE_URL`, `VOICE_SAY_MODEL`, `VOICE_N
 
 The broom button in the corner of the chart puts every step back at an even distance, in order, following the arrows. Left to right it makes one row, with branches side by side; top to bottom, and on a phone, one column. Arrows are re-attached to the sides that face each other. Undo puts everything back where it was.
 
-## The planning strip
+## Planning progress
 
-Five words across the top of the chart show where you are: Understand, Find, Design, Plan, Check. Behind them are nineteen steps. Under the strip it says which step you are on.
+A thin green bar across the top of the chart has one marker for each planning step this plan goes through (nineteen on the full path, fewer on the short one). Green shows how far you are.
 
 | Control | What it does |
 |---|---|
-| A word in the strip | Opens a card listing the steps behind it in plain words |
-| A step in the card | Jumps to that step |
-| Extra checks (Design and Check cards) | Ten optional checks, all off until you switch one on |
-| Short path (Check card) | Skips the optional steps. Right for a small project |
-| Let a small AI decide how deep to go | One short question to the smallest model. It may pick the short path and suggest up to three extra checks |
-| Suggested extra check card | Yes switches it on. Not now leaves it off |
-| Carry on with … | Opens the chat and asks the AI to work on the current step |
+| A marker (point at it, or tap it) | Shows that step's name |
+| Go here | Jumps to that step |
+| Suggested extra check card | Yes switches the check on. Not now leaves it off |
+| "An expert is being called in" note | Appears on a step the small AI judged worth doing to a professional's standard, with its reason |
 
-Each message tells the AI only the step you are on, in a line or two, and how to mark it done. The AI moves the strip on when a step is finished. The small AI is asked once on its own, when the design starts.
+Each message tells the AI only the step you are on, in a line or two, and how to mark it done. The AI moves the bar on when a step is finished.
+
+## Settings
+
+The sliders button in the chat opens Settings as its own page, with the sections listed down the side (across the top on a phone). Every group sits in its own box.
+
+| Section | What is in it |
+|---|---|
+| Your AI | Who answers, the model (shown by name once it has answered), whether to load your skills and connected tools |
+| Planning | Guide me through planning; Call an expert; Short path for this plan; the six extra looks at the design; the four safety-net checks; a button to let the small AI suggest which this plan needs |
+| Voice | See Voice |
+| Look and text | Theme (device, light, dark); text size; font; line spacing; reset text settings |
+| Files | Turning PDFs into Markdown |
+| Other devices | The address and passcode for your phone or tablet, and the version |
+
+**Call an expert** is off to start. When it is on, a small, cheap AI is asked once at each step whether that step is worth doing the way a top professional in the field would. When it says yes, the chart says so and why, and your AI first tells you four things (what a professional would do that you did not ask for, the rawest material they would start from, the methods and tools they would use, and what besides you or the AI would show the result is right) and then does the step to that standard. Same goal and scope: deeper, not bigger. The wording follows a prompt published by Felix Rieseberg.
+
+Text size, font and line spacing change the chat, the step panel, the written plan and the scratch pad. The chart keeps its own zoom. Theme and text settings are kept on the device they were set on.
+
+## The message box
+
+The box takes the full width it has and grows as you type, up to six lines. Enter sends; Shift and Enter starts a new line. The plus button adds a picture, a PDF or a text file. In a narrow panel the buttons slide to their own row under the box, and slide back beside it when the panel widens.

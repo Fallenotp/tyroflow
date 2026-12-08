@@ -27,7 +27,7 @@ try:
     T("voice-name").select_option("Aiden"); pg.wait_for_timeout(600)
     ok("picking another voice is kept", json.load(open(D+"/voice.json"))["voice"]=="Aiden" and "Aiden" in T("voice-state").inner_text())
     T("voice-speed").select_option("1.15"); pg.wait_for_timeout(500)
-    T("chat-set-btn").click()
+    T("settings-close").click()
     # listening, well past fifteen seconds
     T("btn-chat").click(); pg.wait_for_timeout(800)
     T("talk-btn").click(); pg.wait_for_timeout(600)
