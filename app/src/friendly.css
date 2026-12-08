@@ -537,3 +537,25 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
   .chat-set.settings-main select, .chat-set.settings-main input:not([type="checkbox"]):not([type="range"]) { max-width: 170px; }
 }
 :root[data-theme] .chat-row textarea.chat-input { padding: 11px 16px; min-height: 46px; line-height: 22px; border-radius: 23px; }
+
+/* ---- planning progress: a rail down the far left that fills from the bottom up ---- */
+.prail { position: fixed; z-index: 40; left: 0; top: 70px; bottom: 16px; width: 20px; }
+.prail::before { content: ''; position: absolute; left: 8px; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: var(--chip); }
+.prail-fill { position: absolute; left: 8px; bottom: 0; width: 4px; border-radius: 2px; background: #22a55b; transition: height 0.6s cubic-bezier(.2,.8,.2,1); }
+.prail-dot { position: absolute; left: 0; width: 20px; height: 20px; margin-bottom: -10px; padding: 0; border: 0; background: transparent; cursor: default; }
+.prail-dot::after { content: ''; position: absolute; left: 6px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 2px var(--faint); transition: transform 0.2s ease, background 0.3s ease; }
+.prail-dot.done::after { background: #22a55b; box-shadow: none; }
+.prail-dot.now::after { background: #22a55b; box-shadow: 0 0 0 4px color-mix(in srgb, #22a55b 28%, transparent); transform: scale(1.25); }
+.prail-tip { position: absolute; left: 24px; transform: translateY(50%); white-space: nowrap; padding: 6px 12px; border-radius: 999px; background: var(--panel); color: var(--text); font-size: 13px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22), inset 0 0 0 1px var(--hair); pointer-events: none; animation: talk-in 0.15s ease; }
+.prail-tip span { color: var(--muted); }
+body.has-rail .shell { padding-left: 20px; box-sizing: border-box; }
+@media (max-width: 699px) { .prail { top: 10px; bottom: 96px; width: 16px; } .prail::before, .prail-fill { left: 6px; } .prail-dot { width: 16px; } .prail-dot::after { left: 4px; } .prail-tip { left: 20px; } body.has-rail .shell { padding-left: 14px; } }
+.details h2.with-mic { display: flex; align-items: center; justify-content: space-between; }
+.page-tools { display: flex; justify-content: flex-end; padding: 0 4px 4px; }
+
+/* a narrow chart panel: the chart's own buttons keep the bottom row, and the voice and typing buttons sit just above it */
+@media (min-width: 700px) { .corner { max-width: calc(100% - 92px); flex-wrap: wrap; justify-content: flex-end; } }
+@media (min-width: 700px) { body.talk-up .talkfloat { bottom: 84px; } body.talk-up.has-talk .steps-btn, body.talk-up.has-talk.has-mic .steps-btn { left: 14px; } }
+
+/* on a phone the rail lies over the left edge of the page being shown, so the bar at the bottom keeps its full width */
+@media (max-width: 699px) { body.has-rail .shell { padding-left: 0; } body.has-rail .shell.phone .shell-pane { padding-left: 14px; box-sizing: border-box; } }

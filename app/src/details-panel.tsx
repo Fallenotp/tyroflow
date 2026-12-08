@@ -4,14 +4,15 @@ import { Grow } from './grow';
 import { useEffect, useState } from 'react';
 import { Sparkles, Pencil, FileText, ArrowRight, Layers, X } from 'lucide-react';
 import { log, useRecord, withEdits } from './record';
-import { useSurface, setOpen, showPanel, askChat, usePageView, setPageView, closeStep } from './live';
-import { Speak } from './speak';
+import { useSurface, setOpen, showPanel, askChat, usePageView, setPageView, closeStep , askAI } from './live';
+import { Speak, Dictate } from './speak';
 
 function FreePage({ id }: { id: string }) {
   const rec = useRecord();
   const text = rec.panelText[id] ?? '';
   return (
     <div className="freepage">
+      <div className="page-tools"><Dictate testid="page-mic" label="the blank page" onText={(t) => log('panel.text', { id, text: (text ? text.replace(/\s+$/, '') + ' ' : '') + t })} /></div>
       <textarea key={rec.current + ':' + text} data-testid={`page-${id}`} defaultValue={text} placeholder="A blank page. Write anything you want to keep with this plan. Tap a step on the chart to see its details here instead." aria-label="Blank page"
         onBlur={(e) => { if (e.target.value !== text) log('panel.text', { id, text: e.target.value }); }} />
     </div>
@@ -55,7 +56,7 @@ export function DetailsPanel({ id }: { id: string }) {
     ...ins.map((x: any) => `It gets ${x.data?.label || 'its work'} from ${nameOf(x.sourceNodeID)}. ${fact(x)}`), ...outs.map((x: any) => `It gives ${x.data?.label || 'its work'} to ${nameOf(x.targetNodeID)}. ${fact(x)}`),
     pins.length ? `It uses ${pins.join(', ')}.` : ''].filter(Boolean).join(' ');
   const point = () => log('point', { kind: 'box', id: nid, label: d.label });
-  const ask = () => { point(); showPanel('chat'); askChat('Write this step up in full detail for me, in plain English, and put it on the step.', 'how'); };
+  const ask = () => { point(); askAI('Write this step up in full detail for me, in plain English, and put it on the step.', 'how'); };
   return (
     <div className="details-wrap">
       <article className="details" data-testid="details" data-step={nid}>
@@ -105,7 +106,7 @@ export function DetailsPanel({ id }: { id: string }) {
         <form className="check-add" onSubmit={(e) => { e.preventDefault(); const i = (e.currentTarget.elements.namedItem('c') as HTMLInputElement); const v = i.value.trim(); if (v) { log('check.add', { box: nid, id: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, text: v }); i.value = ''; } }}>
           <input name="c" data-testid="check-input" placeholder="Add something that has to be done, then Enter" aria-label="Add to the checklist" />
         </form>
-        <h2>In detail</h2>
+        <h2 className="with-mic">In detail <Dictate testid="detail-mic" label="the details of this step" onText={(t) => log('box.edit', { box: nid, fields: { detail: (detail ? detail.replace(/\s+$/, '') + ' ' : '') + t } })} /></h2>
         <Grow key={nid + ':' + detail} className="detail-text" testid="detail-text" defaultValue={detail}
           placeholder="The fine detail of this step. Ask the AI to write it, or write your own."
           onBlur={(e) => { if (e.target.value !== detail) log('box.edit', { box: nid, fields: { detail: e.target.value } }); }} />

@@ -53,7 +53,8 @@ try:
     T("btn-extra1").click(); pg.wait_for_timeout(500)
     # AI fill
     T("line-questions_to_steps").click(); pg.wait_for_timeout(300); T("ai-fill-questions_to_steps").click(); pg.wait_for_timeout(2200)
-    ok("Ask the AI to fill these in opens the chat pointed at that handoff and sends the request", T("pane-chat").is_visible() and "Fill in this handoff" in pg.locator('[data-testid="msg-you"]').last.inner_text())
+    if not T("pane-chat").count(): T("talk-type").click(); pg.wait_for_timeout(600)   # with the chat out of sight and a microphone there, the request goes out without opening it
+    ok("Ask the AI to fill these in sends the request about that handoff", T("pane-chat").is_visible() and "Fill in this handoff" in pg.locator('[data-testid="msg-you"]').last.inner_text())
     # draw a line by hand from port to port
     T("btn-chat").click(); pg.wait_for_timeout(900); T("fit").click(); pg.wait_for_timeout(600)
     n0=len([o for o in ops() if o["op"]=="add_line"])

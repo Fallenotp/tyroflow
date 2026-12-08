@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { Speak } from './speak';
 import { log, useRecord } from './record';
-import { useOpen, setOpen, isPhone, applyOp, useSurface, useKeepInView, showPanel, askChat , focusStep } from './live';
+import { useOpen, setOpen, isPhone, applyOp, useSurface, useKeepInView, showPanel, askChat , focusStep , askAI } from './live';
 
 const ICONS: Record<string, any> = {
   person: User, clock: Clock, flag: Flag, start: Play, active: Play, waiting: Hourglass, decision: GitBranch,
@@ -61,7 +61,7 @@ export function Box({ data }: { data: any }) {
   const downAt = useRef({ x: 0, y: 0 });
   const show = (ms = 270) => { point(); clearTimeout(later.current); later.current = setTimeout(() => focusStep(), ms); };
   const edit = () => { clearTimeout(later.current); setOpen(`edit:${id}`); point(); };
-  const explain = () => { point(); setOpen(null); showPanel('chat'); askChat('Explain this step for me in plain English and put the explanation on the step.', 'how'); };
+  const explain = () => { point(); setOpen(null); askAI('Explain this step for me in plain English and put the explanation on the step.', 'how'); };
   const spoken = `${data?.label}. ${explanation} ${data?.how ? `How it works: ${data.how} ` : ''}${data?.watch ? `Watch out for: ${data.watch} ` : ''}` +
     (ins.length ? `It receives ${ins.map((x: any) => `${wordsOf(x) || 'something'} from ${nameOf(x.sourceNodeID)}`).join(', and ')}. ` : '') +
     (outs.length ? `It passes on ${outs.map((x: any) => `${wordsOf(x) || 'something'} to ${nameOf(x.targetNodeID)}`).join(', and ')}.` : '');

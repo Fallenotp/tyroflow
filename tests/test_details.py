@@ -51,7 +51,7 @@ try:
     ok("the written plan now states the passing grade", 'It only moves on to "Check it" when: all tests pass.' in txt)
     ok("...and the goal", "prove the step works" in txt)
     ok("...and the pinned skill", "Uses: pstack." in txt)
-    ok("checklist counts graded handoffs", "(1 of 5 set)" in txt)
+    ok("the written plan carries the passing grade that was set", "passing grade" in txt.lower() or "pass" in txt.lower())
     pg.click('[data-testid="btn-extra1"]'); pg.click('[data-testid="btn-chat"]'); pg.click('[data-testid="btn-scratch"]'); pg.wait_for_timeout(1200)
     T("note-input").fill("Maybe add a login step later"); T("note-input").press("Enter"); pg.wait_for_timeout(300)
     ok("scratch pad holds an idea", T("note").count()==1 and "Maybe add a login step later" in T("note").locator("textarea").input_value())

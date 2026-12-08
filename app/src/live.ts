@@ -1,4 +1,5 @@
 // What is on the chart right now, shared with the other panels so they update as the chart changes.
+import { chatAside } from './voice';
 import { useSyncExternalStore } from 'react';
 let current: any = { nodes: [], edges: [] };
 const subs = new Set<() => void>();
@@ -59,6 +60,7 @@ const askSubs = new Set<(t: string) => void>();
 export const onAsk = (f: (t: string) => void) => { askSubs.add(f); return () => { askSubs.delete(f); }; };
 let waiting = '', waitingSkill = '';
 export const askChat = (t: string, skill = '') => { waiting = t; waitingSkill = skill; askSubs.forEach((f) => f(t)); };
+export const askAI = (t: string, skill = '') => { if (!chatAside()) showPanel('chat'); askChat(t, skill); };
 // the chat takes the message when it is open and connected (it may still be opening when the message is sent)
 export const takeAsk = (): [string, string] => { const t: [string, string] = [waiting, waitingSkill]; waiting = ''; waitingSkill = ''; return t; };
 

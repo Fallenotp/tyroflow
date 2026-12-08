@@ -1,6 +1,6 @@
 # Tyroflow: every control pressed once
 
-148 controls pressed, 148 work, 0 failed. Page errors: 0.
+147 controls pressed, 147 work, 0 failed. Page errors: 0.
 
 Controls seen on screen but not pressed in this run: chat-mic, check-attack, check-fallbacks, check-numbers, check-otherways, check-risk, check-rounds, check-safety, check-specialists, check-trades, from-check_back, gate-run, kind-check_back, path-short, pdf-md, pdot-1, pdot-10, pdot-11, pdot-12, pdot-13, pdot-14, pdot-15, pdot-16, pdot-17, pdot-18, pdot-19, pdot-2, pdot-4, pdot-5, pdot-6, pdot-7, pdot-8, pdot-9, set-path, spacing-compact, spacing-default, text-font, to-check_back, toc-ai, toc-devices, toc-files, toc-look, toc-voice.
 
@@ -97,60 +97,59 @@ Controls seen on screen but not pressed in this run: chat-mic, check-attack, che
 | 89 | Box | X on the step panel | Closes the step panel | works | docs/audit/photos/89_x_on_the_step_panel.png |
 | 90 | Chart | Broom button | Spaces every step evenly, in order | works | docs/audit/photos/90_broom_button.png |
 | 91 | Chart | Undo after the broom | Puts the steps back where they were | works | docs/audit/photos/91_undo_after_the_broom.png |
-| 92 | Planning bar | A marker on the bar | Shows that step's name | works | docs/audit/photos/92_a_marker_on_the_bar.png |
-| 93 | Planning bar | Go here | Jumps to that step | works | docs/audit/photos/93_go_here.png |
-| 94 | Settings | A section name | Jumps to that section | works | docs/audit/photos/94_a_section_name.png |
-| 95 | Settings | An extra check switch | Switches it on | works | docs/audit/photos/95_an_extra_check_switch.png |
-| 96 | Settings | Call an expert switch | Switches it on and off | works | docs/audit/photos/96_call_an_expert_switch.png |
-| 97 | Settings | Theme: light, dark, device | Changes the look | works | docs/audit/photos/97_theme:_light,_dark,_device.png |
-| 98 | Settings | Text size, spacing, reset | Changes then resets the reading text | works | docs/audit/photos/98_text_size,_spacing,_reset.png |
-| 99 | Settings | X | Closes settings | works | docs/audit/photos/99_x.png |
-| 100 | Box | Arrow on the box | Opens the card that explains the step (read only) | works | docs/audit/photos/100_arrow_on_the_box.png |
-| 101 | Reading card | Speaker | Reads the step out loud | works | docs/audit/photos/101_speaker.png |
-| 102 | Reading card | Ask the AI to explain it | Chat opens on this step and the AI writes the explanation onto it | works | docs/audit/photos/102_ask_the_ai_to_explain_it.png |
-| 103 | Reading card | Edit button | Switches to the edit card | works | docs/audit/photos/103_edit_button.png |
-| 104 | Box | Click outside | Closes the open card | works | docs/audit/photos/104_click_outside.png |
-| 105 | Box | Double-click a box | Opens its edit card | works | docs/audit/photos/105_double-click_a_box.png |
-| 106 | Box | Pencil on the box | Closes / opens the edit card | works | docs/audit/photos/106_pencil_on_the_box.png |
-| 107 | Edit card | Skill or tool box | Pins a skill to the step | works | docs/audit/photos/107_skill_or_tool_box.png |
-| 108 | Edit card | Pin remove (x) | Unpins it | works | docs/audit/photos/108_pin_remove_(x).png |
-| 109 | Edit card | Name | Renames the box | works | docs/audit/photos/109_name.png |
-| 110 | Edit card | Small line under the name | Changes the small line on the box | works | docs/audit/photos/110_small_line_under_the_name.png |
-| 111 | Edit card | What this step does / How it works / Watch out for | Change the explanation shown in the reading card | works | docs/audit/photos/111_what_this_step_does___how_it_works___w.png |
-| 112 | Edit card | Connect this step to | Draws a line to the chosen box | works | docs/audit/photos/112_connect_this_step_to.png |
-| 113 | Edit card | Close (x) | Closes the card | works | docs/audit/photos/113_close_(x).png |
-| 114 | Edit card | Break this into its own steps | Opens a chart inside the box | works | docs/audit/photos/114_break_this_into_its_own_steps.png |
-| 115 | Trail | Plan name in the trail | Goes back out | works | docs/audit/photos/115_plan_name_in_the_trail.png |
-| 116 | Edit card | Remove this step | Removes the box | works | docs/audit/photos/116_remove_this_step.png |
-| 117 | Edit card | Shape | Turns a step into a yes-or-no diamond | works | docs/audit/photos/117_shape.png |
-| 118 | Edit card | How far along | Marks the step in progress | works | docs/audit/photos/118_how_far_along.png |
-| 119 | Edit card | Shape back to a step | Back to an ordinary box | works | docs/audit/photos/119_shape_back_to_a_step.png |
-| 120 | Step list | List button | Slides out the steps in order | works | docs/audit/photos/120_list_button.png |
-| 121 | Step list | A step in the list | Opens the same explanation its box gives | works | docs/audit/photos/121_a_step_in_the_list.png |
-| 122 | Step list | Open its details | Opens the Details panel for that step | works | docs/audit/photos/122_open_its_details.png |
-| 123 | Step list | Edit | Opens the edit card and tucks the list away | works | docs/audit/photos/123_edit.png |
-| 124 | Step list | X | Tucks the list away and centres the chart | works | docs/audit/photos/124_x.png |
-| 125 | Box | Drag a box | Box moves and stays | works | docs/audit/photos/125_drag_a_box.png |
-| 126 | Chart | Drag on empty space | Pick box selects the steps inside | works | docs/audit/photos/126_drag_on_empty_space.png |
-| 127 | Chart | Let go | Drops the pick | works | docs/audit/photos/127_let_go.png |
-| 128 | Line | Words on a line | Opens the handoff to read | works | docs/audit/photos/128_words_on_a_line.png |
-| 129 | Handoff reading card | Ask the AI to fill it in | Chat opens on this handoff and asks | works | docs/audit/photos/129_ask_the_ai_to_fill_it_in.png |
-| 130 | Handoff reading card | Edit button | Switches to the handoff edit card | works | docs/audit/photos/130_edit_button.png |
-| 131 | Line | Double-click the words | Opens the handoff edit card directly | works | docs/audit/photos/131_double-click_the_words.png |
-| 132 | Handoff card | Speaker | Reads the handoff out loud | works | docs/audit/photos/132_speaker.png |
-| 133 | Handoff card | What is passed along | Changes the words on the line | works | docs/audit/photos/133_what_is_passed_along.png |
-| 134 | Handoff card | What it is for | Saved into the plan | works | docs/audit/photos/134_what_it_is_for.png |
-| 135 | Handoff card | How to tell it is good enough | Amber dot goes away | works | docs/audit/photos/135_how_to_tell_it_is_good_enough.png |
-| 136 | Handoff card | If it is not good enough (list) | Draws the red line back | works | docs/audit/photos/136_if_it_is_not_good_enough_(list).png |
-| 137 | Handoff card | Or say it in your own words | Your own sentence is saved | works | docs/audit/photos/137_or_say_it_in_your_own_words.png |
-| 138 | Handoff card | Goes to | Moves the line to another box, words kept | works | docs/audit/photos/138_goes_to.png |
-| 139 | Handoff card | Goes from | Moves the other end | works | docs/audit/photos/139_goes_from.png |
-| 140 | Handoff card | Remove this line | Removes the line | works | docs/audit/photos/140_remove_this_line.png |
-| 141 | Handoff card | Close (x) | Closes the card | works | docs/audit/photos/141_close_(x).png |
-| 142 | Handoff card | Change the questions on every handoff | Opens the list of questions | works | docs/audit/photos/142_change_the_questions_on_every_handoff.png |
-| 143 | Questions | Add your own question | Adds a question to every handoff | works | docs/audit/photos/143_add_your_own_question.png |
-| 144 | Questions | Eye on a built-in question | Hides it, then shows it again | works | docs/audit/photos/144_eye_on_a_built-in_question.png |
-| 145 | Questions | Eye again | Shows the question again | works | docs/audit/photos/145_eye_again.png |
-| 146 | Questions | x on your own question | Removes it into the Removed row | works | docs/audit/photos/146_x_on_your_own_question.png |
-| 147 | Questions | A removed question's name | Brings it back | works | docs/audit/photos/147_a_removed_question's_name.png |
-| 148 | Questions | x again, then Done | Removes it and closes the list | works | docs/audit/photos/148_x_again,_then_done.png |
+| 92 | Planning rail | A marker on the rail | Shows that step's name | works | docs/audit/photos/92_a_marker_on_the_rail.png |
+| 93 | Settings | A section name | Jumps to that section | works | docs/audit/photos/93_a_section_name.png |
+| 94 | Settings | An extra check switch | Switches it on | works | docs/audit/photos/94_an_extra_check_switch.png |
+| 95 | Settings | Call an expert switch | Switches it on and off | works | docs/audit/photos/95_call_an_expert_switch.png |
+| 96 | Settings | Theme: light, dark, device | Changes the look | works | docs/audit/photos/96_theme:_light,_dark,_device.png |
+| 97 | Settings | Text size, spacing, reset | Changes then resets the reading text | works | docs/audit/photos/97_text_size,_spacing,_reset.png |
+| 98 | Settings | X | Closes settings | works | docs/audit/photos/98_x.png |
+| 99 | Box | Arrow on the box | Opens the card that explains the step (read only) | works | docs/audit/photos/99_arrow_on_the_box.png |
+| 100 | Reading card | Speaker | Reads the step out loud | works | docs/audit/photos/100_speaker.png |
+| 101 | Reading card | Ask the AI to explain it | Chat opens on this step and the AI writes the explanation onto it | works | docs/audit/photos/101_ask_the_ai_to_explain_it.png |
+| 102 | Reading card | Edit button | Switches to the edit card | works | docs/audit/photos/102_edit_button.png |
+| 103 | Box | Click outside | Closes the open card | works | docs/audit/photos/103_click_outside.png |
+| 104 | Box | Double-click a box | Opens its edit card | works | docs/audit/photos/104_double-click_a_box.png |
+| 105 | Box | Pencil on the box | Closes / opens the edit card | works | docs/audit/photos/105_pencil_on_the_box.png |
+| 106 | Edit card | Skill or tool box | Pins a skill to the step | works | docs/audit/photos/106_skill_or_tool_box.png |
+| 107 | Edit card | Pin remove (x) | Unpins it | works | docs/audit/photos/107_pin_remove_(x).png |
+| 108 | Edit card | Name | Renames the box | works | docs/audit/photos/108_name.png |
+| 109 | Edit card | Small line under the name | Changes the small line on the box | works | docs/audit/photos/109_small_line_under_the_name.png |
+| 110 | Edit card | What this step does / How it works / Watch out for | Change the explanation shown in the reading card | works | docs/audit/photos/110_what_this_step_does___how_it_works___w.png |
+| 111 | Edit card | Connect this step to | Draws a line to the chosen box | works | docs/audit/photos/111_connect_this_step_to.png |
+| 112 | Edit card | Close (x) | Closes the card | works | docs/audit/photos/112_close_(x).png |
+| 113 | Edit card | Break this into its own steps | Opens a chart inside the box | works | docs/audit/photos/113_break_this_into_its_own_steps.png |
+| 114 | Trail | Plan name in the trail | Goes back out | works | docs/audit/photos/114_plan_name_in_the_trail.png |
+| 115 | Edit card | Remove this step | Removes the box | works | docs/audit/photos/115_remove_this_step.png |
+| 116 | Edit card | Shape | Turns a step into a yes-or-no diamond | works | docs/audit/photos/116_shape.png |
+| 117 | Edit card | How far along | Marks the step in progress | works | docs/audit/photos/117_how_far_along.png |
+| 118 | Edit card | Shape back to a step | Back to an ordinary box | works | docs/audit/photos/118_shape_back_to_a_step.png |
+| 119 | Step list | List button | Slides out the steps in order | works | docs/audit/photos/119_list_button.png |
+| 120 | Step list | A step in the list | Opens the same explanation its box gives | works | docs/audit/photos/120_a_step_in_the_list.png |
+| 121 | Step list | Open its details | Opens the Details panel for that step | works | docs/audit/photos/121_open_its_details.png |
+| 122 | Step list | Edit | Opens the edit card and tucks the list away | works | docs/audit/photos/122_edit.png |
+| 123 | Step list | X | Tucks the list away and centres the chart | works | docs/audit/photos/123_x.png |
+| 124 | Box | Drag a box | Box moves and stays | works | docs/audit/photos/124_drag_a_box.png |
+| 125 | Chart | Drag on empty space | Pick box selects the steps inside | works | docs/audit/photos/125_drag_on_empty_space.png |
+| 126 | Chart | Let go | Drops the pick | works | docs/audit/photos/126_let_go.png |
+| 127 | Line | Words on a line | Opens the handoff to read | works | docs/audit/photos/127_words_on_a_line.png |
+| 128 | Handoff reading card | Ask the AI to fill it in | Chat opens on this handoff and asks | works | docs/audit/photos/128_ask_the_ai_to_fill_it_in.png |
+| 129 | Handoff reading card | Edit button | Switches to the handoff edit card | works | docs/audit/photos/129_edit_button.png |
+| 130 | Line | Double-click the words | Opens the handoff edit card directly | works | docs/audit/photos/130_double-click_the_words.png |
+| 131 | Handoff card | Speaker | Reads the handoff out loud | works | docs/audit/photos/131_speaker.png |
+| 132 | Handoff card | What is passed along | Changes the words on the line | works | docs/audit/photos/132_what_is_passed_along.png |
+| 133 | Handoff card | What it is for | Saved into the plan | works | docs/audit/photos/133_what_it_is_for.png |
+| 134 | Handoff card | How to tell it is good enough | Amber dot goes away | works | docs/audit/photos/134_how_to_tell_it_is_good_enough.png |
+| 135 | Handoff card | If it is not good enough (list) | Draws the red line back | works | docs/audit/photos/135_if_it_is_not_good_enough_(list).png |
+| 136 | Handoff card | Or say it in your own words | Your own sentence is saved | works | docs/audit/photos/136_or_say_it_in_your_own_words.png |
+| 137 | Handoff card | Goes to | Moves the line to another box, words kept | works | docs/audit/photos/137_goes_to.png |
+| 138 | Handoff card | Goes from | Moves the other end | works | docs/audit/photos/138_goes_from.png |
+| 139 | Handoff card | Remove this line | Removes the line | works | docs/audit/photos/139_remove_this_line.png |
+| 140 | Handoff card | Close (x) | Closes the card | works | docs/audit/photos/140_close_(x).png |
+| 141 | Handoff card | Change the questions on every handoff | Opens the list of questions | works | docs/audit/photos/141_change_the_questions_on_every_handoff.png |
+| 142 | Questions | Add your own question | Adds a question to every handoff | works | docs/audit/photos/142_add_your_own_question.png |
+| 143 | Questions | Eye on a built-in question | Hides it, then shows it again | works | docs/audit/photos/143_eye_on_a_built-in_question.png |
+| 144 | Questions | Eye again | Shows the question again | works | docs/audit/photos/144_eye_again.png |
+| 145 | Questions | x on your own question | Removes it into the Removed row | works | docs/audit/photos/145_x_on_your_own_question.png |
+| 146 | Questions | A removed question's name | Brings it back | works | docs/audit/photos/146_a_removed_question's_name.png |
+| 147 | Questions | x again, then Done | Removes it and closes the list | works | docs/audit/photos/147_x_again,_then_done.png |

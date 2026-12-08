@@ -3,9 +3,9 @@ import { FileText , Volume2 } from 'lucide-react';
 import { readDoc, ACCEPT, DOC_MAX, CONVERTERS, type Doc, type Converter } from './read-file';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { guide, gateAsk, expertAsk, CHECKS } from './planning';
+import { guide, gateAsk, CHECKS } from './planning';
 import { setThemeChoice, useThemeChoice, setTextLook, useTextLook, FONTS } from './theme';
-import { getEar, sayAloud, hush, primeAudio, voiceInfo, setVoice, type VoiceInfo } from './voice';
+import { getEar, sayAloud, hush, primeAudio, voiceInfo, setVoice, dictationTarget, clearDictation, setMicState, onMicCmd, setChatAside, type VoiceInfo } from './voice';
 // where the voice button last sat in the chat panel, and where it last floated: it slides between the two
 let micHome: DOMRect | null = null, micAway: DOMRect | null = null;
 const glide = (el: HTMLElement | null, from: DOMRect | null) => {
@@ -123,12 +123,15 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   useLayoutEffect(() => { if (floating) glide(awayRef.current, micHome); else if (micRef.current) glide(micRef.current, micAway); }, [!!mic, ready]);
   useEffect(() => () => { if (floating) hush(); }, []);
   // while the voice button floats, the chart's own bottom-left button moves over to make room
+  const voiceTurn = useRef(false);
+  useEffect(() => { setMicState({ ready: !!mic }); if (!mic) return; return onMicCmd((c) => { if (c === 'start') mic.start().catch(() => {}); else mic.stop().catch(() => {}); }); }, [mic]);
+  useEffect(() => { setChatAside(!!(floating && mic && ready && !locked)); return () => setChatAside(false); }, [floating, !!mic, ready, locked]);
   const afloat = floating && ready && !locked;
   useEffect(() => {
     if (!afloat) return;
-    const look = () => { const r = document.querySelector('[data-testid="pane-canvas"]')?.getBoundingClientRect(); document.body.classList.toggle('has-talk', !!r && r.width > 0 && r.left < 80 && r.bottom > innerHeight - 90); document.body.classList.toggle('has-mic', !!mic); };
+    const look = () => { const r = document.querySelector('[data-testid="pane-canvas"]')?.getBoundingClientRect(); document.body.classList.toggle('has-talk', !!r && r.width > 0 && r.left < 80 && r.bottom > innerHeight - 90); document.body.classList.toggle('has-mic', !!mic); document.body.classList.toggle('talk-up', !!r && r.width > 0 && r.width < 640 && r.left < 80); };
     look(); const t = setInterval(look, 600); addEventListener('resize', look);
-    return () => { clearInterval(t); removeEventListener('resize', look); document.body.classList.remove('has-talk', 'has-mic'); };
+    return () => { clearInterval(t); removeEventListener('resize', look); document.body.classList.remove('has-talk', 'has-mic', 'talk-up'); };
   }, [afloat, !!mic]);
   const [stream, setStream] = useState('');
   const p = rec.pointer;
@@ -146,8 +149,8 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
       if (!live || !d) return;
       try {
         // with the chat closed, what you say is sent straight away; with it open, it lands in the box so you can fix it first
-        d.onFinal(({ text: t }: any) => { if (floatRef.current) sendRef.current?.(t); else setText((x) => (x ? x + ' ' : '') + t); });
-        d.onState(({ state }: any) => { setHearing(state === 'listening'); setJotting(state === 'working'); if (state === 'denied') setMicNote('The microphone is switched off for this page. Allow it in the browser, then press again.'); else if (state === 'failed') setMicNote('That recording could not be written down. Try again.'); else if (state === 'listening') setMicNote(''); });
+        d.onFinal(({ text: t }: any) => { const box = dictationTarget(); if (box) { box(t); return; } if (floatRef.current) sendRef.current?.(t); else { voiceTurn.current = true; setText((x) => (x ? x + ' ' : '') + t); } });
+        d.onState(({ state }: any) => { setMicState({ hearing: state === 'listening', working: state === 'working' }); if (state === 'idle') setTimeout(clearDictation, 50); if (dictationTarget()) { if (state === 'denied') setMicNote('The microphone is switched off for this page. Allow it in the browser, then press again.'); return; } setHearing(state === 'listening'); setJotting(state === 'working'); if (state === 'denied') setMicNote('The microphone is switched off for this page. Allow it in the browser, then press again.'); else if (state === 'failed') setMicNote('That recording could not be written down. Try again.'); else if (state === 'listening') setMicNote(''); });
         setMic(() => d);
       } catch {}
     })();
@@ -158,6 +161,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
 
   const send = async (given?: string, skill = '') => {
     const extra = skill === 'how' ? `${HOW}\n\n` : '';
+    const spoken = !given && voiceTurn.current; voiceTurn.current = false;
     const sending = given ? null : pic; const sent = given ? null : doc;
     const attach = sent ? `\n\n(The person attached the file "${sent.name}"${sent.cut ? `, cut to its first ${DOC_MAX} characters` : ''}. Its words are between the lines.)\n-----\n${sent.text}\n-----` : '';
     const message = (given ?? text).trim() || (sending ? 'Look at this picture.' : sent ? 'Read this file.' : ''); if (!message || busy || !ready) return;
@@ -211,7 +215,8 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
             log('chart.op', { op }); applyOp(op); }); } catch {}
           said = said.slice(0, at).trim();
         }
-        if (floatRef.current) { setSaid(said); sayAloud(said); }
+        // a turn that was spoken gets a spoken answer: always with the chat out of sight, and in the open chat when the message was dictated
+        if (floatRef.current) { setSaid(said); sayAloud(said); } else if (spoken) sayAloud(said);
         log('chat.msg', { who: 'ai', text: said, about, tokens: r.tokens, by: r.by }); if (r.sessionId) log('chat.session', { id: r.sessionId });
       }
       else log('chat.msg', { who: 'problem', text: `That did not go through. ${r.error || ''}`.trim(), about });
@@ -246,29 +251,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   };
   const gateRef = useRef(gate); gateRef.current = gate;
   useEffect(() => onGate(() => gateRef.current()), []);
-  // "Call an expert": when the setting is on, the small AI is asked once per step whether that step deserves it
-  const asking = useRef(false);
-  const askExpert = async (n: number) => {
-    if (asking.current || !ready) return; asking.current = true;
-    const st = currentState(), top = topOf(st);
-    const cards = packet(st, surface).split('\n').filter((l) => /^\d+\. /.test(l)).map((l) => l.replace(/\[id [^\]]+\] /, '')).join('\n');
-    let said = '';
-    try {
-      if (ask) said = String((await ask(expertAsk(cards, n), { cache: false, modelTier: 'quick' }))?.text || '');
-      else {
-        const provider = who === 'other' && other.baseUrl && other.model ? { kind: 'openai', baseUrl: other.baseUrl, model: other.model, key: other.key || '' } : undefined;
-        const r = await api('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: expertAsk(cards, n), model: provider ? undefined : 'haiku', settings: '', connections: false, provider, bare: true }) }).then((x) => x.json());
-        said = r?.ok ? String(r.text || '') : '';
-      }
-      const m = said.match(/\{[\s\S]*\}/); const j = m ? JSON.parse(m[0]) : null;
-      log('planning.expert', { plan: top, step: n, yes: !!j?.expert, why: String(j?.why || '') });
-    } catch { log('planning.expert', { plan: top, step: n, yes: false, why: '' }); }
-    asking.current = false;
-  };
-  const expertRef = useRef(askExpert); expertRef.current = askExpert;
   const planStep = planningOf(rec).step, gated = planningOf(rec).gated;
-  const expertOn = !!rec.switches.expert && !rec.switches.no_path, expertKnown = !!planningOf(rec).expert?.[planStep];
-  useEffect(() => { if (expertOn && !expertKnown && ready && !busy) expertRef.current(planStep); }, [expertOn, expertKnown, planStep, ready, busy]);
   useEffect(() => { if (planStep >= 8 && !gated && ready && !busy && !rec.switches.no_path) gateRef.current(); }, [planStep, gated, ready, busy]);
   const [nudge, setNudge] = useState(0);
   // a picture waiting to go with the next message: shrunk first so it is quick to send and cheap to read
@@ -392,7 +375,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
                 </div></section>
                 <section id="set-plan"><h3>Planning</h3><div className="set-card">
                   <Toggle testid="set-path" on={!rec.switches.no_path} set={(v) => log('planning.switch', { id: 'no_path', on: !v })} name="Guide me through planning" note="Shows the green progress bar on the chart and has the AI work through one planning step at a time." />
-                  <Toggle testid="set-expert" on={!!rec.switches.expert} set={(v) => log('planning.switch', { id: 'expert', on: v })} name="Call an expert" note="At each step a small, cheap AI decides whether the step is worth doing the way a top professional would. When it is, your AI tells you what the expert view adds, then works to that standard. Deeper, not bigger." />
+                  <Toggle testid="set-expert" on={!!rec.switches.expert} set={(v) => log('planning.switch', { id: 'expert', on: v })} name="Call an expert" note="At the two steps where depth pays most (finding what already exists, and drawing the design) your AI first tells you what a top professional in the field would do, start from, use, and check against, then works to that standard. Deeper, not bigger." />
                   <Toggle testid="path-short" on={planningOf(rec).short} set={(v) => log('planning.short', { plan: topOf(rec), short: v })} name="Short path for this plan" note="Skips the optional steps. Right for a small project. The small AI may set this for you when the design starts." />
                 </div>
                 <h4>Extra looks at the design</h4><div className="set-card">
@@ -464,7 +447,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
           <button type="button" className="speak" aria-label="Chat settings" aria-expanded={showSet} data-testid="chat-set-btn" onClick={() => setShowSet((s) => !s)}><SlidersHorizontal size={16} strokeWidth={1.5} /></button>
           <input ref={fileRef} type="file" accept={ACCEPT} hidden data-testid="chat-file" onChange={(e) => takeFile(e.target.files?.[0])} />
           <button type="button" className="speak" aria-label="Add a picture or a file" title="Add a picture, a PDF or a text file" data-testid="chat-attach" disabled={!ready || busy} onClick={() => fileRef.current?.click()}><Plus size={18} strokeWidth={1.75} /></button>
-          <textarea className="chat-input" rows={1} ref={boxRef} data-testid="chat-input" value={text} onPaste={(e) => { const f = Array.from(e.clipboardData?.files || []).find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); takePic(f); } }} onChange={(e) => setText(e.target.value)} disabled={!ready || busy} placeholder={ready ? 'Type here' : 'Not connected'} aria-label="Message" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
+          <textarea className="chat-input" rows={1} ref={boxRef} data-testid="chat-input" value={text} onInput={(e) => { if (!(e.target as HTMLTextAreaElement).value) voiceTurn.current = false; }} onPaste={(e) => { const f = Array.from(e.clipboardData?.files || []).find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); takePic(f); } }} onChange={(e) => setText(e.target.value)} disabled={!ready || busy} placeholder={ready ? 'Type here' : 'Not connected'} aria-label="Message" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
           {mic && (
             <button type="button" ref={micRef} className={`speak mic${hearing ? ' on' : ''}`} data-testid="chat-mic" aria-label={hearing ? 'Stop listening' : 'Talk instead of typing'} aria-pressed={hearing}
               onClick={() => { primeAudio(); if (hearing) mic.stop().catch(() => {}); else mic.start().catch(() => {}); }}><Mic size={16} strokeWidth={1.5} /></button>

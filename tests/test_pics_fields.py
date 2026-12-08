@@ -54,7 +54,7 @@ try:
     ok("the AI now also names what the line passes along", "the clear answers" in T(f"line-{L}").inner_text())
     T(f"line-{L}").click(); pg.wait_for_timeout(400); r=T(f"lineread-{L}").inner_text(); ok("and answers your own question too", "You" in r.split("Who signs it off")[1]); pg.keyboard.press("Escape")
     T("btn-extra1").click(); pg.wait_for_timeout(1000); ok("your question and answer go into the written plan", "Who signs it off: You." in T("plan").inner_text()); T("btn-extra1").click(); pg.wait_for_timeout(800)
-    T(f"line-{L}").dblclick(); pg.wait_for_timeout(400); T("fields-edit").click(); T(f"field-remove-{qid}").click(); pg.wait_for_timeout(400)
+    T(f"line-{L}").dblclick(); pg.wait_for_timeout(400); (T("fields-edit").click() if T("fields-edit").get_attribute("aria-expanded")!="true" else None); T(f"field-remove-{qid}").click(); pg.wait_for_timeout(400)
     ok("your own question can be removed", T(f"contract-{qid}-{L}").count()==0 and T("field-"+qid).count()==0)
     ok("its old answer stays in the record", '"value":"You"' in open(D+"/record.ndjson").read())
     pg.screenshot(path="s19_fields.png"); pg.reload(); pg.wait_for_timeout(3300); T(f"line-{L}").dblclick(); pg.wait_for_timeout(400)

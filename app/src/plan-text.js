@@ -110,16 +110,5 @@ export function toMarkdown(title, steps, opts = {}) {
     out.push('');
   }
 
-  if (real.length && !simple) {
-    const linked = real.every((s) => s.receives.length || s.handsOn.length || s.ifItFails.length || s.comesBackFrom.length);
-    out.push('## Before handing this to an agent', '');
-    out.push('Tyroflow ticks these itself as the plan fills in. An agent does its best work when all three are ticked: an unticked one tells you what is still missing.', '');
-    out.push(`- [${linked ? 'x' : ' '}] Every step is connected to another step`);
-    out.push(`- [${loose.length ? ' ' : 'x'}] No loose ideas left to work out${loose.length ? ` (${loose.length} left)` : ''}`);
-    const handoffs = real.flatMap((s) => s.handsOn);
-    const graded = handoffs.filter((h) => h.grade).length;
-    out.push(`- [${handoffs.length && graded === handoffs.length ? 'x' : ' '}] Every handoff has a passing grade (${graded} of ${handoffs.length} set)`);
-    out.push('');
-  }
   return out.join('\n');
 }

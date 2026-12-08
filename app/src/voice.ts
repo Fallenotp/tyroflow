@@ -158,3 +158,22 @@ export async function sayAloud(text: string): Promise<void> {
     const u = new SpeechSynthesisUtterance(text); u.onend = () => done(); u.onerror = () => done(); synth.speak(u);
   });
 }
+
+// ---- one microphone for the whole app ----
+// The chat owns the microphone. Any other text box can borrow it: what is heard next goes to that box instead of the chat.
+import { useEffect as useEff, useState as useSt } from 'react';
+let into: { id: number; f: (t: string) => void } | null = null, micState = { ready: false, hearing: false, working: false }, ids = 0;
+const micCmds = new Set<(c: 'start' | 'stop') => void>(), micSubs = new Set<() => void>();
+export const onMicCmd = (f: (c: 'start' | 'stop') => void) => { micCmds.add(f); return () => { micCmds.delete(f); }; };
+export const dictationTarget = () => into?.f || null;
+export const clearDictation = () => { if (into) { into = null; micSubs.forEach((f) => f()); } };
+export const setMicState = (st: Partial<typeof micState>) => { micState = { ...micState, ...st }; micSubs.forEach((f) => f()); };
+export function useDictation(onText: (t: string) => void) {
+  const [id] = useSt(() => ++ids); const [, tick] = useSt(0);
+  useEff(() => { const f = () => tick((n) => n + 1); micSubs.add(f); return () => { micSubs.delete(f); if (into?.id === id) into = null; }; }, []);
+  const mine = into?.id === id;
+  return { ready: micState.ready, on: mine && micState.hearing, busy: mine && micState.working,
+    toggle: () => { if (mine && micState.hearing) { micCmds.forEach((f) => f('stop')); return; } primeAudio(); into = { id, f: onText }; micSubs.forEach((f) => f()); micCmds.forEach((f) => f('start')); } };
+}
+// whether replies should be spoken with the chat out of sight (a microphone and a voice are there to carry the conversation)
+let aside = false; export const setChatAside = (v: boolean) => { aside = v; }; export const chatAside = () => aside;

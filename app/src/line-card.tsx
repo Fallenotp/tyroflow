@@ -8,7 +8,7 @@ import { BUILT_IN, DEFAULT_FIELDS, type Field } from './record';
 import { Settings2, Plus, Eye, EyeOff, RotateCcw } from 'lucide-react';
 import { Speak } from './speak';
 import { log, useRecord } from './record';
-import { useOpen, setOpen, isPhone, applyOp, showPanel, askChat, useKeepInView, useSurface } from './live';
+import { useOpen, setOpen, isPhone, applyOp, showPanel, askChat, useKeepInView, useSurface , askAI } from './live';
 
 const quiet = { onMouseDown: (e: any) => e.stopPropagation(), onKeyDown: (e: any) => e.stopPropagation() };
 export function LineLabel({ line }: LineRenderProps) {
@@ -59,7 +59,7 @@ export function LineLabel({ line }: LineRenderProps) {
   const setKind = (role: string) => { if (role === (d.role || 'main')) return; const op = { op: 'line_kind', id: d.id, role }; log('chart.op', { op }); applyOp(op); };
   const pointAt = () => log('point', { kind: 'line', id: d.id, label: `${fromName} to ${toName}` });
   const edit = () => { setOpen(`lineedit:${d.id}`); pointAt(); };
-  const aiFill = () => { log('point', { kind: 'line', id: d.id, label: `${fromName} to ${toName}` }); setOpen(null); showPanel('chat'); askChat('Fill in this handoff for me: what it is for, how to tell it is good enough, and what should happen if it is not. Then tell me in one or two sentences what you put.'); };
+  const aiFill = () => { log('point', { kind: 'line', id: d.id, label: `${fromName} to ${toName}` }); setOpen(null); askAI('Fill in this handoff for me: what it is for, how to tell it is good enough, and what should happen if it is not. Then tell me in one or two sentences what you put.'); };
   return (
     <div className="line-anchor" style={{ transform: `translate(-50%, -50%) translate(${center.labelX}px, ${center.labelY}px)` }}>
       <button

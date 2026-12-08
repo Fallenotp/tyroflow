@@ -333,16 +333,14 @@ The broom button in the corner of the chart puts every step back at an even dist
 
 ## Planning progress
 
-A thin green bar across the top of the chart has one marker for each planning step this plan goes through (nineteen on the full path, fewer on the short one). Green shows how far you are.
+A thin rail down the far left of the screen has one marker for each planning step this plan goes through (nineteen on the full path, fewer on the short one). It fills with green from the bottom up as you go.
 
 | Control | What it does |
 |---|---|
-| A marker (point at it, or tap it) | Shows that step's name |
-| Go here | Jumps to that step |
-| Suggested extra check card | Yes switches the check on. Not now leaves it off |
-| "An expert is being called in" note | Appears on a step the small AI judged worth doing to a professional's standard, with its reason |
+| A marker (point at it, or tap it) | Shows that step's name for a moment. It does not jump there: the AI leads you through the steps in order |
+| Suggested extra check card (top of the chart) | Yes switches the check on. Not now leaves it off |
 
-Each message tells the AI only the step you are on, in a line or two, and how to mark it done. The AI moves the bar on when a step is finished.
+Each message tells the AI only the step you are on, in a line or two, and how to mark it done. The AI moves the rail on when a step is finished. In the last two steps the AI itself checks that every step is connected, that no loose ideas are left on the scratch pad, and that every handoff has a passing grade, and fixes or asks about whatever fails.
 
 ## Settings
 
@@ -357,10 +355,21 @@ The sliders button in the chat opens Settings as its own page, with the sections
 | Files | Turning PDFs into Markdown |
 | Other devices | The address and passcode for your phone or tablet, and the version |
 
-**Call an expert** is off to start. When it is on, a small, cheap AI is asked once at each step whether that step is worth doing the way a top professional in the field would. When it says yes, the chart says so and why, and your AI first tells you four things (what a professional would do that you did not ask for, the rawest material they would start from, the methods and tools they would use, and what besides you or the AI would show the result is right) and then does the step to that standard. Same goal and scope: deeper, not bigger. The wording follows a prompt published by Felix Rieseberg.
+**Call an expert** is off to start, and switching it on is your choice alone. When it is on, at the two steps where depth pays most (finding what already exists, and drawing the design) your AI first tells you four things (what a top professional would do that you did not ask for, the rawest material they would start from, the methods and tools they would use, and what besides you or the AI would show the result is right) and then does the step to that standard. Same goal and scope: deeper, not bigger. The wording follows a prompt published by Felix Rieseberg.
 
 Text size, font and line spacing change the chat, the step panel, the written plan and the scratch pad. The chart keeps its own zoom. Theme and text settings are kept on the device they were set on.
 
 ## The message box
 
 The box takes the full width it has and grows as you type, up to six lines. Enter sends; Shift and Enter starts a new line. The plus button adds a picture, a PDF or a text file. In a narrow panel the buttons slide to their own row under the box, and slide back beside it when the panel widens.
+
+## Saying it instead of typing
+
+| Control | Where | What it does |
+|---|---|---|
+| Small microphone beside "In detail" | step panel | Press, say it, press again. What you said is added to the step's details |
+| Small microphone on the blank page | Details panel with no step chosen | The same, for the blank page |
+
+There is one microphone for the whole app. Whichever box you pressed the microphone on gets the words; the chat does not.
+
+A turn that was spoken gets a spoken answer. With the chat out of sight, "Ask the AI to write it up in detail", "Explain this step" and "Ask the AI to fill these in" send the request without opening the chat, and the answer is read aloud and shown beside the voice button. With the chat open, a message you dictated is answered aloud as well as in writing; a message you typed is answered in writing only.
