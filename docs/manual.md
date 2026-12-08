@@ -406,3 +406,7 @@ Every step has a proof line: one plain sentence saying what you can see or try y
 - **Who writes it.** The AI writes one for every step it adds. If a step has none, its panel says so and has a link, "Ask the AI to write it". The AI is also told which steps are still missing one and fills them in as you talk.
 - **Writing your own.** Double press a step to edit it and fill in "Proof it works".
 - **In the plan an agent runs.** Each step's proof is followed by an instruction not to call the step done until it has been checked for real. A step with no proof says "not written yet", so the gap is visible. Yes-or-no questions do not need one.
+
+## Steps cannot vanish by accident
+
+A Delete or Backspace key press, with steps picked or not, does not remove anything from the chart. A step is only removed with "Remove this step" on its edit card. That removal is written down, and Undo brings the step back.

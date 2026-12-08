@@ -32,7 +32,7 @@ const SIDES = ['left', 'right', 'top', 'bottom'] as const;
 const ROLE_COLOR: Record<string, string> = { main: '#8a8a96', branch: '#f0a83a', async: '#0a84ff', return: '#34c759', error: '#ff5a52' };
 
 // While code is changing the chart (replaying, re-arranging), changes are not treated as the person's own.
-let busy = 0;
+let busy = 0, ownRemove = 0;
 const quietly = (f: () => void) => { busy++; try { f(); } finally { setTimeout(() => busy--, 120); } };
 let lastGone: any = null;
 
@@ -77,9 +77,18 @@ function useProps(startNarrow: boolean) {
       history: { enable: true, enableChangeNode: true },
       // lines are moved from their handoff card (Goes from / Goes to), not by dragging them: a stray finger must never pull a line off its box
       canResetLine: () => false,
+      // a stray Delete or Backspace key (or anything else inside the chart engine) must never take a step away behind the record's back:
+      // steps are removed with the app's own Remove button, which is written down and can be undone
+      canDeleteNode: () => false,
       onContentChange(ctx, ev: any) {
         setSurface(ctx.document.toJSON());
         if (busy) return;
+        // safety net: if the engine removes a step some other way, write it down, so the record and the chart never disagree and Undo brings it back
+        if (ev?.type === 'DELETE_NODE' && !ownRemove && ev.entity?.id && ev.entity.id !== 'root') {
+          log('chart.op', { op: { op: 'remove_box', id: ev.entity.id } });
+          setTimeout(() => { try { ctx.selection.selection = ctx.selection.selection.filter((n: any) => !n.disposed); } catch {} }, 0);
+          return;
+        }
         // a line the person drew by hand, moved to another box, or deleted: keep it in the record so it comes back
         if (ev?.type === 'ADD_LINE') {
           setTimeout(() => {
@@ -274,14 +283,14 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
             const back = narrow ? b.y < a.y : b.x < a.x - 40;
             x.sourcePortID = narrow ? (back ? 'out-right' : 'out-bottom') : back ? 'out-bottom' : 'out-right'; x.targetPortID = narrow ? (back ? 'in-right' : 'in-top') : back ? 'in-bottom' : 'in-left';
           });
-          doc.linesManager.getAllLines().forEach((l) => l.dispose()); doc.fromJSON(j); paintLines(ctx);
+          quietly(() => { doc.linesManager.getAllLines().forEach((l) => l.dispose()); doc.fromJSON(j); }); paintLines(ctx);
         }
         setSurface(doc.toJSON());
         return true;
       } else if (op.op === 'remove_box') {
         const n = doc.getNode(op.id); if (!n) return false;
         doc.linesManager.getAllLines().filter((l: any) => l.from?.id === op.id || l.to?.id === op.id).forEach((l: any) => l.dispose());
-        n.dispose();
+        ownRemove++; try { n.dispose(); } finally { setTimeout(() => ownRemove--, 120); }
       } else if (op.op === 'remove_line') {
         const l = doc.linesManager.getAllLines().find((x: any) => x.lineData?.id === op.id); if (!l) return false;
         l.dispose();
