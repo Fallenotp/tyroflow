@@ -32,6 +32,12 @@ export const sizeHeld = () => Date.now() < heldUntil;
 export const focusStep = () => { sizeBefore = sizer?.get() ?? 0; heldUntil = Date.now() + 600; stepSubs.forEach((f) => f(true)); };
 export const closeStep = () => stepSubs.forEach((f) => f(false));
 
+// Panels: the AI can show or hide one when the person asks, and is told what is on screen so "the middle one" means something.
+const panelSubs = new Set<(c: { show?: string; hide?: string }) => void>();
+export const onPanelCmd = (f: (c: { show?: string; hide?: string }) => void) => { panelSubs.add(f); return () => { panelSubs.delete(f); }; };
+export const panelCmd = (c: { show?: string; hide?: string }) => panelSubs.forEach((f) => f(c));
+let onScreen = ''; export const setOnScreen = (t: string) => { onScreen = t; }; export const whatIsOnScreen = () => onScreen;
+
 // Whether an expert is at work right now (shown on the chart while the person waits).
 let expertAt = ''; const expertSubs = new Set<() => void>();
 export const setExpertBusy = (name: string) => { expertAt = name; expertSubs.forEach((f) => f()); };

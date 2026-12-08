@@ -385,3 +385,15 @@ The box takes the full width it has and grows as you type, up to six lines. Ente
 There is one microphone for the whole app. Whichever box you pressed the microphone on gets the words; the chat does not.
 
 A turn that was spoken gets a spoken answer. With the chat out of sight, "Ask the AI to write it up in detail", "Explain this step" and "Ask the AI to fill these in" send the request without opening the chat, and the answer is read aloud and shown beside the voice button. With the chat open, a message you dictated is answered aloud as well as in writing; a message you typed is answered in writing only.
+
+## How many panels at once
+
+Next to the panel buttons at the top is a small button with a number. It is the most panels the screen will show side by side, from 1 to 4. Press it to change the number.
+
+When you open one more panel than the number allows, the panel you opened first is put away to make room. Nothing in it is lost. Press its button at the top to bring it back.
+
+Each panel has a small X in its top corner that puts that panel away. The last panel left has no X, so the screen is never empty.
+
+You can also ask the AI: "open the scratch pad", "close the chat", "drop the middle panel". It can see which panels are on screen and does it for you. Putting the chat away does not end the conversation. The talk button stays, and everything said so far is there when you open the chat again.
+
+A phone shows one panel at a time, so it has none of this.

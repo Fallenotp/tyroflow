@@ -1,13 +1,13 @@
 // The frame: sliding panels around the canvas. Panels piece = react-resizable-panels.
 import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Group, Panel, Separator, useGroupRef } from 'react-resizable-panels';
-import { Moon, Sun, Download, Layers, Plus, Pencil, Trash2, Check, MessageCircle, Workflow, StickyNote, FileText, PanelRight, PanelLeftClose, PanelRightClose, BookOpen } from 'lucide-react';
+import { Moon, Sun, Download, Layers, Plus, Pencil, Trash2, Check, MessageCircle, Workflow, StickyNote, FileText, PanelRight, PanelLeftClose, PanelRightClose, BookOpen, Columns3, X } from 'lucide-react';
 const TAB_ICON: Record<string, any> = { chat: MessageCircle, canvas: Workflow, scratch: StickyNote, extra1: FileText, extra2: BookOpen };
 import { log, useRecord, currentEvents, currentState, stateBefore, startsFromSample } from './record';
 import { chartAt, changes, type Mini } from './chart-at';
 import { useMemo } from 'react';
 import { api } from './claude-runtime';
-import { askChat, showPanel, onStepFocus, stepIntoView } from './live';
+import { askChat, showPanel, onStepFocus, stepIntoView, onPanelCmd, setOnScreen } from './live';
 import { Copy, RotateCcw, FolderOpen, ClipboardPaste, Folder, ChevronUp } from 'lucide-react';
 import { fitChart } from './live';
 import { toBlob } from 'html-to-image';
@@ -279,6 +279,24 @@ export function Shell({ panels, talk }: { panels: Record<PanelId, ReactNode>; ta
   useEffect(() => onShow((id) => { setPhoneTab(id as PanelId); setOpen((o) => ({ ...o, [id]: true })); }), []);
   // A step was pressed: the chart and the step's panel, side by side. What was open before is remembered in `aside`
   // and comes back when the step panel is closed. Opening or closing any other panel yourself keeps things as you set them.
+  // How many panels show at once (1 to 4, kept on this device). Opening one more puts away the one that was opened first.
+  const [max, setMaxState] = useState(() => { try { const n = Number(localStorage.getItem('tyroflow.maxPanels')); return n >= 1 && n <= 4 ? n : 4; } catch { return 4; } });
+  const setMax = (n: number) => { setMaxState(n); try { localStorage.setItem('tyroflow.maxPanels', String(n)); } catch {} };
+  const since = useRef<Record<string, number>>({ chat: 1, canvas: 2 }), turn = useRef(3), before = useRef<Record<string, boolean>>({});
+  useEffect(() => {
+    (Object.keys(open) as PanelId[]).forEach((id) => { if (open[id] && !before.current[id]) since.current[id] = turn.current++; });
+    before.current = open;
+    const on = (Object.keys(open) as PanelId[]).filter((id) => open[id]);
+    if (!phone && on.length > max) { const first = [...on].sort((x, y) => (since.current[x] || 0) - (since.current[y] || 0))[0]; setOpen((o) => ({ ...o, [first]: false })); }
+  }, [open, max, phone]);
+  // the AI is told what is on screen, left to right, and can show or hide a panel when asked
+  useEffect(() => { setOnScreen(phone ? `On screen now: ${LABELS[phoneTab]} (a phone shows one panel at a time).` : `Panels on screen now, left to right: ${order.filter((id) => open[id]).map((id) => LABELS[id]).join(', ')}. At most ${max} show at once.`); });
+  useEffect(() => onPanelCmd((c) => {
+    const find = (w?: string) => { const t = String(w || '').toLowerCase(); return (Object.keys(LABELS) as PanelId[]).find((id) => id === t || LABELS[id].toLowerCase() === t) || ({ chat: 'chat', flowchart: 'canvas', chart: 'canvas', flow: 'canvas', scratch: 'scratch', 'scratch pad': 'scratch', notes: 'scratch', plan: 'extra1', details: 'extra2', step: 'extra2' } as Record<string, PanelId>)[t]; };
+    const show = find(c.show), hide = find(c.hide);
+    if (show) { setPhoneTab(show); setOpen((o) => ({ ...o, [show]: true })); }
+    if (hide) setOpen((o) => (o[hide] && Object.values(o).filter(Boolean).length > 1 ? { ...o, [hide]: false } : o));
+  }), []);
   const aside = useRef<Record<PanelId, boolean> | null>(null);
   const [stepView, setStepView] = useState(false);
   const phoneRef = useRef(phone); phoneRef.current = phone;
@@ -382,6 +400,10 @@ export function Shell({ panels, talk }: { panels: Record<PanelId, ReactNode>; ta
         </button>
       ); })}
       </div>
+      {!phone && (
+        <button data-testid="max-panels" className="max-panels" aria-label={`Panels shown at once: ${max}. Press to change`} title={`At most ${max} panel${max === 1 ? '' : 's'} at once. Opening another puts away the one you opened first. Press to change`}
+          onClick={() => setMax(max >= 4 ? 1 : max + 1)}><Columns3 size={15} strokeWidth={1.5} /><b>{max}</b></button>
+      )}
       <span className="spacer" />
       {install && (
         <button data-testid="btn-install" className="side" onClick={() => { try { install.request(); } catch {} }}>
@@ -434,6 +456,7 @@ export function Shell({ panels, talk }: { panels: Record<PanelId, ReactNode>; ta
               }}
             >
               <div className="shell-pane" data-testid={`pane-${id}`} onPointerDownCapture={() => setFocus(id)}>
+                {shown.length > 1 && <button className="pane-x" data-testid={`pane-x-${id}`} aria-label={`Put the ${LABELS[id]} panel away`} title="Put this panel away" onClick={() => toggle(id)}><X size={13} strokeWidth={2} /></button>}
                 {panels[id]}
               </div>
             </Panel>,

@@ -17,7 +17,7 @@ const glide = (el: HTMLElement | null, from: DOMRect | null) => {
 };
 import { X, SlidersHorizontal, ArrowUp, Mic, Keyboard, Plus, ImagePlus, Sparkles, RefreshCw, Link2 } from 'lucide-react';
 import { cap, api, getCode, setCode } from './claude-runtime';
-import { onAsk, takeAsk, showPanel, setPageView, onGate, setExpertBusy } from './live';
+import { onAsk, takeAsk, showPanel, setPageView, onGate, setExpertBusy, panelCmd, whatIsOnScreen } from './live';
 import { RULES } from './rules';
 import { HOW } from './how';
 import { log, useRecord, withEdits, currentState, topOf, planningOf } from './record';
@@ -50,6 +50,7 @@ function packet(rec: any, surface0: any) {
     const e = edges.find((x: any) => x.data?.id === p.id); const c = rec.contracts[p.id] || {};
     lines.push('', `The person is pointing at the handoff "${p.label}" [id ${p.id}]. Full record of that handoff:`, `What gets handed over: ${e?.data?.label}`, ...((rec.fields || []).filter((f: any) => !f.off && !f.gone).map((f: any) => `${f.id === 'goal' ? 'Goal' : f.id === 'grade' ? 'Passing grade' : f.id === 'onFail' ? 'If it fails' : `${f.label} [question id ${f.id}]`}: ${(c as any)[f.id] || 'not set'}`)));
   }
+  if (whatIsOnScreen()) lines.push('', whatIsOnScreen());
   lines.push('', guide(planningOf(rec), rec.switches || {}));
   const step = planningOf(rec).step; const found = (rec.notes || []).filter((n: any) => n.kind === 'expert').slice(-2);
   if (found.length && step >= 5 && step <= 11 && !rec.switches?.no_path) lines.push('', 'Expert findings:', ...found.map((n: any) => `${n.title}\n${String(n.text).slice(0, 1500)}${(n.sources || []).length ? `\nSources: ${n.sources.map((x: any) => `[${x.n}] ${x.url}${x.state === 'bad' ? ' (did not open: do not rely on it)' : x.state === 'noquote' ? ' (opens, but the quoted words were not found there)' : ''}`).join('; ')}` : ''}`));
@@ -224,6 +225,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
         let said = r.text as string; const at = said.lastIndexOf('CHART:');
         if (at >= 0) {
           try { const ops = JSON.parse(said.slice(at + 6).trim().replace(/^```(json)?|```$/g, '')); (Array.isArray(ops) ? ops : [ops]).forEach((op: any) => {
+            if (op?.op === 'panel') { panelCmd({ show: typeof op.show === 'string' ? op.show : undefined, hide: typeof op.hide === 'string' ? op.hide : undefined }); return; }
             if (op?.op === 'plan_step') { const st = currentState(); const to = Number(op.to); if (to >= 1 && to <= 19) log('planning.step', { plan: topOf(st), step: to }); return; }
             if (op?.op === 'offer_check') { const st = currentState(); if (CHECKS.some((c) => c.id === op.id) && !st.switches[op.id] && !planningOf(st).offered[op.id]) log('planning.offer', { plan: topOf(st), id: op.id }); return; }
             if (op?.op === 'explain') { const f: any = {}; (['about', 'how', 'watch', 'short', 'detail'] as const).forEach((k) => { if (op[k]) f[k] = String(op[k]); }); if (op.id && Object.keys(f).length) log('box.edit', { box: op.id, fields: f }); if (f.detail) { setPageView(false); showPanel('extra2'); } return; }
