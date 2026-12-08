@@ -2,9 +2,9 @@
 // When no step is chosen it is the blank page (which the AI can also write on).
 import { Grow } from './grow';
 import { useEffect, useState } from 'react';
-import { Sparkles, Pencil, FileText, ArrowRight, Layers, X } from 'lucide-react';
+import { Sparkles, Pencil, FileText, ArrowRight, Layers, X, Trash2 } from 'lucide-react';
 import { log, useRecord, withEdits } from './record';
-import { useSurface, setOpen, showPanel, askChat, usePageView, setPageView, closeStep , askAI } from './live';
+import { useSurface, setOpen, showPanel, askChat, usePageView, setPageView, closeStep , askAI, removeStepsNow } from './live';
 import { Speak, Dictate } from './speak';
 
 function FreePage({ id }: { id: string }) {
@@ -115,6 +115,7 @@ export function DetailsPanel({ id }: { id: string }) {
           <button data-testid="details-ask" onClick={ask}><Sparkles size={14} strokeWidth={1.5} />{detail ? 'Write it up again' : 'Ask the AI to write it up in detail'}</button>
           <button data-testid="details-edit" onClick={() => { point(); showPanel('canvas'); setOpen(`edit:${nid}`); }}><Pencil size={14} strokeWidth={1.5} />Edit</button>
           <button data-testid="details-page" onClick={() => setPageView(true)}><FileText size={14} strokeWidth={1.5} />Blank page</button>
+          <button className="foot-remove" data-testid="details-remove" onClick={() => removeStepsNow([nid])}><Trash2 size={14} strokeWidth={1.5} />Remove this step</button>
         </div>
       </article>
     </div>

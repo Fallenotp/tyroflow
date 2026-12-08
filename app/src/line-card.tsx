@@ -1,4 +1,5 @@
 // The words on a line, and the handoff card that opens when you step into it.
+import { ownTouch } from './box';
 import { createPortal } from 'react-dom';
 import { usePlaygroundTools, useClientContext } from '@flowgram.ai/free-layout-editor';
 import type { LineRenderProps } from '@flowgram.ai/free-lines-plugin';
@@ -76,7 +77,7 @@ export function LineLabel({ line }: LineRenderProps) {
       </button>
       {d.role && d.role !== 'main' && KINDS.find((k) => k[0] === d.role) && <span className={`line-badge kind-${d.role}`} data-testid={`badge-${d.id}`}>{KINDS.find((k) => k[0] === d.role)![2]}</span>}
       {open && sheet(
-        <div className={`drop line-drop read${phone ? ' sheet' : ''}`} style={phone ? undefined : { transform: `translateX(-50%) scale(${1 / (zoom || 1)})` }} data-testid={`lineread-${d.id}`} {...quiet} onClick={(e) => e.stopPropagation()}>
+        <div className={`drop line-drop read${phone ? ' sheet' : ''}`} style={phone ? undefined : { transform: `translateX(-50%) scale(${1 / (zoom || 1)})` }} data-testid={`lineread-${d.id}`} ref={ownTouch} {...quiet} onClick={(e) => e.stopPropagation()}>
           <div className="drop-head">
             <span>{fromName} to {toName}</span>
             <span className="drop-tools"><Speak text={spoken} label="this handoff" />
@@ -93,7 +94,7 @@ export function LineLabel({ line }: LineRenderProps) {
         </div>
       )}
       {editing && sheet(
-        <div className={`drop line-drop edit${phone ? ' sheet' : ''}`} style={phone ? undefined : { transform: `translateX(-50%) scale(${1 / (zoom || 1)})` }} data-testid={`linedrop-${d.id}`} {...quiet} onClick={(e) => e.stopPropagation()}>
+        <div className={`drop line-drop edit${phone ? ' sheet' : ''}`} style={phone ? undefined : { transform: `translateX(-50%) scale(${1 / (zoom || 1)})` }} data-testid={`linedrop-${d.id}`} ref={ownTouch} {...quiet} onClick={(e) => e.stopPropagation()}>
           <div className="drop-head">
             <span>Edit this handoff</span>
             <span className="drop-tools"><Speak text={spoken} label="this handoff" />

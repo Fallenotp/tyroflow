@@ -586,3 +586,21 @@ body.has-rail .shell { padding-left: 20px; box-sizing: border-box; }
 /* ---- proof line ---- */
 .details .proof-none { color: var(--muted); }
 .details .proof-none button { border: 0; background: none; padding: 0; font: inherit; color: var(--accent, var(--text)); text-decoration: underline; cursor: pointer; }
+
+/* ---- a step's card scrolls under a finger; the chart behind it does not move ---- */
+.chart .gedit-playground .drop, .chart .gedit-playground .drop * { touch-action: pan-y !important; }
+.drop { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+
+/* ---- removing steps ---- */
+.picked .picked-remove { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); }
+.card-foot .foot-remove { background: transparent; color: var(--danger); }
+
+/* ---- phone: no small drop-downs. A card is a whole page above the bottom bar. ---- */
+:root .drop.sheet, :root[data-theme="dark"] .drop.sheet { left: 0; right: 0; top: 0; bottom: calc(60px + env(safe-area-inset-bottom)); max-height: none; border-radius: 0; padding: calc(14px + env(safe-area-inset-top)) 18px 24px; background: var(--bg); box-shadow: none; font-size: 16px; }
+:root[data-theme="light"] .drop.sheet { background: var(--bg); box-shadow: none; }
+.drop.sheet .drop-head { position: sticky; top: calc(-14px - env(safe-area-inset-top)); margin: calc(-14px - env(safe-area-inset-top)) -18px 10px; padding: calc(12px + env(safe-area-inset-top)) 18px 10px; background: inherit; z-index: 2; font-size: 19px; }
+
+/* ---- Spec Kit documents beside the plan ---- */
+.plan-papers { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 12px; }
+.plan-papers button { min-height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--chip); color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.plan-papers button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-weight: 700; }

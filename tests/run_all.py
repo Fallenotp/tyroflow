@@ -3,6 +3,8 @@
 #   python3 tests/run_all.py quick      skips the slow every-control audit
 import subprocess, sys, glob, re, time, os
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Spec Kit has its own test (test_speckit.py, which clears this); every other test is about something else and starts with it switched off
+os.environ.setdefault("SEED_SWITCHES","no_kit")
 quick="quick" in sys.argv
 files=sorted(glob.glob("tests/test_*.py"))+["tests/attack_helper.py","tests/monkey.py"]+([] if quick else ["tests/audit.py"])
 bad=[]; total=0

@@ -46,7 +46,7 @@ export const CHECKS: Check[] = [
   { id: 'rounds', at: 16, name: 'Go round again', what: 'Improve the plan in a second pass.', tell: 'go over the plan a second time and improve the weakest part' },
   { id: 'attack', at: 16, name: 'Try to break it', what: 'A reviewer whose only job is to find holes.', tell: 'attack the plan as a reviewer whose only job is to find holes, then fix what holds up' },
 ];
-export type Planning = { step: number; short: boolean; offered: Record<string, 'asked' | 'yes' | 'no'>; gated: boolean; expert: Record<number, { yes: boolean; why: string }> };
+export type Planning = { hold?: string; step: number; short: boolean; offered: Record<string, 'asked' | 'yes' | 'no'>; gated: boolean; expert: Record<number, { yes: boolean; why: string }> };
 export const startPlanning = (): Planning => ({ step: 1, short: false, offered: {}, gated: false, expert: {} });
 // the steps a plan actually goes through: the short path leaves the optional ones out
 // (a step whose extra checks you switched on is never left out)
@@ -77,3 +77,27 @@ export const gateAsk = (cards: string) => `A beginner is planning this project:\
 // researches the field at the steps in EXPERT_AT and hands back findings, which go on the scratch pad.
 // the steps the switch applies to: looking for what already exists, and drawing the design
 export const EXPERT_AT = [5, 8];
+
+// Spec Kit (github/spec-kit). Each of its commands has a place on the path. The first seven run while planning and each
+// leaves a document; the last two are written into the finished plan for the agent that builds it.
+// "first" means the command runs as the step opens; the others run as the step closes, before the path moves on.
+export type KitItem = { id: string; paper: string; at: number; first?: boolean; name: string; what: string; needs: string[]; template?: string; file: string };
+export const KIT_PATH: KitItem[] = [
+  { id: 'constitution', paper: 'rules', at: 1, first: true, name: 'House rules', what: 'A short list of what must always be true for this project. Every later step is held to it.', needs: [], template: 'constitution', file: 'constitution.md' },
+  { id: 'specify', paper: 'spec', at: 3, name: 'Write the spec', what: 'What was said in the interview and the hard questions, written down as who uses it, what they do, and how to tell it works.', needs: ['rules'], template: 'spec', file: 'spec.md' },
+  { id: 'clarify', paper: 'clarify', at: 3, name: 'Close the gaps', what: 'Up to five questions, only about what the spec still leaves open.', needs: ['rules', 'spec'], file: 'clarifications.md' },
+  { id: 'plan', paper: 'design', at: 8, name: 'Write the technical plan', what: 'How it will be built: the parts, what is stored, and what was decided and why.', needs: ['rules', 'spec'], template: 'plan', file: 'plan.md' },
+  { id: 'checklist', paper: 'checklist', at: 11, name: 'Check the wording', what: 'A checklist that tests whether the requirements are clear and complete, before anything is built from them.', needs: ['rules', 'spec', 'design'], template: 'checklist', file: 'checklists/requirements.md' },
+  { id: 'tasks', paper: 'tasks', at: 14, name: 'Write the task list', what: 'The work as small tasks in order, grouped so each part can be built and tried on its own.', needs: ['rules', 'spec', 'design'], template: 'tasks', file: 'tasks.md' },
+  { id: 'analyze', paper: 'analysis', at: 15, name: 'Cross-check', what: 'The spec, the technical plan and the task list are compared, and anything that disagrees or is missing is listed.', needs: ['rules', 'spec', 'design', 'tasks'], file: 'analysis.md' },
+];
+export const KIT_BUILD = [
+  { id: 'implement', name: 'Build it', what: 'The building agent carries out the task list, one task at a time.' },
+  { id: 'converge', name: 'Close the gap', what: 'After building, the agent holds what was built against the spec, the technical plan and the task list, and adds anything still missing as new tasks.' },
+];
+// the command that has to run now, if any: the earliest one whose document is not written yet
+export function kitDue(p: Planning, on: Record<string, boolean>, papers: Record<string, string>, to = p.step): KitItem | null {
+  if (on.no_path || on.no_kit) return null;
+  return KIT_PATH.find((k) => !papers[k.paper] && (k.first ? k.at <= to : k.at < to || KIT_PATH.find((x) => x.id === p.hold)?.at === k.at)) || null;
+}
+export const kitGuide = (k: KitItem) => `Spec Kit: "${k.name}" has to be done ${k.first ? 'before anything else at this step' : 'before the path moves on'}. Its instructions are under "Spec Kit command" below. Do that now, and leave the planning step where it is until its document is written.`;

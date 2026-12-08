@@ -17,7 +17,7 @@ export const BUILT_IN = ['goal', 'grade', 'onFail'];
 export type Note = { id: string; text: string; about?: string; pic?: string; link?: string; kind?: string; title?: string; checked?: boolean; missing?: number[]; sources?: { n: number; title: string; url: string; quote?: string; state: string; why?: string }[] };
 export type Msg = { who: 'you' | 'ai' | 'problem'; text: string; about: string; tokens?: any };
 export type Plan = { id: string; name: string; removed?: boolean; parent?: string; box?: string; from?: string };
-export type State = {
+export type State = { papers: Record<string, Record<string, string>>;
   plans: Plan[];
   current: string;
   undone: any[];
@@ -42,7 +42,7 @@ export type State = {
   rewinds: { k: string; before: string; t: number }[];
 };
 const KEY = 'flowchart.log';
-const empty = (): State => ({ plans: [{ id: 'first', name: 'Sample plan' }], current: 'first', undone: [], opKeys: [], undoneKeys: [], checks: {}, edits: {}, words: {}, fields: DEFAULT_FIELDS, panelNames: {}, panelText: {}, ops: [], chat: [], session: null, sessionAt: 0, contracts: {}, pins: {}, notes: [], pointer: null, rewinds: [], planning: {}, switches: {} });
+const empty = (): State => ({ papers: {}, plans: [{ id: 'first', name: 'Sample plan' }], current: 'first', undone: [], opKeys: [], undoneKeys: [], checks: {}, edits: {}, words: {}, fields: DEFAULT_FIELDS, panelNames: {}, panelText: {}, ops: [], chat: [], session: null, sessionAt: 0, contracts: {}, pins: {}, notes: [], pointer: null, rewinds: [], planning: {}, switches: {} });
 
 // A copied plan starts with everything its original had at the moment of copying, then goes its own way.
 // Going back in History hides everything after a point; nothing is erased, so it can be brought back.
@@ -85,11 +85,14 @@ export function replay(events: Ev[]): State {
   for (const e of events) if (e.type === 'fields.set' && Array.isArray(e.fields)) s.fields = e.fields;
   for (const e of events) if (e.type === 'panel.name') { if (e.name) s.panelNames[e.id] = e.name; else delete s.panelNames[e.id]; }
   // the planning path belongs to a whole plan (not to the steps inside one step), and the extra-check switches to the person
+  // Spec Kit's documents belong to a whole plan too
+  for (const e of events) if (e.type === 'paper.set' && e.plan && e.name) { const d = (s.papers[e.plan] ??= {}); if (e.text) d[e.name] = String(e.text); else delete d[e.name]; }
   for (const e of events) {
     if (e.type === 'planning.switch') s.switches[e.id] = !!e.on;
     else if (e.type.startsWith('planning.') && e.plan) {
       const p = (s.planning[e.plan] ??= startPlanning());
-      if (e.type === 'planning.step') p.step = Math.max(1, Math.min(19, Number(e.step) || 1));
+      if (e.type === 'planning.step') { p.step = Math.max(1, Math.min(19, Number(e.step) || 1)); p.hold = undefined; }
+      else if (e.type === 'planning.hold') p.hold = String(e.kit || '');
       else if (e.type === 'planning.short') p.short = !!e.short;
       else if (e.type === 'planning.offer') { if (!p.offered[e.id]) p.offered[e.id] = 'asked'; }
       else if (e.type === 'planning.answer') p.offered[e.id] = e.yes ? 'yes' : 'no';
@@ -242,4 +245,5 @@ export const startsFromSample = (id: string): boolean => { let p = state.plans.f
 
 // The top-level plan a plan belongs to (a step's own inner steps are plans too; the planning path is kept on the outermost one).
 export const topOf = (s: State, id = s.current): string => { const p = s.plans.find((x) => x.id === id); return p?.parent ? topOf(s, p.parent) : id; };
+export const papersOf = (s: State): Record<string, string> => s.papers[topOf(s)] || {};
 export const planningOf = (s: State): Planning => s.planning[topOf(s)] || startPlanning();

@@ -301,7 +301,7 @@ export function Shell({ panels, talk }: { panels: Record<PanelId, ReactNode>; ta
   const [stepView, setStepView] = useState(false);
   const phoneRef = useRef(phone); phoneRef.current = phone;
   useEffect(() => onStepFocus((on) => {
-    if (phoneRef.current) { if (!on) setPhoneTab('canvas'); return; }
+    if (phoneRef.current) { setPhoneTab(on ? 'extra2' : 'canvas'); return; }
     if (on) setOpen((o) => { if (o.canvas && o.extra2 && !o.chat && !o.scratch && !o.extra1) return o; if (!aside.current) aside.current = o; return { chat: false, canvas: true, scratch: false, extra1: false, extra2: true }; });
     else setOpen((o) => { const back = aside.current; aside.current = null; return back ? { ...back, extra2: false, canvas: true } : { ...o, extra2: false, canvas: true }; });
     setStepView(on); setFocus(on ? 'extra2' : 'canvas'); setTimeout(on ? stepIntoView : fitChart, 420);

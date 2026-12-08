@@ -3,7 +3,8 @@ import { FileText , Volume2 } from 'lucide-react';
 import { readDoc, ACCEPT, DOC_MAX, CONVERTERS, type Doc, type Converter } from './read-file';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { guide, gateAsk, CHECKS, EXPERT_AT, stepAt } from './planning';
+import { guide, gateAsk, CHECKS, EXPERT_AT, stepAt, kitDue, kitGuide, KIT_PATH } from './planning';
+import { KIT, KIT_TEMPLATES } from './speckit';
 import { SOUL, expertTask, readExpert } from './expert.js';
 import { setThemeChoice, useThemeChoice, setTextLook, useTextLook, FONTS } from './theme';
 import { Speak } from './speak';
@@ -20,13 +21,30 @@ import { cap, api, getCode, setCode } from './claude-runtime';
 import { onAsk, takeAsk, showPanel, setPageView, onGate, setExpertBusy, panelCmd, whatIsOnScreen } from './live';
 import { RULES } from './rules';
 import { HOW } from './how';
-import { log, useRecord, withEdits, currentState, topOf, planningOf } from './record';
+import { log, useRecord, withEdits, currentState, topOf, planningOf, papersOf } from './record';
 import { useSurface, applyOp } from './live';
 
 const HOUR = 60 * 60 * 1000;
 const lsGet = (k: string, d: string) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
 
+// What the AI is given when a Spec Kit command is due: the command as Spec Kit ships it, the template it fills in, and the
+// documents it builds on. Nothing from Spec Kit is sent on any other turn.
+const KIT_FRAME = (name: string, paper: string) => `You are now running Spec Kit's "${name}" command (github/spec-kit, MIT licence). Its instructions are given below as Spec Kit wrote them. Four things are different here:
+1. There is no code repository, shell or script. Skip every instruction to run a script, make a branch or a folder, or read or write a file.
+2. The documents live inside this plan. The ones written so far are given below under "Spec Kit documents". The constitution is the document named rules.
+3. When the command says to write or update a document, give the whole document in your reply, after what you say to the person, like this, on lines of their own:
+PAPER ${paper}:
+(the whole document, in Markdown)
+END PAPER
+Use these names: rules, spec, clarify, design (Spec Kit's plan.md), checklist, tasks, analysis. A document you give replaces the one of that name. If the command also changes another document (clarify updates the spec), give that one too.
+4. The person is not an engineer. Speak to them in plain English and ask one question at a time. Keep Spec Kit's own headings and wording inside the documents. Do not ask again for anything the conversation or the plan already answers: take it from there. For "clarify", when the questions are finished or none are needed, give a document named clarify listing each question and its answer, or saying none were needed.`;
+function kitText(rec: any): string {
+  const papers = papersOf(rec); const due = kitDue(planningOf(rec), rec.switches || {}, papers); if (!due) return '';
+  const cut = (t: string) => (t.length > 14000 ? `${t.slice(0, 14000)}\n… (cut)` : t);
+  const docs = due.needs.filter((n) => papers[n]).map((n) => `--- ${n} ---\n${cut(papers[n])}`).join('\n\n');
+  return [KIT_FRAME(due.id, due.paper), `Spec Kit command: ${due.id}\n${(KIT as any)[due.id]}`, due.template ? `The template this command fills in:\n${(KIT_TEMPLATES as any)[due.template]}` : '', docs ? `Spec Kit documents:\n${docs}` : ''].filter(Boolean).join('\n\n') + '\n\n';
+}
 // The packet the AI is handed: the real record for what you are pointing at, short cards for the rest. Built by code.
 function packet(rec: any, surface0: any) {
   const surface = withEdits(surface0, rec.edits || {}, rec.words || {});
@@ -54,6 +72,9 @@ function packet(rec: any, surface0: any) {
   if (bare.length) lines.push('', `Steps with no proof line yet: ${bare.slice(0, 12).join(', ')}${bare.length > 12 ? ` and ${bare.length - 12} more` : ''}.`);
   if (whatIsOnScreen()) lines.push('', whatIsOnScreen());
   lines.push('', guide(planningOf(rec), rec.switches || {}));
+  const due = kitDue(planningOf(rec), rec.switches || {}, papersOf(rec));
+  if (due) lines.push(kitGuide(due));
+  else if (!rec.switches?.no_kit && !rec.switches?.no_path && Object.keys(papersOf(rec)).length) lines.push(`Spec Kit documents written so far: ${Object.keys(papersOf(rec)).join(', ')}. Keep to the house rules in the document named rules.`);
   const step = planningOf(rec).step; const found = (rec.notes || []).filter((n: any) => n.kind === 'expert').slice(-2);
   if (found.length && step >= 5 && step <= 11 && !rec.switches?.no_path) lines.push('', 'Expert findings:', ...found.map((n: any) => `${n.title}\n${String(n.text).slice(0, 1500)}${(n.sources || []).length ? `\nSources: ${n.sources.map((x: any) => `[${x.n}] ${x.url}${x.state === 'bad' ? ' (did not open: do not rely on it)' : x.state === 'noquote' ? ' (opens, but the quoted words were not found there)' : ''}`).join('; ')}` : ''}`));
   const page = (rec.panelText?.extra2 || '').trim();
@@ -191,7 +212,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [shown.length, busy]);
 
   const send = async (given?: string, skill = '') => {
-    const extra = skill === 'how' ? `${HOW}\n\n` : '';
+    const extra = (skill === 'how' ? `${HOW}\n\n` : '') + (skill ? '' : kitText(rec));
     const spoken = !given && voiceTurn.current; voiceTurn.current = false;
     const sending = given ? null : pic; const sent = given ? null : doc;
     const attach = sent ? `\n\n(The person attached the file "${sent.name}"${sent.cut ? `, cut to its first ${DOC_MAX} characters` : ''}. Its words are between the lines.)\n-----\n${sent.text}\n-----` : '';
@@ -224,11 +245,20 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
       }
       if (r.ok) {
         // the AI flags chart changes on a last line; code applies them, so nothing is written twice
-        let said = r.text as string; const at = said.lastIndexOf('CHART:');
+        let said = r.text as string;
+        // Spec Kit documents come back as PAPER blocks; they are kept with the plan and taken out of what is shown
+        said = said.replace(/^PAPER (rules|spec|clarify|design|checklist|tasks|analysis):[ \t]*\n([\s\S]*?)\nEND PAPER[ \t]*$/gm, (_m, name, body) => { const st = currentState(); if (String(body).trim()) log('paper.set', { plan: topOf(st), name, text: String(body).trim().slice(0, 60000) }); return ''; }).replace(/\n{3,}/g, '\n\n');
+        const at = said.lastIndexOf('CHART:');
         if (at >= 0) {
           try { const ops = JSON.parse(said.slice(at + 6).trim().replace(/^```(json)?|```$/g, '')); (Array.isArray(ops) ? ops : [ops]).forEach((op: any) => {
             if (op?.op === 'panel') { panelCmd({ show: typeof op.show === 'string' ? op.show : undefined, hide: typeof op.hide === 'string' ? op.hide : undefined }); return; }
-            if (op?.op === 'plan_step') { const st = currentState(); const to = Number(op.to); if (to >= 1 && to <= 19) log('planning.step', { plan: topOf(st), step: to }); return; }
+            if (op?.op === 'plan_step') {
+              const st = currentState(); const to = Number(op.to); if (!(to >= 1 && to <= 19)) return;
+              // a check by code, not a request to the AI: the path does not move past a step whose Spec Kit document is not written
+              const owed = kitDue(planningOf(st), st.switches || {}, papersOf(st), to);
+              if (owed && to > owed.at) { log('planning.hold', { plan: topOf(st), kit: owed.id }); return; }
+              log('planning.step', { plan: topOf(st), step: to }); return;
+            }
             if (op?.op === 'offer_check') { const st = currentState(); if (CHECKS.some((c) => c.id === op.id) && !st.switches[op.id] && !planningOf(st).offered[op.id]) log('planning.offer', { plan: topOf(st), id: op.id }); return; }
             if (op?.op === 'explain') { const f: any = {}; (['about', 'how', 'watch', 'proof', 'short', 'detail'] as const).forEach((k) => { if (op[k]) f[k] = String(op[k]); }); if (op.id && Object.keys(f).length) log('box.edit', { box: op.id, fields: f }); if (f.detail) { setPageView(false); showPanel('extra2'); } return; }
             if (op?.op === 'checklist') { (Array.isArray(op.items) ? op.items : []).slice(0, 20).forEach((x: any, i: number) => x && log('check.add', { box: op.id, id: `c${Date.now().toString(36)}${i}`, text: String(x) })); return; }
@@ -435,6 +465,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
                 <section id="set-plan"><h3>Planning</h3><div className="set-card">
                   <Toggle testid="set-path" on={!rec.switches.no_path} set={(v) => log('planning.switch', { id: 'no_path', on: !v })} name="Guide me through planning" note="Shows the green progress bar on the chart and has the AI work through one planning step at a time." />
                   <Toggle testid="set-expert" on={!!rec.switches.expert} set={(v) => log('planning.switch', { id: 'expert', on: v })} name="Call an expert" note="A separate AI agent, given the brief of a top professional, researches the field at the two steps where depth pays most: finding what already exists, and drawing the design. It works in the background. Only its findings come back, onto your scratch pad, with one line in the chat to say they are there. It costs extra, about one long AI reply each time." />
+                  <Toggle testid="set-kit" on={!rec.switches.no_kit} set={(v) => log('planning.switch', { id: 'no_kit', on: !v })} name="Use Spec Kit" note="On: the plan is also written out as Spec Kit's documents (house rules, spec, technical plan, checklist, task list, cross-check), each at its own step, and the path does not move on until that step's document exists. This costs more words from your AI at those steps. Off: the planning path runs without them." />
                   <Toggle testid="set-strict" on={!rec.switches.loose_research} set={(v) => log('planning.switch', { id: 'loose_research', on: !v })} name="Stricter checks on research (recommended)" note="On: every web address the expert cites is opened and every quote looked for on that page, and anything that does not check out is marked. This helps stop an AI passing off invented findings. Off: you are relying on the AI being truthful about where its findings came from." />
                   <Toggle testid="path-short" on={planningOf(rec).short} set={(v) => log('planning.short', { plan: topOf(rec), short: v })} name="Short path for this plan" note="Skips the optional steps. Right for a small project. The small AI may set this for you when the design starts." />
                 </div>

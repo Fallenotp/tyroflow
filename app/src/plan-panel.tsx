@@ -5,7 +5,8 @@ import { marked } from 'marked';
 import chart from './generated/chart.json';
 import { useSurface, showPanel } from './live';
 import { saveFile } from './claude-runtime';
-import { useRecord, withEdits, log } from './record';
+import { useRecord, withEdits, log, papersOf } from './record';
+import { KIT_PATH } from './planning';
 import { Copy, Download, MessageCircle, AlignLeft } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import { toSteps, toMarkdown } from './plan-text';
@@ -30,12 +31,16 @@ export function PlanPanel() {
     const nodes = [...(withEdits(surface, rec.edits).nodes || [])].sort(
       (a: any, b: any) => (order.get(a.id) ?? 999) - (order.get(b.id) ?? 999)
     );
-    const md = toMarkdown(title, toSteps({ nodes, edges: (withEdits(surface, {}, rec.words).edges || []).map((x: any) => ({ ...x, data: { ...x.data, ...(rec.contracts[x.data?.id] ?? {}) } })), pins: rec.pins, fields: rec.fields, checks: rec.checks }), { simple });
+    const md = toMarkdown(title, toSteps({ nodes, edges: (withEdits(surface, {}, rec.words).edges || []).map((x: any) => ({ ...x, data: { ...x.data, ...(rec.contracts[x.data?.id] ?? {}) } })), pins: rec.pins, fields: rec.fields, checks: rec.checks }), { simple, papers: KIT_PATH.filter((k) => papersOf(rec)[k.paper]).map((k) => k.file) });
     // step names and write-ups come from the person or their AI; any HTML in them is shown as plain words, never run
     const safe = md.replace(/&/g, '&amp;').replace(/</g, '&lt;');
     const html = (marked.parse(safe, { gfm: true }) as string).replace(/(href|src)="(?!https?:|mailto:|#)[^"]*"/gi, '$1="#"');
     return { html, md };
   }, [surface, rec, simple]);
+  // Spec Kit's documents sit beside the plan: pick one to read it, copy it or save it under Spec Kit's own file name
+  const papers = papersOf(rec); const kit = KIT_PATH.filter((k) => papers[k.paper]);
+  const [paper, setPaper] = useState(''); const cur = kit.find((k) => k.paper === paper);
+  const paperHtml = useMemo(() => (cur ? (marked.parse(papers[cur.paper].replace(/&/g, '&amp;').replace(/</g, '&lt;'), { gfm: true }) as string).replace(/(href|src)="(?!https?:|mailto:|#)[^"]*"/gi, '$1="#"') : ''), [cur, papers]);
   // highlight any words in the plan, then ask about them in the same chat
   const art = useRef<HTMLElement>(null);
   const [picked, setPicked] = useState('');
@@ -60,8 +65,8 @@ export function PlanPanel() {
     document.getSelection()?.removeAllRanges(); setPicked(''); showPanel('chat');
   };
   const inClaude = !!(window as any).claude?.use;
-  const copy = () => { navigator.clipboard?.writeText(md).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {}); };
-  const save = () => { saveFile('plan.md', md); };
+  const copy = () => { navigator.clipboard?.writeText(cur ? papers[cur.paper] : md).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {}); };
+  const save = () => { if (cur) saveFile(cur.file.split('/').pop()!, papers[cur.paper]); else saveFile('plan.md', md); };
   return (
     <div className="plan-wrap" ref={wrap}>
       <div className="plan-tools">
@@ -69,7 +74,12 @@ export function PlanPanel() {
         <button data-testid="plan-copy" onClick={copy}><Copy size={14} strokeWidth={1.5} />{copied ? 'Copied' : 'Copy the plan'}</button>
         {<button data-testid="plan-save" onClick={save}><Download size={14} strokeWidth={1.5} />Save as a file</button>}
       </div>
-      <article className="plan" data-testid="plan" ref={art} dangerouslySetInnerHTML={{ __html: html }} />
+      {kit.length > 0 && <div className="plan-papers" role="group" aria-label="Which document to read">
+        <button data-testid="paper-plan" aria-pressed={!cur} onClick={() => setPaper('')}>The plan</button>
+        {kit.map((k) => <button key={k.id} data-testid={`paper-${k.paper}`} aria-pressed={cur?.id === k.id} title={k.what} onClick={() => setPaper(k.paper)}>{k.name}</button>)}
+      </div>}
+      {cur ? <article className="plan" data-testid="paper" dangerouslySetInnerHTML={{ __html: paperHtml }} />
+        : <article className="plan" data-testid="plan" ref={art} dangerouslySetInnerHTML={{ __html: html }} />}
       {picked && <button className="plan-ask" data-testid="plan-ask" style={spot ? { left: spot.left, top: spot.top, bottom: 'auto' } : undefined} onMouseDown={(e) => e.preventDefault()} onClick={askAbout}><MessageCircle size={16} strokeWidth={1.5} />Ask about the highlighted words</button>}
     </div>
   );

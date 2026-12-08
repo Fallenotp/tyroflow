@@ -25,7 +25,7 @@ import { toSurface, NARROW } from './archify-bridge';
 import { Box } from './box';
 import { tidyPlaces } from './tidy';
 import { PlanningStrip } from './planning-strip';
-import { setSurface, registerApplier, applyOp, setOpen, useOpen, useSurface, setFileNote, useFileNote, registerFit, registerPan, sizeHeld } from './live';
+import { setSurface, registerApplier, applyOp, setOpen, useOpen, useSurface, setFileNote, useFileNote, registerFit, registerPan, sizeHeld, closeStep, onRemoveSteps } from './live';
 import { log, currentState, subscribe } from './record';
 
 const SIDES = ['left', 'right', 'top', 'bottom'] as const;
@@ -395,6 +395,18 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
     const sel = ctx.selection.onSelectionChanged(() => { const n = ctx.selection.selection.length; if (n !== 1) pickedByBox.current = n > 1; setPicked(n); });
     return () => { clearTimeout(timer); host.removeEventListener('touchstart', down, true); document.removeEventListener('touchmove', move, true); document.removeEventListener('touchend', up, true); document.removeEventListener('touchcancel', up, true); sel.dispose(); };
   }, [ctx, box]);
+  // the steps that are picked right now; if none, the one step being pointed at
+  const pickedIds = (): string[] => {
+    const sel = (ctx.selection.selection as any[]).map((n) => n?.id).filter((id) => id && id !== 'root' && ctx.document.getNode(id));
+    if (sel.length) return sel;
+    const p = currentState().pointer; return p?.kind === 'box' && ctx.document.getNode(p.id) ? [p.id] : [];
+  };
+  const removeSteps = (ids: string[]) => {
+    setOpen(null); ctx.selection.selection = []; setPicked(0);
+    ids.forEach((id) => { const op = { op: 'remove_box', id }; log('chart.op', { op }); applyOp(op); });
+    log('point', { id: null }); closeStep();
+  };
+  useEffect(() => onRemoveSteps((ids) => removeSteps(ids)), [ctx]);
   const zoomNow = Math.round(((tools as any).zoom || 1) * 100);
   // A reading card closes when you zoom the chart a good way. Any card closes when you tap or click (not drag) outside it, or press Escape.
   // A tap on empty chart also lets go of whatever was picked or pointed at.
@@ -422,7 +434,14 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
         if (currentState().pointer) log('point', { id: null });
       }
     };
-    const key = (ev: KeyboardEvent) => { if (ev.key === 'Escape') close(); };
+    const key = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') { close(); return; }
+      // Delete or Backspace removes the picked steps (or the one being pointed at), unless the person is typing somewhere
+      if (ev.key !== 'Delete' && ev.key !== 'Backspace') return;
+      const t = ev.target as HTMLElement | null; if (t?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      const ids = pickedIds(); if (!ids.length) return;
+      ev.preventDefault(); ev.stopPropagation(); removeSteps(ids);
+    };
     document.addEventListener('pointerdown', dn, true); document.addEventListener('pointerup', upp, true); document.addEventListener('keydown', key, true);
     return () => { document.removeEventListener('pointerdown', dn, true); document.removeEventListener('pointerup', upp, true); document.removeEventListener('keydown', key, true); };
   }, [ctx]);
@@ -495,7 +514,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
 
   return (<>
     {pick && <div className={`pickbox${pick.armed ? ' armed' : ''}`} data-testid="pickbox" style={{ left: pick.left, top: pick.top, width: pick.width, height: pick.height }} />}
-    {picked > 0 && pickedByBox.current && <div className="picked" data-testid="picked">{picked === 1 ? '1 step picked. Drag it to move it.' : `${picked} steps picked. Drag any one of them to move them all.`} <button onClick={() => { ctx.selection.selection = []; setPicked(0); }}>Let go</button></div>}
+    {picked > 0 && pickedByBox.current && <div className="picked" data-testid="picked">{picked === 1 ? '1 step picked. Drag it to move it.' : `${picked} steps picked. Drag any one of them to move them all.`} <button onClick={() => { ctx.selection.selection = []; setPicked(0); }}>Let go</button> <button className="picked-remove" data-testid="picked-remove" onClick={() => removeSteps(pickedIds())}>Remove</button></div>}
     {!anyOpen && bands.map((b) => <div key={b.label} className="band" data-testid="band" style={{ left: b.left, top: b.top, width: b.width, height: b.height }}><span>{b.label}</span></div>)}
     <StepList host={box as any} />
     {(surface.nodes || []).length === 0 && (

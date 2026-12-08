@@ -37,7 +37,7 @@ try:
     ok("desktop: dragging on empty space draws a box and picks what is inside", pg.locator('.box-wrap.selected').count()==2 and "2 steps picked" in T("picked").inner_text())
     pg.mouse.move(q[0]+30,q[1]+12); pg.mouse.down(); pg.mouse.move(q[0]+30,q[1]-88,steps=8); pg.mouse.up(); pg.wait_for_timeout(700)
     q2=bx(pg,"Questions"); s2=bx(pg,"Steps"); ok("dragging one picked box moves them all", abs(q2[1]-q[1]+100)<25 and abs(s2[1]-st[1]+100)<25)
-    T("picked").locator("button").click(); pg.wait_for_timeout(300); ok("Let go drops the pick", T("picked").count()==0)
+    T("picked").locator("button").first.click(); pg.wait_for_timeout(300); ok("Let go drops the pick", T("picked").count()==0)
     pg.reload(); pg.wait_for_timeout(3500); T("btn-chat").click(); pg.wait_for_timeout(1200); T("fit").click(); pg.wait_for_timeout(600)
     ok("after reopening, the boxes are still where you put them", bx(pg,"Questions")[1]<bx(pg,"Working app")[1]-150 and bx(pg,"Your idea")[1]>bx(pg,"Questions")[1]+150)
     # handoff card in beginner words
@@ -119,7 +119,7 @@ try:
     ok("phone: pinching zooms out", z[2]<a[2]*0.85); pg.wait_for_timeout(3000); ok("phone: the zoom stays", bx(pg,"Your idea")==z)
     T("fit").tap(); pg.wait_for_timeout(700)
     y=bx(pg,"Your idea"); touch("touchStart",[(y[0]+40,y[1]+20)]); pg.wait_for_timeout(60); touch("touchEnd",[]); pg.wait_for_timeout(600)
-    ok("phone: tapping a box opens its sheet", T("drop-Your idea").is_visible()); T("drop-close").tap(); pg.wait_for_timeout(300)
+    pg.wait_for_timeout(600); ok("phone: tapping a box opens its panel", T("details").is_visible() and T("drop-Your idea").count()==0); T("details-close").tap(); pg.wait_for_timeout(800)
     y=bx(pg,"Your idea"); drag(y[0]+40,y[1]+20,y[0]+40,y[1]+20+70); ok("phone: a finger drags a box", abs(bx(pg,"Your idea")[1]-y[1]-70)<25 and T("drop-Your idea").count()==0)
     pg.screenshot(path="s10_phone.png"); cx.close(); b.close()
     ok("no page errors", not errs)

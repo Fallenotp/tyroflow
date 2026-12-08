@@ -157,7 +157,7 @@ try:
     step("Step list","X","Tucks the list away and centres the chart", lambda: (pg.keyboard.press("Escape"), T("steps-btn").click(), pg.wait_for_timeout(400), T("steps-close").click(), pg.wait_for_timeout(900), T("btn-extra2").click(), pg.wait_for_timeout(900)), lambda: not vis("steprow-Your idea") and T("box-Your idea").is_visible(), ["steps-close"])
     step("Box","Drag a box","Box moves and stays", lambda: (lambda a: (pg.mouse.move(a["x"]+30,a["y"]+12), pg.mouse.down(), pg.mouse.move(a["x"]+30,a["y"]-70,steps=8), pg.mouse.up()))(T("box-Working app").bounding_box()), lambda: any('"move"' in x for x in open(D+"/record.ndjson")))
     step("Chart","Drag on empty space","Pick box selects the steps inside", lambda: (lambda q,s: (pg.mouse.move(q["x"]-30,q["y"]-40), pg.mouse.down(), pg.mouse.move(s["x"]+s["width"]+20,s["y"]+s["height"]+20,steps=10), pg.mouse.up()))(T("box-Questions").bounding_box(), T("box-Break it down").bounding_box()), lambda: "2 steps picked" in T("picked").inner_text(), ["picked"])
-    step("Chart","Let go","Drops the pick", lambda: T("picked").locator("button").click(), lambda: T("picked").count()==0)
+    step("Chart","Let go","Drops the pick", lambda: T("picked").locator("button").first.click(), lambda: T("picked").count()==0)
     # ---- line
     L="idea_to_questions"
     step("Line","Words on a line","Opens the handoff to read", lambda: T(f"line-{L}").click(), lambda: vis(f"lineread-{L}") and T(f"lineread-{L}").locator("input, select").count()==0, [f"line-{L}"])

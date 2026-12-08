@@ -407,6 +407,28 @@ Every step has a proof line: one plain sentence saying what you can see or try y
 - **Writing your own.** Double press a step to edit it and fill in "Proof it works".
 - **In the plan an agent runs.** Each step's proof is followed by an instruction not to call the step done until it has been checked for real. A step with no proof says "not written yet", so the gap is visible. Yes-or-no questions do not need one.
 
-## Steps cannot vanish by accident
+## Removing steps
 
-A Delete or Backspace key press, with steps picked or not, does not remove anything from the chart. A step is only removed with "Remove this step" on its edit card. That removal is written down, and Undo brings the step back.
+There are four ways, and each one is written down, so Undo brings the step back.
+
+- **The Delete or Backspace key.** Removes the steps you have picked, or the one step you are pointing at. It does nothing while you are typing in a box.
+- **Remove, on the bar that appears when steps are picked.** Removes everything picked.
+- **Remove this step, at the bottom of a step's panel.**
+- **Remove this step, at the bottom of a step's edit card.**
+
+## Cards on a tablet and on a phone
+
+On a tablet, a step's card and a handoff's card scroll under your finger, and the chart behind them stays still. A card that would hang off the side of the chart is slid back in.
+
+On a phone there are no small drop-down cards. Pressing a step, or its question mark, opens that step's panel with the same contents. Editing a step opens as a whole page.
+
+## Spec Kit
+
+Spec Kit is GitHub's open method for planning software as written documents. Tyroflow runs its commands at set points on the planning path. `docs/planning-path.md` lists every step and where each one sits.
+
+- **While planning.** Seven commands each leave a document: house rules (constitution), the spec, the answers that closed its gaps, the technical plan, a checklist on the wording, the task list, and a cross-check of the three main documents.
+- **The path waits.** A step that has a Spec Kit document does not let the path move on until that document exists. This is checked by code.
+- **Reading them.** Once a document exists it appears as a button at the top of the Plan panel. Press it to read it. Copy and Save as a file then act on that document, and it is saved under Spec Kit's own file name.
+- **Building.** The written plan ends with a section telling the building agent to run Spec Kit's implement, then converge, until nothing is missing.
+- **Cost.** The command's instructions are sent to your AI only on the turns where that command is due.
+- **The switch.** Settings, The planning path, "Use Spec Kit". On to start.

@@ -38,6 +38,11 @@ export const onPanelCmd = (f: (c: { show?: string; hide?: string }) => void) => 
 export const panelCmd = (c: { show?: string; hide?: string }) => panelSubs.forEach((f) => f(c));
 let onScreen = ''; export const setOnScreen = (t: string) => { onScreen = t; }; export const whatIsOnScreen = () => onScreen;
 
+// Removing steps from anywhere (a step's panel, say) goes through the chart, which writes it down
+const rmSubs = new Set<(ids: string[]) => void>();
+export const onRemoveSteps = (f: (ids: string[]) => void) => { rmSubs.add(f); return () => { rmSubs.delete(f); }; };
+export const removeStepsNow = (ids: string[]) => rmSubs.forEach((f) => f(ids));
+
 // Whether an expert is at work right now (shown on the chart while the person waits).
 let expertAt = ''; const expertSubs = new Set<() => void>();
 export const setExpertBusy = (name: string) => { expertAt = name; expertSubs.forEach((f) => f()); };

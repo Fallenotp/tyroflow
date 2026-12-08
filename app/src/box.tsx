@@ -18,6 +18,18 @@ const ICONS: Record<string, any> = {
   external: ExternalLink, neutral: Circle,
 };
 const quiet = { onMouseDown: (e: any) => e.stopPropagation(), onKeyDown: (e: any) => e.stopPropagation() };
+// a finger moving inside a card belongs to the card: the chart underneath never sees it, so it cannot slide
+export const ownTouch = (el: HTMLElement | null) => {
+  if (!el || (el as any).__own) return; (el as any).__own = true;
+  ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach((t) => el.addEventListener(t, (e) => e.stopPropagation(), { passive: true }));
+  // a card that would hang off the side of the chart is slid back in, so all of it can be reached
+  requestAnimationFrame(() => {
+    if (el.classList.contains('sheet')) return; const host = el.closest('.chart') as HTMLElement | null; if (!host) return;
+    const r = el.getBoundingClientRect(), h = host.getBoundingClientRect(); const z = (r.width / el.offsetWidth) || 1;   // how much the chart's zoom and the card's own scale stretch it on screen
+    const dx = r.left < h.left + 8 ? h.left + 8 - r.left : r.right > h.right - 8 ? h.right - 8 - r.right : 0;
+    if (dx) el.style.marginLeft = `${dx / z / (parseFloat(getComputedStyle(el).zoom as any) || 1)}px`;
+  });
+};
 
 export function Box({ data }: { data: any }) {
   const { node, startDrag } = useNodeRender();
@@ -37,7 +49,7 @@ export function Box({ data }: { data: any }) {
   const phone = isPhone();
   const cctx = useClientContext();
   useKeepInView(open || editing, `${editing ? 'editcard' : 'drop'}-${rec.edits[id]?.name ?? data?.label}`, (dy) => cctx.playground.config.updateConfig({ scrollY: cctx.playground.config.config.scrollY + dy }));
-  const toggle = () => { setOpen(open ? null : `box:${id}`); log('point', { kind: 'box', id, label: data?.label }); };
+  const toggle = () => { if (phone) { setOpen(null); show(0); return; } setOpen(open ? null : `box:${id}`); log('point', { kind: 'box', id, label: data?.label }); };
   const remove = () => { const op = { op: 'remove_box', id }; setOpen(null); setTimeout(() => { log('chart.op', { op }); log('point', { id: null }); applyOp(op); }, 0); };
   const pins = rec.pins[id] ?? [];
   const surface = useSurface();
@@ -111,7 +123,7 @@ export function Box({ data }: { data: any }) {
       if ((cctx.selection.selection as any[]).length > 1) cctx.selection.selection = [node] as any;   // a tap on one box lets go of a picked group
       if (now - lastTap.current < 380) { lastTap.current = 0; edit(); return; }
       lastTap.current = now;
-      if (isPhone()) { setOpen(open ? null : `box:${id}`); point(); } else show(400);   // a finger gets the whole double-tap window
+      show(400);   // a finger gets the whole double-tap window
     };
     box.addEventListener('touchstart', stop, { passive: true });
     box.addEventListener('pointerdown', down); box.addEventListener('pointermove', move); box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
@@ -128,7 +140,7 @@ export function Box({ data }: { data: any }) {
         data-node-id={id}
         onMouseDownCapture={(e) => { downAt.current = { x: e.clientX, y: e.clientY }; }}
         onClick={(e) => { if (Date.now() - touch.current.end < 700) return; if (Math.hypot(e.clientX - downAt.current.x, e.clientY - downAt.current.y) > 6) { point(); return; }   // the end of a drag is not a press
-          phone ? toggle() : show(); }}
+          show(); }}
         onDoubleClick={() => { if (Date.now() - touch.current.end < 700) return; edit(); }}
       >
         {Icon && <Icon className="box-icon" size={16} strokeWidth={1.5} aria-hidden />}
@@ -148,7 +160,7 @@ export function Box({ data }: { data: any }) {
         </button>
       </div>
       {open && sheet(
-        <div className={`drop read${phone ? ' sheet' : ''}`} style={phone ? undefined : { transform: `translateX(-50%) scale(${1 / (zoom || 1)})` }} data-testid={`drop-${data?.label}`} {...quiet} onClick={(e) => e.stopPropagation()}>
+        <div className={`drop read${phone ? ' sheet' : ''}`} style={phone ? undefined : { transform: `translateX(-50%) scale(${1 / (zoom || 1)})` }} data-testid={`drop-${data?.label}`} ref={ownTouch} {...quiet} onClick={(e) => e.stopPropagation()}>
           <div className="drop-head"><span>{data?.label}</span><span className="drop-tools"><Speak text={spoken} label={data?.label} /><button className="speak" data-testid="drop-close" aria-label="Close" onClick={() => setOpen(null)}><X size={16} strokeWidth={1.5} /></button></span></div>
           <p className="lead" data-testid="read-about">{explanation}</p>
           {data?.how && <><h4>How it works</h4><p data-testid="read-how">{data.how}</p></>}
@@ -169,7 +181,7 @@ export function Box({ data }: { data: any }) {
         </div>
       )}
       {editing && sheet(
-        <div className={`drop edit${phone ? ' sheet' : ''}`} style={phone ? undefined : { transform: `translateX(-50%) scale(${1 / (zoom || 1)})` }} data-testid={`editcard-${data?.label}`} {...quiet} onClick={(e) => e.stopPropagation()}>
+        <div className={`drop edit${phone ? ' sheet' : ''}`} style={phone ? undefined : { transform: `translateX(-50%) scale(${1 / (zoom || 1)})` }} data-testid={`editcard-${data?.label}`} ref={ownTouch} {...quiet} onClick={(e) => e.stopPropagation()}>
           <div className="drop-head"><span>Edit this step</span><span className="drop-tools"><button className="speak" data-testid="drop-close" aria-label="Close" onClick={() => setOpen(null)}><X size={16} strokeWidth={1.5} /></button></span></div>
           <label><span>Name</span><input data-testid="edit-name" autoFocus={!phone && !window.matchMedia?.('(pointer: coarse)').matches} defaultValue={data?.label || ''} onBlur={(e) => save('name', e.target.value)} onKeyDown={kd} /></label>
           <label><span>Small line under the name</span><input data-testid="edit-short" defaultValue={data?.sublabel || ''} placeholder="a few words, shown on the box" onBlur={(e) => save('short', e.target.value)} onKeyDown={kd} /></label>

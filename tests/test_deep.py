@@ -58,7 +58,7 @@ try:
     # phone
     b=p.chromium.launch(); pg=b.new_page(viewport={"width":390,"height":800}, color_scheme="dark"); pg.on("pageerror", lambda e: errs.append(str(e)[:200])); pg.goto("http://127.0.0.1:4370/"); pg.wait_for_timeout(3200); T=lambda s: pg.locator(f'[data-testid="{s}"]')
     T("key").click(); kb=T("mapkey").bounding_box(); ok("on a phone the key fits the screen", kb["x"]>=0 and kb["x"]+kb["width"]<=390); T("key").click()
-    T("box-Build a step").click(); pg.wait_for_timeout(400); T("open-inside-Build a step").click(); pg.wait_for_timeout(1300)
+    T("box-Build a step").click(); pg.wait_for_timeout(1200); T("details-inside").click(); pg.wait_for_timeout(1300); (T("btn-canvas").click() if not pg.locator(".box").first.is_visible() else None); pg.wait_for_timeout(600)
     ok("on a phone you can step inside a box and see the trail", pg.locator(".box").count()==2 and T("trail").is_visible())
     pg.screenshot(path="s9_phone_inside.png")
     b.close()
