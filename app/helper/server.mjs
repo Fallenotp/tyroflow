@@ -151,8 +151,9 @@ try { VOICE = { ...VOICE, ...JSON.parse(await readFile(VOICE_FILE, 'utf8')) }; }
 let upAt = 0, up = false;
 const voiceUp = async () => {
   if (!VOICE.url) return false;
-  if (Date.now() - upAt < (up ? 15000 : 4000)) return up;
-  up = await fetch(`${VOICE.url}/v1/models`, { headers: voiceHeaders(), signal: AbortSignal.timeout(1500) }).then((r) => r.status < 500, () => false); upAt = Date.now(); return up;
+  // a voice that has just spoken or listened is plainly up, even if it is too busy right now to answer a second question
+  if (Date.now() - upAt < (up ? 60000 : 4000)) return up;
+  up = await fetch(`${VOICE.url}/v1/models`, { headers: voiceHeaders(), signal: AbortSignal.timeout(up ? 6000 : 2500) }).then((r) => r.status < 500, () => false); upAt = Date.now(); return up;
 };
 const voiceAbout = async () => { const on = await voiceUp(); return { ok: true, say: on && !!VOICE.sayModel, hear: on && !!VOICE.hearModel, down: !!VOICE.url && !on, url: VOICE.url, sayModel: VOICE.sayModel, voice: VOICE.voice, voices: VOICE.voices || [], hearModel: VOICE.hearModel, speed: VOICE.speed || 1, hasKey: !!VOICE.key, engines: ENGINES.map((e) => e.label), engine: ENGINES.find((e) => e.sayModel === VOICE.sayModel)?.label || '' }; };
 const voiceHeaders = () => (VOICE.key ? { authorization: `Bearer ${VOICE.key}` } : {});
@@ -165,7 +166,8 @@ const setVoice = async (j) => {
   if (typeof j.engine === 'string') { const e = ENGINES.find((x) => x.label === j.engine); if (e) { next.sayModel = e.sayModel; next.voice = e.voice; next.voices = e.voices; } }
   if ('speed' in j) next.speed = Math.min(2, Math.max(0.5, Number(j.speed) || 1));
   if (Array.isArray(j.voices)) next.voices = j.voices.map((v) => str(v, 80)).filter(Boolean).slice(0, 80);
-  VOICE = next; upAt = 0;
+  if (next.url !== VOICE.url || !up) upAt = 0;   // a new address is checked afresh
+  VOICE = next;
   try { await mkdir(join(LOG, '..'), { recursive: true }); await writeFile(VOICE_FILE, JSON.stringify(VOICE, null, 2) + '\n'); } catch {}
   return voiceAbout();
 };
@@ -291,12 +293,12 @@ const route = async (req, res, send) => {
   if (req.url === '/api/voice/say' && req.method === 'POST') {
     let j; try { j = JSON.parse(await read(req, 64 * 1024)); } catch { return send(400, JSON.stringify({ ok: false, error: 'Bad request' })); }
     const text = String(j?.text || '').trim().slice(0, 4000);
-    if (!text || !(await voiceAbout()).say) return send(200, JSON.stringify({ ok: false, error: 'No voice is set up.' }));
-    try { const a = await voiceSay(text, typeof j.voice === 'string' ? j.voice.slice(0, 80) : ''); return send(200, a.bytes, /^audio\//.test(a.type) ? a.type.split(';')[0] : 'audio/wav'); }
+    if (!text || !(VOICE.url && VOICE.sayModel)) return send(200, JSON.stringify({ ok: false, error: 'No voice is set up.' }));
+    try { const a = await voiceSay(text, typeof j.voice === 'string' ? j.voice.slice(0, 80) : ''); up = true; upAt = Date.now(); return send(200, a.bytes, /^audio\//.test(a.type) ? a.type.split(';')[0] : 'audio/wav'); }
     catch { return send(200, JSON.stringify({ ok: false, error: 'The voice did not answer.' })); }
   }
   if (req.url === '/api/voice/hear' && req.method === 'POST') {
-    if (!(await voiceAbout()).hear) return send(200, JSON.stringify({ ok: false, error: 'No listening is set up.' }));
+    if (!(VOICE.url && VOICE.hearModel)) return send(200, JSON.stringify({ ok: false, error: 'No listening is set up.' }));
     const bytes = await readBytes(req, 96 * 1024 * 1024);
     if (bytes.length < 200) return send(200, JSON.stringify({ ok: true, text: '' }));
     try { return send(200, JSON.stringify({ ok: true, text: await voiceHear(bytes, String(req.headers['content-type'] || 'audio/wav').split(';')[0]) })); }
