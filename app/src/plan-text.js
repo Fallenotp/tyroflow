@@ -83,8 +83,6 @@ export function toMarkdown(title, steps, opts = {}) {
       const pm = [];
       if (s.owner) pm.push(`Who: ${s.owner}`);
       if (s.priority) pm.push(`Importance: ${s.priority}`);
-      if (s.start) pm.push(`Start: ${s.start}`);
-      if (s.due) pm.push(`Finish by: ${s.due}`);
       if (pm.length) out.push(`${pm.join('; ')}.`, '');
       if (s.checks.length) { out.push('To do in this step:', ''); s.checks.forEach((c) => out.push(`- [${c.done ? 'x' : ' '}] ${c.text}`)); out.push(''); }
       if (simple) continue;

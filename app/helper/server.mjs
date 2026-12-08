@@ -19,6 +19,8 @@ const CLAUDE = process.env.CLAUDE_BIN || 'claude';
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
 
 import { RULES } from '../src/rules.js';
+import { SOUL, expertTask, readExpert } from '../src/expert.js';
+import { lookup } from 'node:dns/promises';
 
 // A passcode protects the app from other devices. This computer itself never needs it.
 // It is made on first run and kept beside the record; nothing about the owner is written into the code.
@@ -115,12 +117,12 @@ async function pdfToMarkdown({ name, data, via, key }) {
     return { ok: false, error: 'it took too long' };
   } catch (e) { return { ok: false, error: e?.name === 'TimeoutError' ? 'it took too long' : 'it could not be reached' }; }
 }
-async function askOther({ message, context, history, provider, image, bare }) {
+async function askOther({ message, context, history, provider, image, bare, soul }) {
   try {
     const res = await fetch(provider.baseUrl.replace(/\/+$/, '') + '/chat/completions', {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...(provider.key ? { authorization: `Bearer ${provider.key}` } : {}) },
-      body: JSON.stringify({ model: provider.model, messages: [{ role: 'system', content: bare ? 'Answer exactly as asked, briefly.' : `${RULES}\n\n${context || ''}` }, ...(Array.isArray(history) ? history.slice(-6) : []), { role: 'user', content: image ? [{ type: 'text', text: message }, { type: 'image_url', image_url: { url: image } }] : message }] }),
+      body: JSON.stringify({ model: provider.model, messages: [{ role: 'system', content: soul || (bare ? 'Answer exactly as asked, briefly.' : `${RULES}\n\n${context || ''}`) }, ...(Array.isArray(history) ? history.slice(-6) : []), { role: 'user', content: image ? [{ type: 'text', text: message }, { type: 'image_url', image_url: { url: image } }] : message }] }),
     });
     const j = await res.json();
     if (!res.ok) return { ok: false, error: (j.error && (j.error.message || j.error)) || `The model answered with an error (${res.status}).` };
@@ -212,6 +214,47 @@ async function withPicture(image) {
   await writeFile(file, Buffer.from(m[2], 'base64'));
   return file;
 }
+// ---- research proof: the lint check on what an expert hands back ----
+// Every address the expert cites is opened from this computer, and every quote it gives is looked for on that page.
+// A link that does not open, or a quote that is not there, is marked, so an invented finding does not pass as a real one.
+const privateHost = async (host) => {
+  if (process.env.SOURCES_ALLOW_LOCAL === '1') return false;   // for the tests, which serve their pages from this computer
+  if (/^(localhost|.*\.local|.*\.internal)$/i.test(host)) return true;
+  try { const all = await lookup(host, { all: true }); return all.some(({ address: a }) => /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|0\.|::1$|f[cd][0-9a-f]{2}:|fe80:)/i.test(a)); } catch { return true; }
+};
+const pageWords = (s) => String(s).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;|&#34;|&ldquo;|&rdquo;|[“”]/g, '"').replace(/&#39;|&rsquo;|&lsquo;|[‘’]/g, "'").replace(/&[a-z]+;|&#\d+;/g, ' ').replace(/\s+/g, ' ').toLowerCase();
+async function checkSource(s) {
+  try {
+    const u = new URL(s.url); if (!/^https?:$/.test(u.protocol) || await privateHost(u.hostname)) return { ...s, state: 'bad', why: 'not a public web address' };
+    const r = await fetch(u, { redirect: 'follow', headers: { 'user-agent': 'Mozilla/5.0 (Tyroflow source check)', accept: 'text/html,*/*' }, signal: AbortSignal.timeout(12000) });
+    if (!r.ok) return { ...s, state: 'bad', why: `the page answered ${r.status}` };
+    if (!s.quote) return { ...s, state: 'opens' };
+    const buf = Buffer.from(await r.arrayBuffer()).subarray(0, 3 * 1024 * 1024); const page = pageWords(buf.toString("utf8")), q = pageWords(s.quote).trim();
+    // the quote counts as found when it is there word for word, or when its longest run of words is
+    const words = q.split(' '); let found = page.includes(q);
+    for (let n = Math.min(words.length, 12); !found && n >= 6; n--) for (let i = 0; i + n <= words.length && !found; i++) found = page.includes(words.slice(i, i + n).join(' '));
+    return { ...s, state: found ? 'quote' : 'noquote' };
+  } catch { return { ...s, state: 'bad', why: 'the page did not open' }; }
+}
+async function expert({ cards, name, what, strict, model, provider }) {
+  const task = expertTask(cards, name, what);
+  let r;
+  if (provider?.kind === 'openai') r = await askOther({ message: task, context: '', history: [], provider, soul: SOUL });
+  else r = await new Promise((resolve) => {
+    // the expert may search the web and open pages, and nothing else
+    const args = ['-p', task, '--output-format', 'json', '--tools', 'WebSearch,WebFetch', '--allowedTools', 'WebSearch,WebFetch', '--append-system-prompt', SOUL, '--setting-sources', '', '--strict-mcp-config', ...(model ? ['--model', model] : [])];
+    const child = spawn(CLAUDE, args, { cwd: process.env.CHAT_CWD || process.cwd(), env: process.env });
+    let out = ''; child.stdout.on('data', (d) => (out += d)); child.stderr.on('data', () => {});
+    const stop = setTimeout(() => { try { child.kill(); } catch {} }, 8 * 60 * 1000);
+    child.on('error', (e) => { clearTimeout(stop); resolve({ ok: false, error: `Could not start Claude Code: ${e.message}` }); });
+    child.on('close', () => { clearTimeout(stop); try { const j = JSON.parse(out); const u = j.usage || {}; resolve({ ok: !j.is_error, text: j.result || '', error: j.is_error ? (j.result || 'The expert reported a problem.') : undefined, tokens: { fresh: u.input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, out: u.output_tokens || 0 } }); } catch { resolve({ ok: false, error: 'The expert did not answer.' }); } });
+  });
+  if (!r?.ok) return { ok: false, error: r?.error || 'The expert did not answer.' };
+  const got = readExpert(r.text);
+  const sources = strict ? await Promise.all(got.sources.slice(0, 12).map(checkSource)) : got.sources.slice(0, 12);
+  return { ok: true, text: got.text, sources, missing: got.missing, checked: !!strict, tokens: r.tokens };
+}
+
 function ask({ message, context, sessionId, model, settings, connections, picture, bare }) {
   return new Promise((resolve) => {
     // with a picture, the AI is allowed one tool: reading that file
@@ -286,6 +329,10 @@ const route = async (req, res, send) => {
   if (req.url === '/api/chart' && req.method === 'POST') {
     const body = await read(req, 2 * 1024 * 1024);
     try { return send(200, JSON.stringify(await saveChart(JSON.parse(body)))); } catch (e) { return send(200, JSON.stringify({ ok: false, error: String(e.message || e) })); }
+  }
+  if (req.url === '/api/expert' && req.method === 'POST') {
+    let j; try { j = JSON.parse(await read(req, 256 * 1024)); } catch { return send(400, JSON.stringify({ ok: false, error: 'Bad request' })); }
+    return send(200, JSON.stringify(await expert({ cards: String(j.cards || ''), name: String(j.name || '').slice(0, 120), what: String(j.what || '').slice(0, 400), strict: j.strict !== false, model: typeof j.model === 'string' ? j.model.slice(0, 80) : '', provider: j.provider })));
   }
   if (req.url === '/api/voice' && req.method === 'GET') return send(200, JSON.stringify(await voiceAbout()));
   if (req.url === '/api/voice' && req.method === 'POST') {

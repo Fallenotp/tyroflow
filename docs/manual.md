@@ -260,15 +260,14 @@ Any step can hold its own board of steps, and any step in there can hold another
 - **The trail** at the top shows where you are (plan › step › step). Tap any name in it to jump back to that level.
 - A step with a board inside shows a small mark. Its card then says **Open the steps inside**.
 
-## Who, when and how important
+## Who and how important
 
-In the Details panel, under the status buttons, each step can carry five optional facts:
+In the Details panel, under the status buttons, each step can carry two optional facts:
 
-- **Who is doing it**
+- **Who is doing it**: a person, or an AI
 - **How important** (low, normal, high)
-- **Start** and **Finish by**
 
-Leave them empty and nothing changes. Fill any in and the written plan adds one line for that step. Your AI sees who owns a step.
+Leave them empty and nothing changes. Fill either in and the written plan adds one line for that step. Your AI sees who owns a step. There are no dates: a plan cannot promise when an AI will finish.
 
 ## Talking with the chat closed
 
@@ -349,13 +348,26 @@ The sliders button in the chat opens Settings as its own page, with the sections
 | Section | What is in it |
 |---|---|
 | Your AI | Who answers, the model (shown by name once it has answered), whether to load your skills and connected tools |
-| Planning | Guide me through planning; Call an expert; Short path for this plan; the six extra looks at the design; the four safety-net checks; a button to let the small AI suggest which this plan needs |
+| Planning | Guide me through planning; Call an expert; Stricter checks on research; Short path for this plan; the six extra looks at the design; the four safety-net checks; a button to let the small AI suggest which this plan needs |
 | Voice | See Voice |
 | Look and text | Theme (device, light, dark); text size; font; line spacing; reset text settings |
 | Files | Turning PDFs into Markdown |
 | Other devices | The address and passcode for your phone or tablet, and the version |
 
-**Call an expert** is off to start, and switching it on is your choice alone. When it is on, at the two steps where depth pays most (finding what already exists, and drawing the design) your AI first tells you four things (what a top professional would do that you did not ask for, the rawest material they would start from, the methods and tools they would use, and what besides you or the AI would show the result is right) and then does the step to that standard. Same goal and scope: deeper, not bigger. The wording follows a prompt published by Felix Rieseberg.
+**Call an expert** is off to start, and switching it on is your choice alone. When it is on, a separate AI agent is called in at the two steps where depth pays most: finding what already exists, and drawing the design. It is given the brief of a top professional in the project's field (the file `app/src/expert.js`), researches that field, and works in the background while you carry on. Only its findings come back: what a professional would do that the plan does not ask for, the rawest material they would start from, the methods and tools they would use, and what would show the result is right. Same goal and scope: deeper, not bigger. The four questions follow a prompt published by Felix Rieseberg.
+
+The findings go on the scratch pad under "Expert findings", and the chat gets one line saying they are there. The planning AI is given them for the rest of the Find and Design steps. Each call costs about one long AI reply.
+
+**Research proof.** Every statement the expert takes from an outside source carries a number, and each number is a source listed under the findings as a link you can open. With **Stricter checks on research** on (the default, and recommended), your computer opens every address the expert cited and looks for the words it quoted on that page:
+
+| Mark | Meaning |
+|---|---|
+| Green tick: opens, and the quoted words are on the page | The source is real and says what was claimed |
+| Amber: opens, but the quoted words were not found | The page is real; the quote may be reworded or invented |
+| Red: did not open | The address is dead or made up. The planning AI is told not to rely on it |
+| "points to source [n], which the expert never listed" | A statement with no source behind it. Treat it as unproven |
+
+With the switch off, nothing is opened and you are relying on the AI being truthful about where its findings came from. The check never opens addresses on your own computer or home network. The expert can search the web when your AI is Claude Code; with another model, or inside the Claude app, it works from what it already knows and says so, and inside the Claude app the links are listed but not checked.
 
 Text size, font and line spacing change the chat, the step panel, the written plan and the scratch pad. The chart keeps its own zoom. Theme and text settings are kept on the device they were set on.
 

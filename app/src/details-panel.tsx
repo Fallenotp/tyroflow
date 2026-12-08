@@ -73,9 +73,9 @@ export function DetailsPanel({ id }: { id: string }) {
             <button key={v} data-testid={`status-${v}`} className={status === v ? `on ${v}` : ''} aria-pressed={status === v} onClick={() => status !== v && log('box.edit', { box: nid, fields: { status: v } })}>{t}</button>
           ))}
         </div>
-        <h2>Who, when and how important</h2>
+        <h2>Who and how important</h2>
         <div className="pm-grid">
-          <label className="pm-field"><span>Who is doing it</span>
+          <label className="pm-field"><span>Who is doing it (a person or an AI)</span>
             <input key={nid + ':owner:' + pm.owner} data-testid="pm-owner" type="text" defaultValue={pm.owner}
               onBlur={(e) => savePm('owner', e.currentTarget)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); }} />
           </label>
@@ -84,14 +84,6 @@ export function DetailsPanel({ id }: { id: string }) {
               onChange={(e) => { const v = e.currentTarget.value; if (v !== pm.priority) log('box.edit', { box: nid, fields: { priority: v } }); }} onKeyDown={(e) => e.stopPropagation()}>
               <option value="">Not set</option><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option>
             </select>
-          </label>
-          <label className="pm-field"><span>Start</span>
-            <input key={nid + ':start:' + pm.start} data-testid="pm-start" type="date" defaultValue={pm.start}
-              onBlur={(e) => savePm('start', e.currentTarget)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); }} />
-          </label>
-          <label className="pm-field"><span>Finish by</span>
-            <input key={nid + ':due:' + pm.due} data-testid="pm-due" type="date" defaultValue={pm.due}
-              onBlur={(e) => savePm('due', e.currentTarget)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); }} />
           </label>
         </div>
         <h2>Checklist{checks.length > 0 && ` (${checks.filter((c) => c.done).length} of ${checks.length} done)`}</h2>

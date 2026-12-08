@@ -3,8 +3,10 @@ import { FileText , Volume2 } from 'lucide-react';
 import { readDoc, ACCEPT, DOC_MAX, CONVERTERS, type Doc, type Converter } from './read-file';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { guide, gateAsk, CHECKS } from './planning';
+import { guide, gateAsk, CHECKS, EXPERT_AT, stepAt } from './planning';
+import { SOUL, expertTask, readExpert } from './expert.js';
 import { setThemeChoice, useThemeChoice, setTextLook, useTextLook, FONTS } from './theme';
+import { Speak } from './speak';
 import { getEar, sayAloud, hush, primeAudio, voiceInfo, setVoice, dictationTarget, clearDictation, setMicState, onMicCmd, setChatAside, type VoiceInfo } from './voice';
 // where the voice button last sat in the chat panel, and where it last floated: it slides between the two
 let micHome: DOMRect | null = null, micAway: DOMRect | null = null;
@@ -15,7 +17,7 @@ const glide = (el: HTMLElement | null, from: DOMRect | null) => {
 };
 import { X, SlidersHorizontal, ArrowUp, Mic, Keyboard, Plus, ImagePlus, Sparkles, RefreshCw, Link2 } from 'lucide-react';
 import { cap, api, getCode, setCode } from './claude-runtime';
-import { onAsk, takeAsk, showPanel, setPageView, onGate } from './live';
+import { onAsk, takeAsk, showPanel, setPageView, onGate, setExpertBusy } from './live';
 import { RULES } from './rules';
 import { HOW } from './how';
 import { log, useRecord, withEdits, currentState, topOf, planningOf } from './record';
@@ -49,13 +51,39 @@ function packet(rec: any, surface0: any) {
     lines.push('', `The person is pointing at the handoff "${p.label}" [id ${p.id}]. Full record of that handoff:`, `What gets handed over: ${e?.data?.label}`, ...((rec.fields || []).filter((f: any) => !f.off && !f.gone).map((f: any) => `${f.id === 'goal' ? 'Goal' : f.id === 'grade' ? 'Passing grade' : f.id === 'onFail' ? 'If it fails' : `${f.label} [question id ${f.id}]`}: ${(c as any)[f.id] || 'not set'}`)));
   }
   lines.push('', guide(planningOf(rec), rec.switches || {}));
+  const step = planningOf(rec).step; const found = (rec.notes || []).filter((n: any) => n.kind === 'expert').slice(-2);
+  if (found.length && step >= 5 && step <= 11 && !rec.switches?.no_path) lines.push('', 'Expert findings:', ...found.map((n: any) => `${n.title}\n${String(n.text).slice(0, 1500)}${(n.sources || []).length ? `\nSources: ${n.sources.map((x: any) => `[${x.n}] ${x.url}${x.state === 'bad' ? ' (did not open: do not rely on it)' : x.state === 'noquote' ? ' (opens, but the quoted words were not found there)' : ''}`).join('; ')}` : ''}`));
   const page = (rec.panelText?.extra2 || '').trim();
   lines.push('', `The spare page is named "${rec.panelNames?.extra2 || 'Panel'}". ${page ? `It says:\n${page.length > 1500 ? page.slice(0, 1500) + ' …' : page}` : 'It is empty.'}`);
   return lines.join('\n');
 }
 
 const MODEL_NAMES: Record<string, string> = { 'claude-fable-5-2': 'Claude Fable 5.2', 'claude-opus-5-5': 'Claude Opus 5.5', 'claude-sonnet-5-5': 'Claude Sonnet 5.5', 'claude-haiku-5-5': 'Claude Haiku 5.5' };
+const expertsOut = new Set<string>();   // experts at work, so the same one is never called twice
 const SECTIONS = [{ id: 'ai', name: 'Your AI' }, { id: 'plan', name: 'Planning' }, { id: 'voice', name: 'Voice', helper: true }, { id: 'look', name: 'Look and text' }, { id: 'files', name: 'Files', helper: true }, { id: 'devices', name: 'Other devices', helper: true }];
+// An expert's findings on the scratch pad: what it found, then each source as a link with what the check made of it.
+const SOURCE_STATE: Record<string, [string, string]> = { quote: ['good', 'Opens, and the quoted words are on the page'], opens: ['good', 'Opens'], noquote: ['warn', 'Opens, but the quoted words were not found on the page'], bad: ['bad', 'Did not open'], unchecked: ['none', 'Not checked'] };
+function ExpertNote({ n }: { n: any }) {
+  const sources = n.sources || [];
+  return (
+    <div className="expert-find" data-testid="expert-find">
+      <header><b>{n.title}</b><Speak text={n.text.replace(/\[\d+\]/g, '')} label="the expert's findings" /></header>
+      <div className="expert-text">{n.text}</div>
+      {sources.length > 0 && <>
+        <h4>Where this came from</h4>
+        <ol className="sources">
+          {sources.map((x: any) => { const [tone, says] = SOURCE_STATE[x.state] || SOURCE_STATE.unchecked; return (
+            <li key={x.n} data-testid={`source-${x.n}`} className={tone}>
+              <span className="source-n">[{x.n}]</span>
+              <span><a href={x.url} target="_blank" rel="noreferrer noopener" data-testid={`source-link-${x.n}`}>{x.title}</a>{x.quote && <q>{x.quote}</q>}<em data-testid={`source-state-${x.n}`}>{says}{x.why ? `: ${x.why}` : ''}</em></span>
+            </li>); })}
+        </ol>
+      </>}
+      {(n.missing || []).length > 0 && <p className="set-note" data-testid="source-missing">The findings point to source{n.missing.length === 1 ? '' : 's'} {n.missing.map((m: number) => `[${m}]`).join(', ')}, which the expert never listed. Treat those statements as unproven.</p>}
+      <p className="set-note" data-testid="source-note">{sources.length === 0 ? 'The expert listed no sources, so this is what the AI already knew, not fresh research.' : n.checked ? 'Each address was opened and each quote looked for from your computer.' : 'These sources were not checked. Open one to see for yourself.'}</p>
+    </div>
+  );
+}
 // One switch with its name and a line saying what it does.
 function Toggle({ testid, on, set, name, note }: { testid: string; on: boolean; set: (v: boolean) => void; name: string; note?: string }) {
   return (
@@ -251,7 +279,34 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   };
   const gateRef = useRef(gate); gateRef.current = gate;
   useEffect(() => onGate(() => gateRef.current()), []);
+  // "Call an expert": a separate agent researches the step and hands back findings. They go on the scratch pad, with one
+  // line in the chat to say so. It runs once for each of the steps in EXPERT_AT, in the background, while the talk carries on.
+  const runExpert = async (n: number) => {
+    const st = currentState(), top = topOf(st), sp = stepAt(n); const key = `${top}:${n}`;
+    if (expertsOut.has(key)) return; expertsOut.add(key); setExpertBusy(sp.name);
+    const cards = packet(st, surface).split('\n').filter((l) => /^\d+\. /.test(l)).map((l) => l.replace(/\[id [^\]]+\] /, '')).join('\n');
+    const strict = !st.switches.loose_research;
+    let r: any = null;
+    try {
+      if (ask) { const out = await ask(`${SOUL}\n\n${expertTask(cards, sp.name, sp.what)}`, { cache: false }); const got = readExpert(String(out?.text || '')); r = got.text ? { ok: true, text: got.text, sources: got.sources, missing: got.missing, checked: false } : { ok: false }; }
+      else {
+        const provider = who === 'other' && other.baseUrl && other.model ? { kind: 'openai', baseUrl: other.baseUrl, model: other.model, key: other.key || '' } : undefined;
+        r = await api('/api/expert', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cards, name: sp.name, what: sp.what, strict, model: provider ? undefined : model || undefined, provider }) }).then((x) => x.json());
+      }
+    } catch {}
+    setExpertBusy(''); expertsOut.delete(key);
+    if (currentState().planning[top]?.expert?.[n]) return;
+    if (!r?.ok || !r.text) { log('planning.expert', { plan: top, step: n, yes: false, why: 'no answer' }); log('chat.msg', { who: 'ai', text: `I called in an expert for "${sp.name}", but got no answer. We can carry on without it.`, about: 'plan' }); return; }
+    const bad = (r.sources || []).filter((x: any) => x.state === 'bad' || x.state === 'noquote').length;
+    log('note.add', { id: `x${Date.now()}`, kind: 'expert', title: `Expert findings: ${sp.name}`, text: r.text, sources: r.sources || [], checked: !!r.checked, missing: r.missing || [], about: sp.name });
+    log('planning.expert', { plan: top, step: n, yes: true, why: 'done' });
+    const line = `An expert looked into "${sp.name}". The findings are on your scratch pad${(r.sources || []).length ? `, with ${r.sources.length} source${r.sources.length === 1 ? '' : 's'} you can open` : ''}${r.checked && bad ? `. ${bad} of them did not check out and ${bad === 1 ? 'is' : 'are'} marked` : ''}.`;
+    log('chat.msg', { who: 'ai', text: line, about: 'plan' }); if (floatRef.current) { setSaid(line); sayAloud(line); }
+  };
+  const expertRef = useRef(runExpert); expertRef.current = runExpert;
   const planStep = planningOf(rec).step, gated = planningOf(rec).gated;
+  const wantExpert = !!rec.switches.expert && !rec.switches.no_path && EXPERT_AT.includes(planStep) && !planningOf(rec).expert?.[planStep];
+  useEffect(() => { if (wantExpert && ready && !locked) expertRef.current(planStep); }, [wantExpert, planStep, ready, locked]);
   useEffect(() => { if (planStep >= 8 && !gated && ready && !busy && !rec.switches.no_path) gateRef.current(); }, [planStep, gated, ready, busy]);
   const [nudge, setNudge] = useState(0);
   // a picture waiting to go with the next message: shrunk first so it is quick to send and cheap to read
@@ -375,7 +430,8 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
                 </div></section>
                 <section id="set-plan"><h3>Planning</h3><div className="set-card">
                   <Toggle testid="set-path" on={!rec.switches.no_path} set={(v) => log('planning.switch', { id: 'no_path', on: !v })} name="Guide me through planning" note="Shows the green progress bar on the chart and has the AI work through one planning step at a time." />
-                  <Toggle testid="set-expert" on={!!rec.switches.expert} set={(v) => log('planning.switch', { id: 'expert', on: v })} name="Call an expert" note="At the two steps where depth pays most (finding what already exists, and drawing the design) your AI first tells you what a top professional in the field would do, start from, use, and check against, then works to that standard. Deeper, not bigger." />
+                  <Toggle testid="set-expert" on={!!rec.switches.expert} set={(v) => log('planning.switch', { id: 'expert', on: v })} name="Call an expert" note="A separate AI agent, given the brief of a top professional, researches the field at the two steps where depth pays most: finding what already exists, and drawing the design. It works in the background. Only its findings come back, onto your scratch pad, with one line in the chat to say they are there. It costs extra, about one long AI reply each time." />
+                  <Toggle testid="set-strict" on={!rec.switches.loose_research} set={(v) => log('planning.switch', { id: 'loose_research', on: !v })} name="Stricter checks on research (recommended)" note="On: every web address the expert cites is opened and every quote looked for on that page, and anything that does not check out is marked. This helps stop an AI passing off invented findings. Off: you are relying on the AI being truthful about where its findings came from." />
                   <Toggle testid="path-short" on={planningOf(rec).short} set={(v) => log('planning.short', { plan: topOf(rec), short: v })} name="Short path for this plan" note="Skips the optional steps. Right for a small project. The small AI may set this for you when the design starts." />
                 </div>
                 <h4>Extra looks at the design</h4><div className="set-card">
@@ -488,9 +544,10 @@ export function ScratchPad() {
         <ul className="notes">
           {rec.notes.map((n) => (
             <li key={n.id + n.text} data-testid="note">
+              {n.kind === 'expert' && <ExpertNote n={n} />}
               {n.pic && <img className="note-pic" data-testid="note-pic" src={n.pic} alt={n.text || 'A picture you kept'} />}
               {n.link && <a className="note-link" data-testid="note-link" href={n.link} target="_blank" rel="noreferrer"><Link2 size={14} strokeWidth={1.5} />{n.link.replace(/^https?:\/\//, '').slice(0, 60)}</a>}
-              {(!n.link || n.text !== n.link) && <textarea defaultValue={n.text} aria-label="Held idea" placeholder={n.pic ? 'Add a few words about this picture' : ''} rows={n.pic && !n.text ? 1 : Math.min(6, Math.max(2, Math.ceil(n.text.length / 38)))}
+              {n.kind !== 'expert' && (!n.link || n.text !== n.link) && <textarea defaultValue={n.text} aria-label="Held idea" placeholder={n.pic ? 'Add a few words about this picture' : ''} rows={n.pic && !n.text ? 1 : Math.min(6, Math.max(2, Math.ceil(n.text.length / 38)))}
                 onBlur={(e) => { const v = e.target.value.trim(); if ((v || n.pic) && v !== n.text) log('note.edit', { id: n.id, text: v }); }} />}
               <div className="note-foot">
                 <span className="dim">{n.about ? `About: ${n.about}` : 'About: the whole plan'}</span>

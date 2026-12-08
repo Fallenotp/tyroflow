@@ -52,8 +52,6 @@ try:
     step("Details panel","Not started / In progress / Done","Marks how far along the step is", lambda: T("status-done").click(), lambda: T("box-Questions").get_attribute("data-status")=="done", ["status-todo","status-doing","status-done"])
     step("Details panel","Who is doing it","Saves who owns the step", lambda: (T("pm-owner").fill("Sam"), T("pm-owner").press("Enter"), pg.wait_for_timeout(200)), lambda: T("pm-owner").input_value()=="Sam", ["pm-owner"])
     step("Details panel","How important","Saves the importance", lambda: (T("pm-priority").select_option("high"), pg.wait_for_timeout(200)), lambda: T("pm-priority").input_value()=="high", ["pm-priority"])
-    step("Details panel","Start","Saves a start date", lambda: (T("pm-start").fill("2027-01-01"), T("pm-start").press("Enter"), pg.wait_for_timeout(200)), lambda: T("pm-start").input_value()=="2027-01-01", ["pm-start"])
-    step("Details panel","Finish by","Saves a finish date", lambda: (T("pm-due").fill("2027-01-15"), T("pm-due").press("Enter"), pg.wait_for_timeout(200)), lambda: T("pm-due").input_value()=="2027-01-15", ["pm-due"])
     step("Details panel","Checklist box","Adds something to do", lambda: (T("check-input").fill("Ask who it is for"), T("check-input").press("Enter")), lambda: "Ask who it is for" in T("checks").inner_text(), ["check-input"])
     step("Details panel","Checklist tick","Ticks it off", lambda: T("checks").locator("input").first.check(), lambda: "1 of 1 done" in T("details").inner_text())
     step("Details panel","Checklist remove (x)","Removes it", lambda: T("checks").locator("li button").first.click(), lambda: T("checks").locator("li").count()==0)

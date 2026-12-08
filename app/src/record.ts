@@ -14,7 +14,7 @@ export const DEFAULT_FIELDS: Field[] = [
   { id: 'onFail', label: 'If it is not good enough', hint: 'for example: ask me before trying again' },
 ];
 export const BUILT_IN = ['goal', 'grade', 'onFail'];
-export type Note = { id: string; text: string; about?: string; pic?: string; link?: string };
+export type Note = { id: string; text: string; about?: string; pic?: string; link?: string; kind?: string; title?: string; checked?: boolean; missing?: number[]; sources?: { n: number; title: string; url: string; quote?: string; state: string; why?: string }[] };
 export type Msg = { who: 'you' | 'ai' | 'problem'; text: string; about: string; tokens?: any };
 export type Plan = { id: string; name: string; removed?: boolean; parent?: string; box?: string; from?: string };
 export type State = {
@@ -105,7 +105,7 @@ export function replay(events: Ev[]): State {
     if (e.type === 'contract.set') (s.contracts[e.line] ??= {})[e.field as keyof Contract] = e.value;
     else if (e.type === 'pin.add') (s.pins[e.box] ??= []).push(e.text);
     else if (e.type === 'pin.remove') s.pins[e.box]?.splice(e.index, 1);
-    else if (e.type === 'note.add') s.notes.push({ id: e.id, text: e.text, about: e.about, pic: e.pic, link: e.link });
+    else if (e.type === 'note.add') s.notes.push({ id: e.id, text: e.text, about: e.about, pic: e.pic, link: e.link, kind: e.kind, title: e.title, sources: e.sources, checked: e.checked, missing: e.missing });
     else if (e.type === 'note.edit') { const n = s.notes.find((x) => x.id === e.id); if (n) n.text = e.text; }
     else if (e.type === 'note.remove') s.notes = s.notes.filter((x) => x.id !== e.id);
     else if (e.type === 'chart.op') { s.ops.push(e.op); s.opKeys.push(e.k); s.undone = []; s.undoneKeys = []; }

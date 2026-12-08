@@ -63,14 +63,9 @@ try:
     ok("Yes switches that check on", any(e["type"]=="planning.switch" and e["id"]=="risk" and e["on"] for e in ev()))
     n=len([e for e in ev() if e["type"]=="planning.gate"]); say("ok")
     ok("the small AI is not asked again on its own", len([e for e in ev() if e["type"]=="planning.gate"])==n==1)
-    # call an expert: the person's switch, nothing decided behind their back
-    say("take me to what exists"); ok("with the switch off the AI is not told to go deeper", "Deeper, not bigger" not in args())
-    T("chat-set-btn").click(); pg.wait_for_timeout(300); T("set-expert").check(); pg.wait_for_timeout(300); ok("the short path shows as on in settings", T("path-short").is_checked()); T("settings-close").click(); pg.wait_for_timeout(300)
-    say("go on"); a=args()
-    ok("with it on, at the step for finding what exists the AI is told to go deeper, not bigger, and to tell the person first", "Deeper, not bigger" in a and "tell the person" in a)
-    ok("no small AI is asked to decide it", not os.path.exists("/tmp/fake_claude_expert.txt") and not any(e["type"]=="planning.expert" for e in ev()))
-    say("take me to hard questions"); say("hello")
-    ok("at a step that is only talking, the AI is not told to go deeper", "Deeper, not bigger" not in args())
+    # (calling an expert has its own test: test_expert.py)
+    T("chat-set-btn").click(); pg.wait_for_timeout(300); ok("the short path shows as on in settings", T("path-short").is_checked()); T("settings-close").click(); pg.wait_for_timeout(300)
+    say("take me to hard questions")
     pg.reload(); pg.wait_for_timeout(3500)
     ok("where you are is kept after reopening", T("pdot-3").get_attribute("aria-current")=="step")
     # look and text

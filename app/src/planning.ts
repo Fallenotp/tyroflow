@@ -63,7 +63,7 @@ export function guide(p: Planning, on: Record<string, boolean>): string {
   if (on.no_path) return '';
   return [
     `Planning path: step ${s.n} of 19, "${s.name}" (part: ${s.stage}${p.short ? ', short path' : ''}). At this step: ${s.tell}`,
-    on.expert && EXPERT_AT.includes(s.n) ? EXPERT : '',
+    on.expert && p.expert?.[s.n]?.yes ? 'An expert has researched this step. Their findings are in "Expert findings" below: work to that standard, and when you repeat one of their findings keep its source number in square brackets.' : '',
     checks.length ? `Switched on for this step: ${checks.map((c) => c.tell).join('; ')}.` : '',
     s.n >= 18 ? 'Before the plan is called ready, check three things yourself and fix or ask about any that fail: every step is connected to another step; no loose ideas are left on the scratch pad; every handoff has a passing grade.' : '',
     s.n === 19 ? '' : `When this step is done, say so in a few words and put {"op":"plan_step","to":${after(s.n, p.short, on)}} in the CHART list. Do not skip ahead unless the person asks.`,
@@ -73,9 +73,7 @@ export function guide(p: Planning, on: Record<string, boolean>): string {
 // What the small AI is asked at step 17, in as few words as will do.
 export const gateAsk = (cards: string) => `A beginner is planning this project:\n${cards.slice(0, 1500)}\n\nAnswer with one line of JSON and nothing else: {"short": true if the project is small enough to skip the optional planning steps, otherwise false, "checks": [up to three ids of extra checks clearly worth doing, or none]}. The ids: ${CHECKS.map((c) => `${c.id} (${c.what})`).join('; ')}`;
 
-// "Call an expert". A setting, off to start, and the person's choice alone. When it is on, the AI is told to go deeper at the
-// steps in EXPERT_AT, and to tell the person what the expert view adds before using it. The wording follows Felix Rieseberg's "deeper, not bigger"
-// prompt: same goal and scope, a higher standard for the same outcome.
-export const EXPERT = 'An expert has been called in for this step. Deeper, not bigger: keep the same goal and scope. First tell the person, in four short plain lines: (1) what a top professional in this field would do here that they did not ask for; (2) the rawest material that professional would start from, instead of something already digested; (3) the specific methods and tools they would use; (4) what, other than you or the person, would show the result is right. Then do this step to that standard.';
+// "Call an expert". A setting, off to start, and the person's choice alone. When it is on, a separate agent (see expert.js)
+// researches the field at the steps in EXPERT_AT and hands back findings, which go on the scratch pad.
 // the steps the switch applies to: looking for what already exists, and drawing the design
 export const EXPERT_AT = [5, 8];

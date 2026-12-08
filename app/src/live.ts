@@ -32,6 +32,12 @@ export const sizeHeld = () => Date.now() < heldUntil;
 export const focusStep = () => { sizeBefore = sizer?.get() ?? 0; heldUntil = Date.now() + 600; stepSubs.forEach((f) => f(true)); };
 export const closeStep = () => stepSubs.forEach((f) => f(false));
 
+// Whether an expert is at work right now (shown on the chart while the person waits).
+let expertAt = ''; const expertSubs = new Set<() => void>();
+export const setExpertBusy = (name: string) => { expertAt = name; expertSubs.forEach((f) => f()); };
+export const expertBusy = () => expertAt;
+export const onExpertBusy = (f: () => void) => { expertSubs.add(f); return () => { expertSubs.delete(f); }; };
+
 // Ask the small AI how deep the planning should go (the chat panel does the asking, whether or not it is on screen).
 const gateSubs = new Set<() => void>();
 export const onGate = (f: () => void) => { gateSubs.add(f); return () => { gateSubs.delete(f); }; };

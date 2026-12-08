@@ -559,3 +559,17 @@ body.has-rail .shell { padding-left: 20px; box-sizing: border-box; }
 
 /* on a phone the rail lies over the left edge of the page being shown, so the bar at the bottom keeps its full width */
 @media (max-width: 699px) { body.has-rail .shell { padding-left: 0; } body.has-rail .shell.phone .shell-pane { padding-left: 14px; box-sizing: border-box; } }
+
+/* ---- an expert's findings on the scratch pad ---- */
+.expert-find { display: flex; flex-direction: column; gap: 8px; }
+.expert-find header { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
+.expert-text { white-space: pre-wrap; font-size: 13.5px; line-height: 1.5; }
+.expert-find h4 { margin: 6px 0 0; font-size: 12px; font-weight: 800; color: var(--muted); }
+.sources { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sources li { display: flex; gap: 8px; font-size: 13px; line-height: 1.4; }
+.source-n { flex: none; font-weight: 800; color: var(--muted); }
+.sources a { color: var(--accent); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; word-break: break-word; }
+.sources q { display: block; color: var(--muted); font-style: italic; }
+.sources em { display: block; font-style: normal; font-size: 12px; font-weight: 700; }
+.sources li.good em { color: #22a55b; } .sources li.warn em { color: #c98a00; } .sources li.bad em { color: #d6453d; } .sources li.none em { color: var(--muted); }
+.sources li.good em::before { content: '✓ '; } .sources li.warn em::before, .sources li.bad em::before { content: '! '; }

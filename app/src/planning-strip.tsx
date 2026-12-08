@@ -5,11 +5,14 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { log, useRecord, topOf, planningOf } from './record';
 import { CHECKS, pathSteps, stepAt } from './planning';
+import { expertBusy, onExpertBusy } from './live';
 
 export function PlanningStrip() {
   const rec = useRecord(); const top = topOf(rec), p = planningOf(rec);
   const [shown, setShown] = useState<number | null>(null);
   const off = !!rec.switches.no_path;
+  const [, tick] = useState(0); useEffect(() => onExpertBusy(() => tick((n) => n + 1)), []);
+  const working = expertBusy();
   useEffect(() => { if (shown == null) return; const t = setTimeout(() => setShown(null), 3500); return () => clearTimeout(t); }, [shown]);
   useEffect(() => { document.body.classList.toggle('has-rail', !off); return () => document.body.classList.remove('has-rail'); }, [off]);
   if (off) return null;
@@ -29,8 +32,9 @@ export function PlanningStrip() {
           ))}
           {tipAt >= 0 && <div className="prail-tip" data-testid="pbar-tip" role="status" style={{ bottom: `${(tipAt / last) * 100}%` }}><b>{steps[tipAt].name}</b>{tipAt === at ? <span> · you are here</span> : tipAt < at ? <span> · done</span> : null}</div>}
         </div>, document.body)}
-      {asked.length > 0 && (
+      {(asked.length > 0 || working) && (
         <div className="pstrip" data-testid="pstrip" onPointerDown={(e) => e.stopPropagation()}>
+          {working && <div className="expert-note" data-testid="expert-note" role="status"><b>An expert is looking into "{working}".</b> This can take a few minutes. Carry on; the findings will land on your scratch pad.</div>}
           {asked.map((c) => (
             <div key={c.id} className="offer" data-testid={`offer-${c.id}`} role="group" aria-label={`Suggested extra check: ${c.name}`}>
               <p><b>Your AI suggests an extra check: {c.name}.</b> {c.what}</p>
