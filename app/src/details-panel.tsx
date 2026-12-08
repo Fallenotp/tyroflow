@@ -1,5 +1,6 @@
 // The Details panel: the full write-up of whichever step you last tapped, with more context than the quick drop-down.
 // When no step is chosen it is the blank page (which the AI can also write on).
+import { Grow } from './grow';
 import { useEffect, useState } from 'react';
 import { Sparkles, Pencil, FileText, ArrowRight, Layers, X } from 'lucide-react';
 import { log, useRecord, withEdits } from './record';
@@ -104,7 +105,7 @@ export function DetailsPanel({ id }: { id: string }) {
           <input name="c" data-testid="check-input" placeholder="Add something that has to be done, then Enter" aria-label="Add to the checklist" />
         </form>
         <h2>In detail</h2>
-        <textarea key={nid + ':' + detail} className="detail-text" data-testid="detail-text" defaultValue={detail} rows={Math.min(18, Math.max(4, Math.ceil(detail.length / 60) + detail.split('\n').length))}
+        <Grow key={nid + ':' + detail} className="detail-text" testid="detail-text" defaultValue={detail}
           placeholder="The fine detail of this step. Ask the AI to write it, or write your own."
           onBlur={(e) => { if (e.target.value !== detail) log('box.edit', { box: nid, fields: { detail: e.target.value } }); }} />
         {(ins.length > 0 || outs.length > 0) && <h2>What comes in and goes out</h2>}

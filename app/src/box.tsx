@@ -1,4 +1,5 @@
 // One box on the chart, in Archify's look, with a drop-down that opens inside it.
+import { Grow } from './grow';
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNodeRender, usePlaygroundTools, useClientContext, TransformData } from '@flowgram.ai/free-layout-editor';
@@ -163,8 +164,8 @@ export function Box({ data }: { data: any }) {
           <div className="drop-head"><span>Edit this step</span><span className="drop-tools"><button className="speak" data-testid="drop-close" aria-label="Close" onClick={() => setOpen(null)}><X size={16} strokeWidth={1.5} /></button></span></div>
           <label><span>Name</span><input data-testid="edit-name" autoFocus={!phone && !window.matchMedia?.('(pointer: coarse)').matches} defaultValue={data?.label || ''} onBlur={(e) => save('name', e.target.value)} onKeyDown={kd} /></label>
           <label><span>Small line under the name</span><input data-testid="edit-short" defaultValue={data?.sublabel || ''} placeholder="a few words, shown on the box" onBlur={(e) => save('short', e.target.value)} onKeyDown={kd} /></label>
-          <label><span>What this step does</span><textarea data-testid="edit-about" rows={3} defaultValue={data?.explanation || ''} placeholder="in your own words" onBlur={(e) => save('about', e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></label>
-          <label><span>How it works</span><textarea data-testid="edit-how" rows={3} defaultValue={data?.how || ''} placeholder="what happens, in order" onBlur={(e) => save('how', e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></label>
+          <label><span>What this step does</span><Grow testid="edit-about" defaultValue={data?.explanation || ''} placeholder="in your own words" onBlur={(e) => save('about', e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></label>
+          <label><span>How it works</span><Grow testid="edit-how" defaultValue={data?.how || ''} placeholder="what happens, in order" onBlur={(e) => save('how', e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></label>
           <label><span>Watch out for</span><input data-testid="edit-watch" defaultValue={data?.watch || ''} placeholder="anything that could go wrong" onBlur={(e) => save('watch', e.target.value)} onKeyDown={kd} /></label>
           <div className="pair">
             <label><span>Shape</span><select data-testid="edit-shape" value={data?.shape === 'decision' ? 'decision' : 'step'} onChange={(e) => log('box.edit', { box: id, fields: { shape: e.target.value } })}><option value="step">A step</option><option value="decision">A yes-or-no question</option></select></label>

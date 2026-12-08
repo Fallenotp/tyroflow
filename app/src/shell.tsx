@@ -250,7 +250,7 @@ function Plans({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function Shell({ panels }: { panels: Record<PanelId, ReactNode> }) {
+export function Shell({ panels, talk }: { panels: Record<PanelId, ReactNode>; talk?: ReactNode }) {
   const phone = usePhone();
   const [open, setOpen] = useState<Record<PanelId, boolean>>({
     chat: true, canvas: true, scratch: false, extra1: false, extra2: false,
@@ -395,6 +395,7 @@ export function Shell({ panels }: { panels: Record<PanelId, ReactNode> }) {
           ))}
         </div>
         {bar}
+        {phoneTab !== 'chat' && talk}
       </div>
     );
   }
@@ -426,6 +427,8 @@ export function Shell({ panels }: { panels: Record<PanelId, ReactNode> }) {
           return els;
         })}
       </Group>
+      {/* with the chat closed, the voice button stays on screen */}
+      {!(phone ? phoneTab === 'chat' : open.chat) && talk}
     </div>
   );
 }

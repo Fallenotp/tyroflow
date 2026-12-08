@@ -2,7 +2,7 @@
 
 136 controls pressed, 136 work, 0 failed. Page errors: 0.
 
-Controls seen on screen but not pressed in this run: from-check_back, kind-check_back, pdf-md, to-check_back.
+Controls seen on screen but not pressed in this run: chat-mic, from-check_back, kind-check_back, pdf-md, to-check_back.
 
 | # | Where | Control | What it does | Result | Photo |
 |---|---|---|---|---|---|

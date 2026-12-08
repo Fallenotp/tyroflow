@@ -382,3 +382,30 @@ html, body { position: fixed; inset: 0; overflow: hidden; width: 100%; height: 1
 .chat-reading { margin: 0 0 6px; font-size: 13px; color: var(--muted); }
 .chat-set label.check { display: flex; align-items: center; gap: 8px; } .chat-set label.check input { width: 18px; height: 18px; flex: none; }
 .chat-set .set-note { margin: 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
+
+/* ---- the voice button that stays when the chat is closed ---- */
+.talkfloat { position: fixed; left: max(16px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: flex-end; gap: 10px; pointer-events: none; }
+.talk-btn { pointer-events: auto; flex: none; width: 60px; height: 60px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; cursor: pointer; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32); transition: transform 0.15s ease, box-shadow 0.15s ease; }
+.talk-btn:active { transform: scale(0.94); }
+.talk-btn.on { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 30%, transparent), 0 8px 24px rgba(0, 0, 0, 0.32); animation: talk-pulse 1.4s ease-in-out infinite; }
+.talk-btn.busy { opacity: 0.65; cursor: default; }
+@keyframes talk-pulse { 50% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--accent) 14%, transparent), 0 8px 24px rgba(0, 0, 0, 0.32); } }
+.talk-bubble { pointer-events: auto; max-width: min(320px, calc(100vw - 110px)); max-height: 30vh; overflow: auto; margin-bottom: 6px; padding: 10px 14px; border-radius: 16px 16px 16px 4px; background: var(--panel); color: var(--text); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 0 0 1px var(--hair); font-size: 14px; line-height: 1.4; animation: talk-in 0.2s ease; }
+.talk-bubble.live { color: var(--accent); font-weight: 700; }
+@keyframes talk-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .talk-btn.on, .talk-bubble { animation: none; } }
+/* on a phone the page tabs run along the bottom, so the voice button sits just above them */
+@media (max-width: 699px) { .talkfloat { bottom: calc(74px + env(safe-area-inset-bottom)); } }
+
+/* ---- text boxes: four lines, then Show more ---- */
+.grow { display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
+.grow textarea { resize: none; transition: height 0.18s ease; line-height: 1.45; }
+.grow-more { align-self: flex-start; margin: 4px 0 0 4px; padding: 6px 10px; min-height: 32px; border: 0; border-radius: 999px; background: transparent; color: var(--accent); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.grow-more:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+@media (max-width: 699px) { .talkfloat { bottom: calc(134px + env(safe-area-inset-bottom)); } }
+@media (prefers-reduced-motion: reduce) { .grow textarea { transition: none; } }
+
+.steps-btn { transition: left 0.3s cubic-bezier(.2,.8,.2,1), transform 0.15s ease; }
+@media (min-width: 700px) { body.has-talk .steps-btn { left: 88px; } }
+@media (max-width: 699px) { .talkfloat { bottom: calc(146px + env(safe-area-inset-bottom)); } }
+.steps-btn { z-index: 23; }

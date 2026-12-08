@@ -269,3 +269,17 @@ In the Details panel, under the status buttons, each step can carry five optiona
 - **Start** and **Finish by**
 
 Leave them empty and nothing changes. Fill any in and the written plan adds one line for that step. Your AI sees who owns a step.
+
+## Talking with the chat closed
+
+| Control | Where | What it does |
+|---|---|---|
+| Microphone in the chat | chat panel | Listens, and puts what you said in the message box so you can fix it before sending |
+| Round voice button | bottom left of the page, whenever the chat panel is closed (on a phone, whenever you are on another page) | Slides out of the chat panel when it closes and back in when it opens. Press it and speak: what you say is sent to your AI straight away |
+| Bubble beside the voice button | bottom left | Shows "Listening…", then "Thinking…", then the AI's reply for a few seconds. The reply is also read aloud. The whole exchange is kept in the chat |
+
+The voice button needs a microphone the app can use. Inside the Claude app there is one. In a browser it uses the browser's own speech recognition, which Safari and Chrome have and Firefox does not; with none, the button is not shown. The chart's step-list button moves over to make room.
+
+## Text boxes that open and close
+
+The "In detail" box in the Details panel and the two long boxes in the step editor show four lines. While you type, the box grows so every line stays in view. When you leave it, it closes back to four lines, and text longer than that gets **Show more ▾**, which opens the whole thing; **Show less ▴** closes it.

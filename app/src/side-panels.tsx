@@ -1,7 +1,16 @@
 // Chat panel (talks to the person's own AI through the helper on their computer) and the scratch pad.
 import { FileText } from 'lucide-react';
 import { readDoc, ACCEPT, DOC_MAX, CONVERTERS, type Doc, type Converter } from './read-file';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { getEar, sayAloud, hush } from './voice';
+// where the voice button last sat in the chat panel, and where it last floated: it slides between the two
+let micHome: DOMRect | null = null, micAway: DOMRect | null = null;
+const glide = (el: HTMLElement | null, from: DOMRect | null) => {
+  if (!el || !from || !el.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const to = el.getBoundingClientRect(); if (!to.width) return;
+  el.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})`, transformOrigin: 'top left' }, { transform: 'none', transformOrigin: 'top left' }], { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' });
+};
 import { X, SlidersHorizontal, ArrowUp, Mic, ImagePlus, RefreshCw, Link2 } from 'lucide-react';
 import { cap, api, getCode, setCode } from './claude-runtime';
 import { onAsk, takeAsk, showPanel, setPageView } from './live';
@@ -42,7 +51,7 @@ function packet(rec: any, surface0: any) {
   return lines.join('\n');
 }
 
-export function ChatPanel() {
+export function ChatPanel({ floating = false }: { floating?: boolean }) {
   const rec = useRecord();
   const surface = useSurface();
   const [ready, setReady] = useState<boolean | null>(null);
@@ -65,6 +74,21 @@ export function ChatPanel() {
   const [ask, setAsk] = useState<any>(null);      // Claude itself, when the app is opened inside Claude
   const [mic, setMic] = useState<any>(null);      // dictation, when offered
   const [hearing, setHearing] = useState(false);
+  const floatRef = useRef(floating); floatRef.current = floating;
+  const [said, setSaid] = useState('');           // the AI's last reply, shown beside the floating voice button for a moment
+  useEffect(() => { if (!said) return; const t = setTimeout(() => setSaid(''), 9000); return () => clearTimeout(t); }, [said]);
+  const micRef = useRef<HTMLButtonElement>(null), awayRef = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => { if (micRef.current) micHome = micRef.current.getBoundingClientRect(); if (awayRef.current) micAway = awayRef.current.getBoundingClientRect(); });
+  useLayoutEffect(() => { if (floating) glide(awayRef.current, micHome); else if (micRef.current) glide(micRef.current, micAway); }, [!!mic, ready]);
+  useEffect(() => () => { if (floating) hush(); }, []);
+  // while the voice button floats, the chart's own bottom-left button moves over to make room
+  const afloat = floating && !!mic;
+  useEffect(() => {
+    if (!afloat) return;
+    const look = () => { const r = document.querySelector('[data-testid="pane-canvas"]')?.getBoundingClientRect(); document.body.classList.toggle('has-talk', !!r && r.width > 0 && r.left < 80 && r.bottom > innerHeight - 90); };
+    look(); const t = setInterval(look, 600); addEventListener('resize', look);
+    return () => { clearInterval(t); removeEventListener('resize', look); document.body.classList.remove('has-talk'); };
+  }, [afloat]);
   const [stream, setStream] = useState('');
   const p = rec.pointer;
   const about = p ? `${p.kind}:${p.id}` : 'plan';
@@ -77,10 +101,11 @@ export function ChatPanel() {
       if (!live) return;
       if (s) { setAsk(() => s); setReady(true); }
       else api('/api/health').then((r) => r.json()).then((j) => { if (!live) return; setReady(!!j.ok && !j.locked); setLocked(!!j.locked); setInfo(j); if (j.code) setShareCode(j.code); }).catch(() => live && setReady(false));
-      const d = await cap('dictation');
+      const d = await getEar();
       if (!live || !d) return;
       try {
-        d.onFinal(({ text: t }: any) => setText((x) => (x ? x + ' ' : '') + t));
+        // with the chat closed, what you say is sent straight away; with it open, it lands in the box so you can fix it first
+        d.onFinal(({ text: t }: any) => { if (floatRef.current) sendRef.current?.(t); else setText((x) => (x ? x + ' ' : '') + t); });
         d.onState(({ state }: any) => setHearing(state === 'listening'));
         setMic(() => d);
       } catch {}
@@ -143,6 +168,7 @@ export function ChatPanel() {
             log('chart.op', { op }); applyOp(op); }); } catch {}
           said = said.slice(0, at).trim();
         }
+        if (floatRef.current) { setSaid(said); sayAloud(said); }
         log('chat.msg', { who: 'ai', text: said, about, tokens: r.tokens, by: r.by }); if (r.sessionId) log('chat.session', { id: r.sessionId });
       }
       else log('chat.msg', { who: 'problem', text: `That did not go through. ${r.error || ''}`.trim(), about });
@@ -183,6 +209,18 @@ export function ChatPanel() {
   useEffect(() => onAsk(() => setNudge((n) => n + 1)), []);
   useEffect(() => { if (!ready || busy) return; const t = setTimeout(() => { const [m, sk] = takeAsk(); if (m) sendRef.current(m, sk); }, 200); return () => clearTimeout(t); }, [ready, busy, nudge, about]);
 
+  // The chat panel is closed: only the voice button is left, floating at the bottom left, so you can still talk.
+  if (floating) {
+    if (!mic || !ready || locked) return null;
+    const note = hearing ? 'Listening…' : busy ? 'Thinking…' : said;
+    return createPortal(
+      <div className="talkfloat" data-testid="talk-float">
+        <button type="button" ref={awayRef} className={`talk-btn${hearing ? ' on' : ''}${busy ? ' busy' : ''}`} data-testid="talk-btn" aria-pressed={hearing} disabled={busy}
+          aria-label={hearing ? 'Stop listening' : 'Talk to your AI'} title={hearing ? 'Stop listening' : 'Talk to your AI'}
+          onClick={() => { hush(); if (hearing) mic.stop().catch(() => {}); else mic.start().catch(() => {}); }}><Mic size={26} strokeWidth={1.75} /></button>
+        {note && <div className={`talk-bubble${hearing || busy ? ' live' : ''}`} data-testid="talk-bubble" role="status">{note}</div>}
+      </div>, document.body);
+  }
   return (
     <div className="sidepane" data-testid="chat">
       <div className="sidepane-body chat-body">
@@ -273,7 +311,7 @@ export function ChatPanel() {
           <button type="button" className="speak" aria-label="Add a picture or a file" title="Add a picture, a PDF or a text file" data-testid="chat-attach" disabled={!ready || busy} onClick={() => fileRef.current?.click()}><ImagePlus size={16} strokeWidth={1.5} /></button>
           <input className="chat-input" data-testid="chat-input" value={text} onPaste={(e) => { const f = Array.from(e.clipboardData?.files || []).find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); takePic(f); } }} onChange={(e) => setText(e.target.value)} disabled={!ready || busy} placeholder={ready ? 'Type here' : 'Not connected'} aria-label="Message" />
           {mic && (
-            <button type="button" className={`speak mic${hearing ? ' on' : ''}`} data-testid="chat-mic" aria-label={hearing ? 'Stop listening' : 'Talk instead of typing'} aria-pressed={hearing}
+            <button type="button" ref={micRef} className={`speak mic${hearing ? ' on' : ''}`} data-testid="chat-mic" aria-label={hearing ? 'Stop listening' : 'Talk instead of typing'} aria-pressed={hearing}
               onClick={() => { if (hearing) mic.stop().catch(() => {}); else mic.start().catch(() => {}); }}><Mic size={16} strokeWidth={1.5} /></button>
           )}
           <button type="submit" className="send" data-testid="chat-send" aria-label="Send" disabled={!ready || busy || (!text.trim() && !pic && !doc)}><ArrowUp size={16} strokeWidth={2} /></button>

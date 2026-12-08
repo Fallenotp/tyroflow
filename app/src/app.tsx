@@ -10,6 +10,7 @@ import { DetailsPanel } from './details-panel';
 
 createRoot(document.getElementById('root')!).render(
   <Shell
+    talk={<ChatPanel floating />}
     panels={{
       chat: <ChatPanel />,
       canvas: <Editor />,
