@@ -22,6 +22,32 @@ const showSubs = new Set<(id: string) => void>();
 export const onShow = (f: (id: string) => void) => { showSubs.add(f); return () => { showSubs.delete(f); }; };
 export const showPanel = (id: string) => showSubs.forEach((f) => f(id));
 
+// Pressing a step shows the chart and that step's panel side by side. The other panels are put aside, not lost:
+// closing the step panel brings them back.
+const stepSubs = new Set<(on: boolean) => void>();
+export const onStepFocus = (f: (on: boolean) => void) => { stepSubs.add(f); return () => { stepSubs.delete(f); }; };
+let heldUntil = 0;
+export const sizeHeld = () => Date.now() < heldUntil;
+export const focusStep = () => { sizeBefore = sizer?.get() ?? 0; heldUntil = Date.now() + 600; stepSubs.forEach((f) => f(true)); };
+export const closeStep = () => stepSubs.forEach((f) => f(false));
+
+// Ask the small AI how deep the planning should go (the chat panel does the asking, whether or not it is on screen).
+const gateSubs = new Set<() => void>();
+export const onGate = (f: () => void) => { gateSubs.add(f); return () => { gateSubs.delete(f); }; };
+export const askGate = () => gateSubs.forEach((f) => f());
+
+// Slide the chart, at the size it is, so the step that was pressed is in view (used when the panels rearrange around it).
+let panner: ((dx: number, dy: number) => void) | null = null, sizer: { get(): number; set(z: number): void } | null = null, sizeBefore = 0;
+export const registerPan = (f: (dx: number, dy: number) => void, z: { get(): number; set(z: number): void }) => { panner = f; sizer = z; };
+export const stepIntoView = () => {
+  // the chart keeps the size it had: a narrower panel shows less of it, not a smaller copy of all of it
+  if (sizer && sizeBefore && sizer.get() < sizeBefore - 0.01) { sizer.set(sizeBefore); sizeBefore = 0; setTimeout(stepIntoView, 80); return; }
+  const el = document.querySelector('.box.pointed'), chart = el?.closest('[data-testid="chart"]'); if (!el || !chart || !panner) return;
+  const r = el.getBoundingClientRect(), c = chart.getBoundingClientRect();
+  if (r.left >= c.left + 24 && r.right <= c.right - 24 && r.top >= c.top + 24 && r.bottom <= c.bottom - 96) return;
+  panner(r.left + r.width / 2 - (c.left + c.width / 2), r.top + r.height / 2 - (c.top + c.height / 2));
+};
+
 // What happened the last time the chart was written back to its Archify file.
 let fileNote = '';
 const noteSubs = new Set<() => void>();

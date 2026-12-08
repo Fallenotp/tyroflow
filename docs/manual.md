@@ -283,3 +283,66 @@ The voice button needs a microphone the app can use. Inside the Claude app there
 ## Text boxes that open and close
 
 The "In detail" box in the Details panel and the two long boxes in the step editor show four lines. While you type, the box grows so every line stays in view. When you leave it, it closes back to four lines, and text longer than that gets **Show more ▾**, which opens the whole thing; **Show less ▴** closes it.
+
+## Voice
+
+Tyroflow talks and listens through whichever of these it finds first:
+
+1. Claude's own voice and dictation, when Tyroflow is opened inside Claude.
+2. A voice server the helper knows about. No time limit on listening or on reading aloud.
+3. The browser's own voice and speech recognition. Free and already there, but it stops listening when you pause.
+
+**The voice server that comes with Tyroflow** runs on a Mac with an Apple chip. Run `voice/setup-voice.sh` once (it needs [uv](https://docs.astral.sh/uv/)); after that the voice starts whenever Tyroflow starts. Everything it downloads stays inside the `voice` folder, about 6 GB with both voices. The first start loads the models and can take several minutes; until it is ready the device's own voice is used.
+
+| Part | What it uses | Measured on an M4 Mac with 32 GB |
+|---|---|---|
+| Listening | Parakeet TDT 0.6B v3 | 3 minutes of speech written down in under 3 seconds |
+| Speaking, natural | Qwen3-TTS 1.7B (nine voices) | makes speech 1.7 times faster than it plays |
+| Speaking, fast | Kokoro 82M (seven voices listed, more in the model) | makes speech about 6 times faster than it plays |
+
+All three run through [mlx-audio](https://github.com/Blaizzy/mlx-audio). On any other computer, point Tyroflow at a speech server of your own: any server that answers `POST /v1/audio/speech` and `POST /v1/audio/transcriptions` works.
+
+| Control | Where | What it does |
+|---|---|---|
+| Voice line | chat settings | Says whether a voice server is connected and what it speaks and listens with |
+| Which kind of voice | chat settings | Natural or fast |
+| Which voice | chat settings | The voices that kind offers |
+| How fast it talks | chat settings | Slower, normal, faster, fastest |
+| Hear it | chat settings | Reads a sentence in the chosen voice |
+| Use a different voice server | chat settings | Its address, the model that speaks, the voice name, the model that listens, and a key if it needs one. Applies to every device that opens this Tyroflow |
+
+Listening through the voice server: press the microphone, talk for as long as you like, press it again. Nothing is cut off at a pause. A long reply is read in pieces that follow one another without a gap; pressing the speaker again stops it.
+
+Settings for whoever starts the helper: `VOICE_URL`, `VOICE_SAY_MODEL`, `VOICE_NAME`, `VOICE_NAMES`, `VOICE_HEAR_MODEL`, `VOICE_KEY`, `VOICE_SPEED`, `VOICE_HOME`, `VOICE_PORT`.
+
+## Pressing steps and arrows
+
+| Press | What happens |
+|---|---|
+| A step (computer or tablet) | The screen becomes the flowchart and that step's panel, side by side. The chart keeps its size and slides so the step is in view. The panels that were open are put aside |
+| The X on the step panel, or "Details" in the bar | The panels that were open come back |
+| A step (phone) | Its card slides up |
+| The ? on a step | The quick drop-down card, as before |
+| A step, twice (or the pencil) | Edit it |
+| An arrow, or its words | The handoff card |
+| The keyboard button beside the voice button | Opens the chat beside whatever is on screen |
+
+## Tidy up
+
+The broom button in the corner of the chart puts every step back at an even distance, in order, following the arrows. Left to right it makes one row, with branches side by side; top to bottom, and on a phone, one column. Arrows are re-attached to the sides that face each other. Undo puts everything back where it was.
+
+## The planning strip
+
+Five words across the top of the chart show where you are: Understand, Find, Design, Plan, Check. Behind them are nineteen steps. Under the strip it says which step you are on.
+
+| Control | What it does |
+|---|---|
+| A word in the strip | Opens a card listing the steps behind it in plain words |
+| A step in the card | Jumps to that step |
+| Extra checks (Design and Check cards) | Ten optional checks, all off until you switch one on |
+| Short path (Check card) | Skips the optional steps. Right for a small project |
+| Let a small AI decide how deep to go | One short question to the smallest model. It may pick the short path and suggest up to three extra checks |
+| Suggested extra check card | Yes switches it on. Not now leaves it off |
+| Carry on with … | Opens the chat and asks the AI to work on the current step |
+
+Each message tells the AI only the step you are on, in a line or two, and how to mark it done. The AI moves the strip on when a step is finished. The small AI is asked once on its own, when the design starts.

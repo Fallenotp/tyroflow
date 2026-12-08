@@ -17,7 +17,7 @@ try:
     ok("handoffs with no passing grade carry a mark", T("nograde-idea_to_questions").count()==1)
     T("line-idea_to_questions").dblclick(); T("contract-grade-idea_to_questions").fill("Clear enough to draw"); T("contract-grade-idea_to_questions").press("Enter"); pg.wait_for_timeout(400)
     ok("the mark goes once a passing grade is set", T("nograde-idea_to_questions").count()==0); pg.keyboard.press("Escape"); T("line-idea_to_questions").dblclick()
-    T("key").click(); ok("the key explains every mark", T("mapkey").locator("li").count()==11 and "passing grade" in T("mapkey").inner_text())
+    T("key").click(); ok("the key explains every mark", T("mapkey").locator("li").count()==12 and "passing grade" in T("mapkey").inner_text())
     pg.wait_for_timeout(1800)
     ok("the chart is written back to its Archify file and passes Archify's check", "passes Archify" in T("file-note").inner_text())
     f=json.load(open(D+"/plans/first.workflow.json"))

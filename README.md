@@ -38,8 +38,9 @@ Add `--no-open` to stop it opening the browser, or `--no-share` to skip the phon
 ## Use
 
 1. Open the chat and say what you want to make. Type it, speak it, or attach a picture, a PDF or a text file.
-2. Watch the chart fill in. Tap a step to read what it does. Tap a line to read what gets passed along and how to tell it is good enough.
-3. Open the Plan panel to read the written plan. Copy it or save it as a file for your AI agent.
+2. Watch the chart fill in. Tap a step to open it beside the chart. Tap an arrow to read what gets passed along and how to tell it is good enough.
+3. Follow the five words across the top of the chart (Understand, Find, Design, Plan, Check). They show where you are in planning, and the AI works on one step at a time.
+4. Open the Plan panel to read the written plan. Copy it or save it as a file for your AI agent.
 
 A step that needs more room can hold its own chart: open the step's edit card and choose "Break this into its own steps". A step in there can hold another, as deep as you need. The trail at the top takes you back.
 
@@ -61,6 +62,16 @@ The phone and tablet open the copy running on your computer, so the computer has
 4. Add the page to your home screen so it opens like an app.
 
 Only devices signed in to your Tailscale can reach the address, and they still need the passcode. After eight wrong tries a device waits five minutes.
+
+## Voice
+
+You can talk to Tyroflow and have replies read to you. Out of the box it uses your browser's own voice and microphone. For a natural voice with no time limit, a Mac with an Apple chip can run the voice server in the `voice` folder:
+
+```sh
+sh voice/setup-voice.sh
+```
+
+It needs [uv](https://docs.astral.sh/uv/) and about 6 GB of disk, all kept inside that folder. After that the voice starts with Tyroflow. On other computers, point Tyroflow at any speech server that speaks the common format. The manual's Voice section has the details.
 
 ## What it needs
 

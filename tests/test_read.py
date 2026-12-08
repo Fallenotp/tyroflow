@@ -69,8 +69,10 @@ try:
     for k in range(1,11): touch("touchMove",[(q["x"]+30,q["y"]+20+k*9)]); pg.wait_for_timeout(25)
     touch("touchEnd",[]); pg.wait_for_timeout(500); q2=bx("Questions")
     ok("tablet: Questions can be dragged on its own", abs(q2["y"]-q["y"]-90)<20 and abs(bx("Steps")["y"]-bx("Your idea")["y"])<5)
-    touch("touchStart",[(q2["x"]+30,q2["y"]+20)]); pg.wait_for_timeout(50); touch("touchEnd",[]); pg.wait_for_timeout(400)
+    touch("touchStart",[(q2["x"]+30,q2["y"]+20)]); pg.wait_for_timeout(50); touch("touchEnd",[]); pg.wait_for_timeout(200)
     ok("tablet: tapping a box points the chat at it", "Questions" in T("pointer").inner_text())
+    pg.wait_for_timeout(1000); ok("tablet: and then opens that step beside the chart", T("details").locator("h1").inner_text()=="Questions")
+    T("details-close").tap(); pg.wait_for_timeout(900)   # back to how the screen was
     touch("touchStart",[(950,140)]); pg.wait_for_timeout(50); touch("touchEnd",[]); pg.wait_for_timeout(500)
     ok("tablet: tapping empty space lets go of that box (no longer pointed at)", "Questions" not in T("pointer").inner_text())
     # edit card survives sliding the chart, and keeps what was typed when it is closed by a tap outside

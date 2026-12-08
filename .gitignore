@@ -12,3 +12,15 @@ app/data/
 /audit_photos/
 /gallery.py
 /shots*.py
+
+# the voice server: its packages, models and caches stay on the computer
+voice/.venv/
+voice/.python/
+voice/.cache/
+voice/models/
+voice/logs/
+voice/.warm.*
+voice/out-*.wav
+voice/bench.*
+**/voice.json.local
+app/data/voice.json

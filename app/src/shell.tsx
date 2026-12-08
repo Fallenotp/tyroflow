@@ -7,7 +7,7 @@ import { log, useRecord, currentEvents, currentState, stateBefore, startsFromSam
 import { chartAt, changes, type Mini } from './chart-at';
 import { useMemo } from 'react';
 import { api } from './claude-runtime';
-import { askChat, showPanel } from './live';
+import { askChat, showPanel, onStepFocus, stepIntoView } from './live';
 import { Copy, RotateCcw, FolderOpen, ClipboardPaste, Folder, ChevronUp } from 'lucide-react';
 import { fitChart } from './live';
 import { toBlob } from 'html-to-image';
@@ -277,6 +277,17 @@ export function Shell({ panels, talk }: { panels: Record<PanelId, ReactNode>; ta
   const topPlan = (id: string): any => { const p = rec.plans.find((x) => x.id === id); return p?.parent ? topPlan(p.parent) : p; };
   const planName = topPlan(rec.current)?.name || 'Plan';
   useEffect(() => onShow((id) => { setPhoneTab(id as PanelId); setOpen((o) => ({ ...o, [id]: true })); }), []);
+  // A step was pressed: the chart and the step's panel, side by side. What was open before is remembered in `aside`
+  // and comes back when the step panel is closed. Opening or closing any other panel yourself keeps things as you set them.
+  const aside = useRef<Record<PanelId, boolean> | null>(null);
+  const [stepView, setStepView] = useState(false);
+  const phoneRef = useRef(phone); phoneRef.current = phone;
+  useEffect(() => onStepFocus((on) => {
+    if (phoneRef.current) { if (!on) setPhoneTab('canvas'); return; }
+    if (on) setOpen((o) => { if (o.canvas && o.extra2 && !o.chat && !o.scratch && !o.extra1) return o; if (!aside.current) aside.current = o; return { chat: false, canvas: true, scratch: false, extra1: false, extra2: true }; });
+    else setOpen((o) => { const back = aside.current; aside.current = null; return back ? { ...back, extra2: false, canvas: true } : { ...o, extra2: false, canvas: true }; });
+    setStepView(on); setFocus(on ? 'extra2' : 'canvas'); setTimeout(on ? stepIntoView : fitChart, 420);
+  }), []);
   useEffect(() => {
     cap('desktop').then(async (d) => { try { if (d?.install && (await d.install.state()) === 'available') setInstall(() => d.install); } catch {} });
   }, []);
@@ -300,6 +311,11 @@ export function Shell({ panels, talk }: { panels: Record<PanelId, ReactNode>; ta
 
   const toggle = (id: PanelId) =>
     setOpen((o) => {
+      if (aside.current) {
+        // closing the step panel from its name in the bar brings the other panels back; any other change keeps things as they are now
+        const back = aside.current; aside.current = null; setStepView(false);
+        if (id === 'extra2' && o.extra2) { setFocus('canvas'); setTimeout(fitChart, 420); return { ...back, extra2: false, canvas: true }; }
+      }
       const next = { ...o, [id]: !o[id] };
       if (next[id] && Object.values(next).some(Boolean)) setFocus(id);
       // never leave the screen empty

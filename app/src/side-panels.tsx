@@ -1,9 +1,10 @@
 // Chat panel (talks to the person's own AI through the helper on their computer) and the scratch pad.
-import { FileText } from 'lucide-react';
+import { FileText , Volume2 } from 'lucide-react';
 import { readDoc, ACCEPT, DOC_MAX, CONVERTERS, type Doc, type Converter } from './read-file';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { getEar, sayAloud, hush } from './voice';
+import { guide, gateAsk, CHECKS } from './planning';
+import { getEar, sayAloud, hush, primeAudio, voiceInfo, setVoice, type VoiceInfo } from './voice';
 // where the voice button last sat in the chat panel, and where it last floated: it slides between the two
 let micHome: DOMRect | null = null, micAway: DOMRect | null = null;
 const glide = (el: HTMLElement | null, from: DOMRect | null) => {
@@ -11,12 +12,12 @@ const glide = (el: HTMLElement | null, from: DOMRect | null) => {
   const to = el.getBoundingClientRect(); if (!to.width) return;
   el.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})`, transformOrigin: 'top left' }, { transform: 'none', transformOrigin: 'top left' }], { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' });
 };
-import { X, SlidersHorizontal, ArrowUp, Mic, ImagePlus, RefreshCw, Link2 } from 'lucide-react';
+import { X, SlidersHorizontal, ArrowUp, Mic, Keyboard, ImagePlus, RefreshCw, Link2 } from 'lucide-react';
 import { cap, api, getCode, setCode } from './claude-runtime';
-import { onAsk, takeAsk, showPanel, setPageView } from './live';
+import { onAsk, takeAsk, showPanel, setPageView, onGate } from './live';
 import { RULES } from './rules';
 import { HOW } from './how';
-import { log, useRecord, withEdits, currentState } from './record';
+import { log, useRecord, withEdits, currentState, topOf, planningOf } from './record';
 import { useSurface, applyOp } from './live';
 
 const HOUR = 60 * 60 * 1000;
@@ -46,6 +47,7 @@ function packet(rec: any, surface0: any) {
     const e = edges.find((x: any) => x.data?.id === p.id); const c = rec.contracts[p.id] || {};
     lines.push('', `The person is pointing at the handoff "${p.label}" [id ${p.id}]. Full record of that handoff:`, `What gets handed over: ${e?.data?.label}`, ...((rec.fields || []).filter((f: any) => !f.off && !f.gone).map((f: any) => `${f.id === 'goal' ? 'Goal' : f.id === 'grade' ? 'Passing grade' : f.id === 'onFail' ? 'If it fails' : `${f.label} [question id ${f.id}]`}: ${(c as any)[f.id] || 'not set'}`)));
   }
+  lines.push('', guide(planningOf(rec), rec.switches || {}));
   const page = (rec.panelText?.extra2 || '').trim();
   lines.push('', `The spare page is named "${rec.panelNames?.extra2 || 'Panel'}". ${page ? `It says:\n${page.length > 1500 ? page.slice(0, 1500) + ' …' : page}` : 'It is empty.'}`);
   return lines.join('\n');
@@ -74,6 +76,12 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   const [ask, setAsk] = useState<any>(null);      // Claude itself, when the app is opened inside Claude
   const [mic, setMic] = useState<any>(null);      // dictation, when offered
   const [hearing, setHearing] = useState(false);
+  const [jotting, setJotting] = useState(false);  // the recording is being turned into words
+  const [micNote, setMicNote] = useState('');
+  useEffect(() => { if (!micNote) return; const t = setTimeout(() => setMicNote(''), 8000); return () => clearTimeout(t); }, [micNote]);
+  const [voice, setV] = useState<VoiceInfo | null>(null);
+  useEffect(() => { voiceInfo().then(setV); }, []);
+  const saveVoice = async (f: any) => { const j: any = await setVoice(f); if (j?.ok) setV(j); else if (j?.error) setMicNote(j.error); };
   const floatRef = useRef(floating); floatRef.current = floating;
   const [said, setSaid] = useState('');           // the AI's last reply, shown beside the floating voice button for a moment
   useEffect(() => { if (!said) return; const t = setTimeout(() => setSaid(''), 9000); return () => clearTimeout(t); }, [said]);
@@ -82,13 +90,13 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   useLayoutEffect(() => { if (floating) glide(awayRef.current, micHome); else if (micRef.current) glide(micRef.current, micAway); }, [!!mic, ready]);
   useEffect(() => () => { if (floating) hush(); }, []);
   // while the voice button floats, the chart's own bottom-left button moves over to make room
-  const afloat = floating && !!mic;
+  const afloat = floating && ready && !locked;
   useEffect(() => {
     if (!afloat) return;
-    const look = () => { const r = document.querySelector('[data-testid="pane-canvas"]')?.getBoundingClientRect(); document.body.classList.toggle('has-talk', !!r && r.width > 0 && r.left < 80 && r.bottom > innerHeight - 90); };
+    const look = () => { const r = document.querySelector('[data-testid="pane-canvas"]')?.getBoundingClientRect(); document.body.classList.toggle('has-talk', !!r && r.width > 0 && r.left < 80 && r.bottom > innerHeight - 90); document.body.classList.toggle('has-mic', !!mic); };
     look(); const t = setInterval(look, 600); addEventListener('resize', look);
-    return () => { clearInterval(t); removeEventListener('resize', look); document.body.classList.remove('has-talk'); };
-  }, [afloat]);
+    return () => { clearInterval(t); removeEventListener('resize', look); document.body.classList.remove('has-talk', 'has-mic'); };
+  }, [afloat, !!mic]);
   const [stream, setStream] = useState('');
   const p = rec.pointer;
   const about = p ? `${p.kind}:${p.id}` : 'plan';
@@ -106,7 +114,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
       try {
         // with the chat closed, what you say is sent straight away; with it open, it lands in the box so you can fix it first
         d.onFinal(({ text: t }: any) => { if (floatRef.current) sendRef.current?.(t); else setText((x) => (x ? x + ' ' : '') + t); });
-        d.onState(({ state }: any) => setHearing(state === 'listening'));
+        d.onState(({ state }: any) => { setHearing(state === 'listening'); setJotting(state === 'working'); if (state === 'denied') setMicNote('The microphone is switched off for this page. Allow it in the browser, then press again.'); else if (state === 'failed') setMicNote('That recording could not be written down. Try again.'); else if (state === 'listening') setMicNote(''); });
         setMic(() => d);
       } catch {}
     })();
@@ -151,6 +159,8 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
         let said = r.text as string; const at = said.lastIndexOf('CHART:');
         if (at >= 0) {
           try { const ops = JSON.parse(said.slice(at + 6).trim().replace(/^```(json)?|```$/g, '')); (Array.isArray(ops) ? ops : [ops]).forEach((op: any) => {
+            if (op?.op === 'plan_step') { const st = currentState(); const to = Number(op.to); if (to >= 1 && to <= 19) log('planning.step', { plan: topOf(st), step: to }); return; }
+            if (op?.op === 'offer_check') { const st = currentState(); if (CHECKS.some((c) => c.id === op.id) && !st.switches[op.id] && !planningOf(st).offered[op.id]) log('planning.offer', { plan: topOf(st), id: op.id }); return; }
             if (op?.op === 'explain') { const f: any = {}; (['about', 'how', 'watch', 'short', 'detail'] as const).forEach((k) => { if (op[k]) f[k] = String(op[k]); }); if (op.id && Object.keys(f).length) log('box.edit', { box: op.id, fields: f }); if (f.detail) { setPageView(false); showPanel('extra2'); } return; }
             if (op?.op === 'checklist') { (Array.isArray(op.items) ? op.items : []).slice(0, 20).forEach((x: any, i: number) => x && log('check.add', { box: op.id, id: `c${Date.now().toString(36)}${i}`, text: String(x) })); return; }
             if (op?.op === 'write_page') {
@@ -177,6 +187,34 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   };
 
   const sendRef = useRef(send); sendRef.current = send;
+  // Step 17, "how deep to go": one short question to the smallest model. It may pick the short path and suggest up to
+  // three extra checks, which show up as cards the person answers. It runs once when the design starts, or when asked for.
+  const gating = useRef(false);
+  const gate = async () => {
+    if (gating.current || !ready) return; gating.current = true;
+    const st = currentState(), top = topOf(st);
+    const cards = packet(st, surface).split('\n').filter((l) => /^\d+\. /.test(l)).map((l) => l.replace(/\[id [^\]]+\] /, '')).join('\n');
+    let said = '';
+    try {
+      if (ask) said = String((await ask(gateAsk(cards), { cache: false, modelTier: 'quick' }))?.text || '');
+      else {
+        const provider = who === 'other' && other.baseUrl && other.model ? { kind: 'openai', baseUrl: other.baseUrl, model: other.model, key: other.key || '' } : undefined;
+        const r = await api('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: gateAsk(cards), model: provider ? undefined : 'haiku', settings: '', connections: false, provider, bare: true }) }).then((x) => x.json());
+        said = r?.ok ? String(r.text || '') : '';
+      }
+      const m = said.match(/\{[\s\S]*\}/); const j = m ? JSON.parse(m[0]) : null;
+      if (j) {
+        log('planning.gate', { plan: top });
+        if (typeof j.short === 'boolean') log('planning.short', { plan: top, short: j.short });
+        (Array.isArray(j.checks) ? j.checks : []).slice(0, 3).forEach((id: any) => { const now = currentState(); if (CHECKS.some((c) => c.id === id) && !now.switches[id] && !planningOf(now).offered[id]) log('planning.offer', { plan: top, id }); });
+      }
+    } catch {}
+    gating.current = false;
+  };
+  const gateRef = useRef(gate); gateRef.current = gate;
+  useEffect(() => onGate(() => gateRef.current()), []);
+  const planStep = planningOf(rec).step, gated = planningOf(rec).gated;
+  useEffect(() => { if (planStep >= 8 && !gated && ready && !busy) gateRef.current(); }, [planStep, gated, ready, busy]);
   const [nudge, setNudge] = useState(0);
   // a picture waiting to go with the next message: shrunk first so it is quick to send and cheap to read
   const [pic, setPic] = useState<{ blob: Blob; thumb: string; data: string } | null>(null);
@@ -211,14 +249,16 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
 
   // The chat panel is closed: only the voice button is left, floating at the bottom left, so you can still talk.
   if (floating) {
-    if (!mic || !ready || locked) return null;
-    const note = hearing ? 'Listening…' : busy ? 'Thinking…' : said;
+    if (!ready || locked) return null;
+    const note = hearing ? 'Listening… press again when you are done' : jotting ? 'Writing it down…' : busy ? 'Thinking…' : micNote || said;
     return createPortal(
       <div className="talkfloat" data-testid="talk-float">
-        <button type="button" ref={awayRef} className={`talk-btn${hearing ? ' on' : ''}${busy ? ' busy' : ''}`} data-testid="talk-btn" aria-pressed={hearing} disabled={busy}
+        {mic && <button type="button" ref={awayRef} className={`talk-btn${hearing ? ' on' : ''}${busy || jotting ? ' busy' : ''}`} data-testid="talk-btn" aria-pressed={hearing} disabled={busy || jotting}
           aria-label={hearing ? 'Stop listening' : 'Talk to your AI'} title={hearing ? 'Stop listening' : 'Talk to your AI'}
-          onClick={() => { hush(); if (hearing) mic.stop().catch(() => {}); else mic.start().catch(() => {}); }}><Mic size={26} strokeWidth={1.75} /></button>
-        {note && <div className={`talk-bubble${hearing || busy ? ' live' : ''}`} data-testid="talk-bubble" role="status">{note}</div>}
+          onClick={() => { hush(); primeAudio(); if (hearing) mic.stop().catch(() => {}); else mic.start().catch(() => {}); }}><Mic size={26} strokeWidth={1.75} /></button>}
+        {/* typing is one press away too: this opens the chat beside whatever is on screen */}
+        <button type="button" className="talk-type" data-testid="talk-type" aria-label="Type to your AI" title="Type to your AI" onClick={() => showPanel('chat')}><Keyboard size={20} strokeWidth={1.75} /></button>
+        {note && <div className={`talk-bubble${hearing || busy || jotting ? ' live' : ''}`} data-testid="talk-bubble" role="status">{note}</div>}
       </div>, document.body);
   }
   return (
@@ -279,6 +319,28 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
               <label><span>Your key for it</span><input data-testid="pdf-md-key" type="password" defaultValue={conv.key || ''} onBlur={(e) => saveConv({ ...conv, key: e.target.value.trim() })} /></label>
               <p className="set-note" data-testid="pdf-md-note">Keeps headings and tables, and reads scanned pages. {(conv.via || 'datalab') === 'datalab' ? 'On olmOCR-Bench, an independent test, Datalab reports its model scores about 86 out of 100. ' : ''}Each PDF you attach is sent to {CONVERTERS[conv.via || 'datalab']} to be converted. Turned off, Tyroflow reads the words itself on your device and sends nothing out.</p>
             </>)}
+            {!ask && voice && (<div className="voice-set" data-testid="voice-set">
+              <p className="set-head">Voice</p>
+              <p className="set-note" data-testid="voice-state">{voice.say || voice.hear
+                ? `A voice server is connected. ${voice.say ? `It speaks with ${voice.sayModel.split('/').pop()}${voice.voice ? ` (${voice.voice})` : ''}` : 'It does not speak'}${voice.hear ? ` and listens with ${voice.hearModel.split('/').pop()}.` : ' and does not listen.'} There is no time limit on either.`
+                : voice.down ? 'The voice server is not answering yet. If Tyroflow has just started it is still loading, which can take several minutes the first time. Until then this device\'s own voice and microphone are used.'
+                : 'No voice server is connected, so this device\'s own voice and microphone are used. A voice server sounds more natural and has no time limit: see "Voice" in the manual.'}</p>
+              {voice.say && (voice.engines || []).length > 1 && <label><span>Which kind of voice</span>
+                <select data-testid="voice-engine" value={voice.engine || ''} onChange={(e) => saveVoice({ engine: e.target.value })}>{!voice.engine && <option value="">Your own choice</option>}{voice.engines!.map((n) => <option key={n} value={n}>{n}</option>)}</select></label>}
+              {voice.say && voice.voices.length > 0 && <label><span>Which voice</span>
+                <select data-testid="voice-name" value={voice.voice} onChange={(e) => saveVoice({ voice: e.target.value })}>{voice.voices.map((n) => <option key={n} value={n}>{n}</option>)}</select></label>}
+              {voice.say && <label><span>How fast it talks</span>
+                <select data-testid="voice-speed" value={String(voice.speed || 1)} onChange={(e) => saveVoice({ speed: Number(e.target.value) })}><option value="0.85">Slower</option><option value="1">Normal</option><option value="1.15">Faster</option><option value="1.3">Fastest</option></select></label>}
+              {voice.say && <button type="button" className="quiet-row" data-testid="voice-test" onClick={() => { primeAudio(); sayAloud('This is the voice Tyroflow will use when it reads to you. It can keep going for as long as the answer is.'); }}><Volume2 size={14} strokeWidth={1.5} />Hear it</button>}
+              <details className="voice-more"><summary data-testid="voice-more">Use a different voice server</summary>
+                <label><span>Its address</span><input data-testid="voice-url" defaultValue={voice.url} placeholder="http://127.0.0.1:4318" onBlur={(e) => e.target.value.trim() !== voice.url && saveVoice({ url: e.target.value.trim() })} /></label>
+                <label><span>Model that speaks</span><input data-testid="voice-say-model" defaultValue={voice.sayModel} onBlur={(e) => e.target.value.trim() !== voice.sayModel && saveVoice({ sayModel: e.target.value.trim() })} /></label>
+                <label><span>Voice name</span><input data-testid="voice-name-text" defaultValue={voice.voice} onBlur={(e) => e.target.value.trim() !== voice.voice && saveVoice({ voice: e.target.value.trim() })} /></label>
+                <label><span>Model that listens</span><input data-testid="voice-hear-model" defaultValue={voice.hearModel} onBlur={(e) => e.target.value.trim() !== voice.hearModel && saveVoice({ hearModel: e.target.value.trim() })} /></label>
+                <label><span>Key (if it needs one)</span><input data-testid="voice-key" type="password" placeholder={voice.hasKey ? 'saved' : ''} onBlur={(e) => e.target.value.trim() && saveVoice({ key: e.target.value.trim() })} /></label>
+                <p className="set-note">Any server that speaks the common speech format works. Changing this changes it for every device that opens this Tyroflow. To switch a part off, leave its model empty.</p>
+              </details>
+            </div>)}
             {!ask && info.address && <label><span>Address for your phone or tablet</span><input readOnly value={info.address} data-testid="share-address" onFocus={(e) => e.target.select()} /></label>}
             {!ask && shareCode && <label><span>Passcode for your other devices</span><input readOnly value={shareCode} data-testid="share-code" onFocus={(e) => e.target.select()} /></label>}
             {!ask && shareCode && <button type="button" className="quiet-row" data-testid="new-code" onClick={newCode}><RefreshCw size={14} strokeWidth={1.5} />{sure ? 'Tap again to confirm: your other devices will need the new one' : 'Make a new passcode'}</button>}
@@ -302,6 +364,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
           </div>
         )}
         {fileNote && <p className="chat-note" data-testid="chat-file-note">{fileNote}</p>}
+        {(hearing || jotting || micNote) && <p className="chat-note mic" data-testid="chat-mic-note" role="status">{hearing ? 'Listening. Press the microphone again when you are done.' : jotting ? 'Writing down what you said…' : micNote}</p>}
         {reading && <p className="chat-reading" data-testid="chat-reading">Reading the file…</p>}
         {doc && <div className="chat-doc" data-testid="chat-doc"><FileText size={14} strokeWidth={1.75} /><span><strong>{doc.name}</strong><em>{doc.cut ? `The first ${DOC_MAX.toLocaleString()} of ${doc.chars.toLocaleString()} characters will be sent` : `${doc.chars.toLocaleString()} characters`}{doc.by ? `. Turned into Markdown by ${doc.by}` : ''}</em></span><button type="button" aria-label="Take the file off" data-testid="chat-doc-remove" onClick={() => setDoc(null)}><X size={12} strokeWidth={2} /></button></div>}
         {pic && <div className="chat-pic" data-testid="chat-pic"><img src={pic.thumb} alt="The picture you are about to send" /><button type="button" aria-label="Take the picture off" data-testid="chat-pic-remove" onClick={() => setPic(null)}><X size={12} strokeWidth={2} /></button></div>}
@@ -312,7 +375,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
           <input className="chat-input" data-testid="chat-input" value={text} onPaste={(e) => { const f = Array.from(e.clipboardData?.files || []).find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); takePic(f); } }} onChange={(e) => setText(e.target.value)} disabled={!ready || busy} placeholder={ready ? 'Type here' : 'Not connected'} aria-label="Message" />
           {mic && (
             <button type="button" ref={micRef} className={`speak mic${hearing ? ' on' : ''}`} data-testid="chat-mic" aria-label={hearing ? 'Stop listening' : 'Talk instead of typing'} aria-pressed={hearing}
-              onClick={() => { if (hearing) mic.stop().catch(() => {}); else mic.start().catch(() => {}); }}><Mic size={16} strokeWidth={1.5} /></button>
+              onClick={() => { primeAudio(); if (hearing) mic.stop().catch(() => {}); else mic.start().catch(() => {}); }}><Mic size={16} strokeWidth={1.5} /></button>
           )}
           <button type="submit" className="send" data-testid="chat-send" aria-label="Send" disabled={!ready || busy || (!text.trim() && !pic && !doc)}><ArrowUp size={16} strokeWidth={2} /></button>
         </form>

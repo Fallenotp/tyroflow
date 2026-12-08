@@ -9,7 +9,7 @@ import {
 import { createFreeLinesPlugin } from '@flowgram.ai/free-lines-plugin';
 import { LineLabel } from './line-card';
 import { createFreeSnapPlugin } from '@flowgram.ai/free-snap-plugin';
-import { Maximize, Plus, Minus, SquarePlus, Undo2, Redo2, Info, ChevronRight, X, ArrowRight, ArrowDown, ArrowDownRight } from 'lucide-react';
+import { Maximize, Plus, Minus, SquarePlus, Undo2, Redo2, Info, ChevronRight, X, ArrowRight, ArrowDown, ArrowDownRight , BroomSparkles } from 'lucide-react';
 import { Rectangle } from '@flowgram.ai/utils';
 import { useRecord, withEdits, startsFromSample } from './record';
 import '@flowgram.ai/free-layout-editor/index.css';
@@ -23,7 +23,9 @@ import './chart.css';
 import chart from './generated/chart.json';
 import { toSurface, NARROW } from './archify-bridge';
 import { Box } from './box';
-import { setSurface, registerApplier, applyOp, setOpen, useOpen, useSurface, setFileNote, useFileNote, registerFit } from './live';
+import { tidyPlaces } from './tidy';
+import { PlanningStrip } from './planning-strip';
+import { setSurface, registerApplier, applyOp, setOpen, useOpen, useSurface, setFileNote, useFileNote, registerFit, registerPan, sizeHeld } from './live';
 import { log, currentState, subscribe } from './record';
 
 const SIDES = ['left', 'right', 'top', 'bottom'] as const;
@@ -127,7 +129,8 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
         const l = Math.min(...j.nodes.map((n: any) => n.meta.position.x - (n.data?.w ?? 175) / 2)), r = Math.max(...j.nodes.map((n: any) => n.meta.position.x + (n.data?.w ?? 175) / 2));
         const t = Math.min(...j.nodes.map((n: any) => n.meta.position.y)), b = Math.max(...j.nodes.map((n: any) => n.meta.position.y + 110));
         const pad = Math.min(90, (box.current?.clientWidth || 800) * 0.07);
-        ctx.playground.config.fitView(new Rectangle(l - pad, t - pad, r - l + pad * 2, b - t + pad * 2 + 40), false, 0);
+        // room is left at the top for the planning strip
+        ctx.playground.config.fitView(new Rectangle(l - pad, t - pad - 70, r - l + pad * 2, b - t + pad * 2 + 40 + 70), false, 0);
         if (ctx.playground.config.config.zoom > 1.25) ctx.playground.config.updateConfig({ zoom: 1.25 });
         return;
       }
@@ -139,6 +142,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
   };
   const fitRef = useRef(fit); fitRef.current = fit;
   useEffect(() => { registerFit(() => fitRef.current()); return () => registerFit(null); }, []);
+  useEffect(() => { registerPan((dx, dy) => { const c = ctx.playground.config.config; ctx.playground.config.updateConfig({ scrollX: c.scrollX + dx, scrollY: c.scrollY + dy }); }, { get: () => ctx.playground.config.config.zoom || 1, set: (zoom) => ctx.playground.config.updateConfig({ zoom }) }); }, [ctx]);
   const lastW = useRef(0);
   const openRef = useRef<string | null>(null);
   const doneRef = useRef<string[]>(['plan:first']);
@@ -212,7 +216,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
         if (next !== (mode.current ?? 'wide')) arrangeRef.current(next);
         mode.current = next;
         box.current?.setAttribute('data-mode', next);
-        if (changed && !openRef.current) [60, 400].forEach((ms) => setTimeout(() => fitRef.current(), ms));
+        if (changed && !openRef.current && !sizeHeld()) [60, 400].forEach((ms) => setTimeout(() => fitRef.current(), ms));
       }, 150);
     });
     ro.observe(box.current);
@@ -262,6 +266,16 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
         // where the person put boxes. Kept apart for the wide chart and the single column.
         if (!!op.narrow !== (mode.current === 'narrow')) return false;
         (op.moves || []).forEach((m: any) => { const n = doc.getNode(m.id); if (n) n.getData(TransformData).update({ position: { x: m.x, y: m.y } }); });
+        if (op.tidy) {
+          // after a tidy-up every ordinary line leaves and arrives on the sides that face each other
+          const narrow = mode.current === 'narrow'; const j = doc.toJSON() as any; const p = new Map<string, any>(j.nodes.map((n: any) => [n.id, n.meta.position]));
+          j.edges.forEach((x: any) => {
+            if (x.data?.role === 'error') return; const a = p.get(x.sourceNodeID), b = p.get(x.targetNodeID); if (!a || !b) return;
+            const back = narrow ? b.y < a.y : b.x < a.x - 40;
+            x.sourcePortID = narrow ? (back ? 'out-right' : 'out-bottom') : back ? 'out-bottom' : 'out-right'; x.targetPortID = narrow ? (back ? 'in-right' : 'in-top') : back ? 'in-bottom' : 'in-left';
+          });
+          doc.linesManager.getAllLines().forEach((l) => l.dispose()); doc.fromJSON(j); paintLines(ctx);
+        }
         setSurface(doc.toJSON());
         return true;
       } else if (op.op === 'remove_box') {
@@ -315,6 +329,15 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
     return () => { registerApplier(null); clearTimeout(t); t2.forEach(clearTimeout); un(); drag.dispose(); };
   }, [ctx]);
 
+  // Tidy up: every step back to an even, readable spacing for the direction the chart is in. One Undo puts it back.
+  const tidy = () => {
+    setOpen(null);
+    const j = ctx.document.toJSON() as any; const narrow = mode.current === 'narrow';
+    const moves = tidyPlaces(j.nodes, j.edges, narrow); if (!moves.length) return;
+    const op = { op: 'move', moves, narrow, tidy: true };
+    log('chart.op', { op }); applyOp(op);
+    setTimeout(() => fit(), 80);
+  };
   const addBox = () => {
     const op = { op: 'add_box', id: `mine_${Date.now()}`, name: 'New idea', by: 'human' };
     log('chart.op', { op });
@@ -375,7 +398,15 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
     const dn = (ev: PointerEvent) => { at = { x: ev.clientX, y: ev.clientY, t: ev.target }; };
     const upp = (ev: PointerEvent) => {
       const s = at; at = null; const t = s?.t as HTMLElement; if (!t?.closest || Math.hypot(ev.clientX - s.x, ev.clientY - s.y) > 8) return;
-      if (t.closest('.drop, .box, .line-anchor, .corner, .mapkey, .plans, .shell-bar, .picked, .trail, .details-wrap, .steplist, .steps-btn')) return;
+      if (t.closest('.drop, .box, .line-anchor, .corner, .mapkey, .plans, .shell-bar, .picked, .trail, .details-wrap, .steplist, .steps-btn, .pstrip')) return;
+      // a press on an arrow itself (or within a finger's width of it) opens that handoff, the same as pressing its words
+      if (t.closest('.chart')) {
+        for (const [dx, dy] of [[0, 0], [7, 0], [-7, 0], [0, 7], [0, -7], [5, 5], [-5, 5], [5, -5], [-5, -5], [13, 0], [-13, 0], [0, 13], [0, -13], [9, 9], [-9, 9], [9, -9], [-9, -9]]) {
+          const el = document.elementFromPoint(ev.clientX + dx, ev.clientY + dy); const edge = el?.closest?.('.gedit-flow-activity-edge');
+          const words = edge && el!.closest('svg') ? edge.querySelector<HTMLElement>('.line-label') : null;
+          if (words) { if (words.getAttribute('aria-expanded') !== 'true') setTimeout(() => words.click(), 0); return; }
+        }
+      }
       close();
       if (t.closest('.chart') && !t.closest('[class*="gedit-selector-bounds"]')) {
         if (ctx.selection.selection.length) { ctx.selection.selection = []; setPicked(0); }
@@ -488,6 +519,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
           <li><i className="k-line green" />Green: sends an answer back</li>
           <li><i className="k-dot" />This handoff has no passing grade yet</li>
           <li><i className="k-band" />Steps that belong to the same part of the plan</li>
+          <li><i className="k-dir"><BroomSparkles size={13} strokeWidth={1.75} /></i>The broom button tidies the chart: every step evenly spaced, in order. Undo puts it back</li>
           <li><i className="k-dir">↘</i>The arrow button in the corner switches the chart between left to right, top to bottom, and automatic</li>
           <li><i className="k-in" />This step has more steps inside. Open it from its drop-down</li>
         </ul>
@@ -506,6 +538,9 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
       </button>
       <button aria-label="Add your own box" title="Add your own box" data-testid="add-box" onClick={addBox}>
         <SquarePlus size={18} strokeWidth={1.5} />
+      </button>
+      <button aria-label="Tidy up: space the steps evenly" title="Tidy up: space the steps evenly" data-testid="tidy" onClick={tidy}>
+        <BroomSparkles size={18} strokeWidth={1.5} />
       </button>
       <button aria-label={`Direction: ${flow === 'auto' ? 'chosen by the width of the screen' : flow === 'down' ? 'top to bottom' : 'left to right'}. Click to change`} title={`Direction: ${flow === 'auto' ? 'automatic' : flow === 'down' ? 'top to bottom' : 'left to right'}. Click to change`} data-testid="flow" data-flow={flow} onClick={cycleFlow}>
         {flow === 'auto' ? <ArrowDownRight size={18} strokeWidth={1.5} /> : flow === 'down' ? <ArrowDown size={18} strokeWidth={1.5} /> : <ArrowRight size={18} strokeWidth={1.5} />}
@@ -528,6 +563,7 @@ export const Editor = () => {
   return (
     <FreeLayoutEditorProvider {...props}>
       <div className="chart" ref={box} data-testid="chart">
+        <PlanningStrip />
         <EditorRenderer className="chart-surface" />
         <Surface box={box} />
       </div>

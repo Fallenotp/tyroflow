@@ -3,7 +3,7 @@
 // the same way T3 Code and Orca do it: by driving the agent program already signed in on this computer.
 import http from 'node:http';
 import { spawn } from 'node:child_process';
-import { readFile, appendFile, mkdir, writeFile, readdir } from 'node:fs/promises';
+import { readFile, appendFile, mkdir, writeFile, readdir , stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { extname, join, normalize, dirname, basename, sep, resolve as full } from 'node:path';
@@ -115,12 +115,12 @@ async function pdfToMarkdown({ name, data, via, key }) {
     return { ok: false, error: 'it took too long' };
   } catch (e) { return { ok: false, error: e?.name === 'TimeoutError' ? 'it took too long' : 'it could not be reached' }; }
 }
-async function askOther({ message, context, history, provider, image }) {
+async function askOther({ message, context, history, provider, image, bare }) {
   try {
     const res = await fetch(provider.baseUrl.replace(/\/+$/, '') + '/chat/completions', {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...(provider.key ? { authorization: `Bearer ${provider.key}` } : {}) },
-      body: JSON.stringify({ model: provider.model, messages: [{ role: 'system', content: `${RULES}\n\n${context || ''}` }, ...(Array.isArray(history) ? history.slice(-6) : []), { role: 'user', content: image ? [{ type: 'text', text: message }, { type: 'image_url', image_url: { url: image } }] : message }] }),
+      body: JSON.stringify({ model: provider.model, messages: [{ role: 'system', content: bare ? 'Answer exactly as asked, briefly.' : `${RULES}\n\n${context || ''}` }, ...(Array.isArray(history) ? history.slice(-6) : []), { role: 'user', content: image ? [{ type: 'text', text: message }, { type: 'image_url', image_url: { url: image } }] : message }] }),
     });
     const j = await res.json();
     if (!res.ok) return { ok: false, error: (j.error && (j.error.message || j.error)) || `The model answered with an error (${res.status}).` };
@@ -132,6 +132,64 @@ async function askOther({ message, context, history, provider, image }) {
 // The chart, written back as an Archify file (one per plan) and checked by Archify's own validator when it is on this computer.
 import { existsSync } from 'node:fs';
 const PLANS = join(LOG, '..', 'plans');
+// Voice. Optional: a speech server on this computer or your own network that speaks the common format
+// (POST /v1/audio/speech and POST /v1/audio/transcriptions). The page never talks to it directly; it asks the helper,
+// so the phone and tablet get the same voice through the one private address. Settings live beside the record.
+const VOICE_FILE = join(LOG, '..', 'voice.json');
+let VOICE = { url: (process.env.VOICE_URL || '').replace(/\/+$/, ''), key: process.env.VOICE_KEY || '', sayModel: process.env.VOICE_SAY_MODEL || '', voice: process.env.VOICE_NAME || '', hearModel: process.env.VOICE_HEAR_MODEL || '', voices: (process.env.VOICE_NAMES || '').split(',').map((x) => x.trim()).filter(Boolean), speed: Number(process.env.VOICE_SPEED || 1) || 1 };
+// If the voice server that comes with Tyroflow has been set up (voice/setup-voice.sh), it is used without any settings.
+const VOICE_HOME = process.env.VOICE_HOME || join(ROOT, '..', '..', 'voice');
+let ENGINES = [];
+try {
+  const kit = JSON.parse(await readFile(join(VOICE_HOME, 'voice.json'), 'utf8'));
+  ENGINES = (Array.isArray(kit.engines) ? kit.engines : []).filter((e) => e && e.sayModel).map((e) => ({ label: String(e.label || e.sayModel), sayModel: String(e.sayModel), voice: String(e.voice || ''), voices: Array.isArray(e.voices) ? e.voices.map(String) : [] }));
+  const set = await stat(join(VOICE_HOME, '.venv')).then(() => true, () => false);
+  if (set && !VOICE.url) VOICE = { ...VOICE, url: `http://127.0.0.1:${Number(process.env.VOICE_PORT || kit.port) || 4318}`, hearModel: VOICE.hearModel || String(kit.hearModel || ''), ...(VOICE.sayModel || !ENGINES[0] ? {} : { sayModel: ENGINES[0].sayModel, voice: ENGINES[0].voice, voices: ENGINES[0].voices }) };
+} catch {}
+try { VOICE = { ...VOICE, ...JSON.parse(await readFile(VOICE_FILE, 'utf8')) }; } catch {}
+// Is the voice server answering right now? Asked at most every few seconds. While it is not, the page uses the device's own voice.
+let upAt = 0, up = false;
+const voiceUp = async () => {
+  if (!VOICE.url) return false;
+  if (Date.now() - upAt < (up ? 15000 : 4000)) return up;
+  up = await fetch(`${VOICE.url}/v1/models`, { headers: voiceHeaders(), signal: AbortSignal.timeout(1500) }).then((r) => r.status < 500, () => false); upAt = Date.now(); return up;
+};
+const voiceAbout = async () => { const on = await voiceUp(); return { ok: true, say: on && !!VOICE.sayModel, hear: on && !!VOICE.hearModel, down: !!VOICE.url && !on, url: VOICE.url, sayModel: VOICE.sayModel, voice: VOICE.voice, voices: VOICE.voices || [], hearModel: VOICE.hearModel, speed: VOICE.speed || 1, hasKey: !!VOICE.key, engines: ENGINES.map((e) => e.label), engine: ENGINES.find((e) => e.sayModel === VOICE.sayModel)?.label || '' }; };
+const voiceHeaders = () => (VOICE.key ? { authorization: `Bearer ${VOICE.key}` } : {});
+const setVoice = async (j) => {
+  const str = (v, max = 300) => String(v ?? '').trim().slice(0, max);
+  const next = { ...VOICE };
+  if ('url' in j) { const u = str(j.url).replace(/\/+$/, ''); if (u && !/^https?:\/\//i.test(u)) return { ok: false, error: 'The address must start with http:// or https://' }; next.url = u; }
+  for (const k of ['sayModel', 'voice', 'hearModel']) if (k in j) next[k] = str(j[k]);
+  if ('key' in j) next.key = str(j.key, 500);
+  if (typeof j.engine === 'string') { const e = ENGINES.find((x) => x.label === j.engine); if (e) { next.sayModel = e.sayModel; next.voice = e.voice; next.voices = e.voices; } }
+  if ('speed' in j) next.speed = Math.min(2, Math.max(0.5, Number(j.speed) || 1));
+  if (Array.isArray(j.voices)) next.voices = j.voices.map((v) => str(v, 80)).filter(Boolean).slice(0, 80);
+  VOICE = next; upAt = 0;
+  try { await mkdir(join(LOG, '..'), { recursive: true }); await writeFile(VOICE_FILE, JSON.stringify(VOICE, null, 2) + '\n'); } catch {}
+  return voiceAbout();
+};
+// Text in, sound out. One piece of text at a time; the page sends a long reply as a run of pieces so the first one plays at once.
+const voiceSay = async (text, voice) => {
+  const r = await fetch(`${VOICE.url}/v1/audio/speech`, { method: 'POST', headers: { 'content-type': 'application/json', ...voiceHeaders() }, body: JSON.stringify({ model: VOICE.sayModel, input: text, voice: voice || VOICE.voice || undefined, speed: VOICE.speed || 1, response_format: 'wav' }), signal: AbortSignal.timeout(180000) });
+  if (!r.ok) throw new Error(`voice ${r.status}`);
+  return { bytes: Buffer.from(await r.arrayBuffer()), type: r.headers.get('content-type') || 'audio/wav' };
+};
+// Sound in, words out. No length limit of its own: the recording is sent whole.
+const voiceHear = async (bytes, type) => {
+  const form = new FormData();
+  form.append('file', new Blob([bytes], { type: type || 'audio/wav' }), /mp4|m4a/.test(type) ? 'speech.m4a' : /webm/.test(type) ? 'speech.webm' : 'speech.wav');
+  form.append('model', VOICE.hearModel); form.append('response_format', 'json');
+  const r = await fetch(`${VOICE.url}/v1/audio/transcriptions`, { method: 'POST', headers: voiceHeaders(), body: form, signal: AbortSignal.timeout(600000) });
+  if (!r.ok) throw new Error(`voice ${r.status}`);
+  const raw = await r.text();
+  // most servers answer {"text": "..."}; some answer one JSON line per piece, or plain words
+  try { const j = JSON.parse(raw); return String(j.text ?? (Array.isArray(j.segments) ? j.segments.map((s) => s.text).join(' ') : '')).trim(); } catch {}
+  const parts = raw.split('\n').map((l) => { try { return JSON.parse(l.replace(/^data:\s*/, '')); } catch { return null; } }).filter(Boolean);
+  if (parts.length) { const whole = [...parts].reverse().find((x) => typeof x.text === 'string' && !('accumulated' in x)); return String((parts.at(-1).accumulated ?? whole?.text ?? parts.map((x) => x.text || '').join(' ')) || '').trim(); }
+  return raw.trim();
+};
+const readBytes = async (req, max) => { const parts = []; let n = 0; for await (const c of req) { n += c.length; if (n > max) throw new TooBig(); parts.push(c); } return Buffer.concat(parts); };
 const ARCHIFY = process.env.ARCHIFY_BIN || join(ROOT, '..', '..', 'refs', 'archify', 'archify', 'bin', 'archify.mjs');
 async function saveChart({ plan, doc }) {
   const file = join(PLANS, `${String(plan || 'first').replace(/[^a-zA-Z0-9_-]/g, '')}.workflow.json`);
@@ -152,10 +210,10 @@ async function withPicture(image) {
   await writeFile(file, Buffer.from(m[2], 'base64'));
   return file;
 }
-function ask({ message, context, sessionId, model, settings, connections, picture }) {
+function ask({ message, context, sessionId, model, settings, connections, picture, bare }) {
   return new Promise((resolve) => {
     // with a picture, the AI is allowed one tool: reading that file
-    const args = ['-p', picture ? `${message}\n\n(The person attached a picture. Look at it first with the Read tool: ${picture})` : message, '--output-format', 'json', '--tools', picture ? 'Read' : '', ...(picture ? ['--allowedTools', 'Read'] : []), '--append-system-prompt', `${RULES}\n\n${context || ''}`];
+    const args = ['-p', picture ? `${message}\n\n(The person attached a picture. Look at it first with the Read tool: ${picture})` : message, '--output-format', 'json', '--tools', picture ? 'Read' : '', ...(picture ? ['--allowedTools', 'Read'] : []), ...(bare ? [] : ['--append-system-prompt', `${RULES}\n\n${context || ''}`])];
     // which of the person's own settings load: '' = none (cheapest), 'user' = their skills and CLAUDE.md
     args.push('--setting-sources', settings || '');
     // the person's connected tool servers are the biggest startup cost (measured: about 209,000 tokens with, about 3,500 without)
@@ -224,6 +282,25 @@ const route = async (req, res, send) => {
   if (req.url === '/api/chart' && req.method === 'POST') {
     const body = await read(req, 2 * 1024 * 1024);
     try { return send(200, JSON.stringify(await saveChart(JSON.parse(body)))); } catch (e) { return send(200, JSON.stringify({ ok: false, error: String(e.message || e) })); }
+  }
+  if (req.url === '/api/voice' && req.method === 'GET') return send(200, JSON.stringify(await voiceAbout()));
+  if (req.url === '/api/voice' && req.method === 'POST') {
+    let j; try { j = JSON.parse(await read(req, 64 * 1024)); } catch { return send(400, JSON.stringify({ ok: false, error: 'Bad request' })); }
+    return send(200, JSON.stringify(await setVoice(j || {})));
+  }
+  if (req.url === '/api/voice/say' && req.method === 'POST') {
+    let j; try { j = JSON.parse(await read(req, 64 * 1024)); } catch { return send(400, JSON.stringify({ ok: false, error: 'Bad request' })); }
+    const text = String(j?.text || '').trim().slice(0, 4000);
+    if (!text || !(await voiceAbout()).say) return send(200, JSON.stringify({ ok: false, error: 'No voice is set up.' }));
+    try { const a = await voiceSay(text, typeof j.voice === 'string' ? j.voice.slice(0, 80) : ''); return send(200, a.bytes, /^audio\//.test(a.type) ? a.type.split(';')[0] : 'audio/wav'); }
+    catch { return send(200, JSON.stringify({ ok: false, error: 'The voice did not answer.' })); }
+  }
+  if (req.url === '/api/voice/hear' && req.method === 'POST') {
+    if (!(await voiceAbout()).hear) return send(200, JSON.stringify({ ok: false, error: 'No listening is set up.' }));
+    const bytes = await readBytes(req, 96 * 1024 * 1024);
+    if (bytes.length < 200) return send(200, JSON.stringify({ ok: true, text: '' }));
+    try { return send(200, JSON.stringify({ ok: true, text: await voiceHear(bytes, String(req.headers['content-type'] || 'audio/wav').split(';')[0]) })); }
+    catch { return send(200, JSON.stringify({ ok: false, error: 'Could not make out the recording.' })); }
   }
   if (req.url === '/api/pdf' && req.method === 'POST') {
     let j; try { j = JSON.parse(await read(req)); } catch { return send(400, JSON.stringify({ ok: false, error: 'Bad request' })); }

@@ -2,6 +2,7 @@
 // Everything the panels show is rebuilt by replaying the log. Plain code; no AI reads or writes this.
 import { useSyncExternalStore } from 'react';
 import { cap, api } from './claude-runtime';
+import { startPlanning, type Planning } from './planning';
 
 export type Ev = { t: number; type: string; [k: string]: any };
 export type Contract = { goal?: string; grade?: string; onFail?: string; [k: string]: string | undefined };
@@ -36,10 +37,12 @@ export type State = {
   pins: Record<string, string[]>;
   notes: Note[];
   pointer: { kind: 'box' | 'line' | 'text'; id: string; label: string } | null;
+  planning: Record<string, Planning>;   // where each plan is on the planning path, by the plan's top-level id
+  switches: Record<string, boolean>;    // extra checks the person has switched on
   rewinds: { k: string; before: string; t: number }[];
 };
 const KEY = 'flowchart.log';
-const empty = (): State => ({ plans: [{ id: 'first', name: 'Sample plan' }], current: 'first', undone: [], opKeys: [], undoneKeys: [], checks: {}, edits: {}, words: {}, fields: DEFAULT_FIELDS, panelNames: {}, panelText: {}, ops: [], chat: [], session: null, sessionAt: 0, contracts: {}, pins: {}, notes: [], pointer: null, rewinds: [] });
+const empty = (): State => ({ plans: [{ id: 'first', name: 'Sample plan' }], current: 'first', undone: [], opKeys: [], undoneKeys: [], checks: {}, edits: {}, words: {}, fields: DEFAULT_FIELDS, panelNames: {}, panelText: {}, ops: [], chat: [], session: null, sessionAt: 0, contracts: {}, pins: {}, notes: [], pointer: null, rewinds: [], planning: {}, switches: {} });
 
 // A copied plan starts with everything its original had at the moment of copying, then goes its own way.
 // Going back in History hides everything after a point; nothing is erased, so it can be brought back.
@@ -81,6 +84,18 @@ export function replay(events: Ev[]): State {
   // panel names are the same whichever plan is open
   for (const e of events) if (e.type === 'fields.set' && Array.isArray(e.fields)) s.fields = e.fields;
   for (const e of events) if (e.type === 'panel.name') { if (e.name) s.panelNames[e.id] = e.name; else delete s.panelNames[e.id]; }
+  // the planning path belongs to a whole plan (not to the steps inside one step), and the extra-check switches to the person
+  for (const e of events) {
+    if (e.type === 'planning.switch') s.switches[e.id] = !!e.on;
+    else if (e.type.startsWith('planning.') && e.plan) {
+      const p = (s.planning[e.plan] ??= startPlanning());
+      if (e.type === 'planning.step') p.step = Math.max(1, Math.min(19, Number(e.step) || 1));
+      else if (e.type === 'planning.short') p.short = !!e.short;
+      else if (e.type === 'planning.offer') { if (!p.offered[e.id]) p.offered[e.id] = 'asked'; }
+      else if (e.type === 'planning.answer') p.offered[e.id] = e.yes ? 'yes' : 'no';
+      else if (e.type === 'planning.gate') p.gated = true;
+    }
+  }
   // everything else belongs to one plan; only the open plan's actions are replayed
   const sc = scope(events, current); s.rewinds = sc.rewinds;
   for (let i = 0; i < events.length; i++) {
@@ -223,3 +238,7 @@ export const stateBefore = (k: string): State | null => {
   return s.current === state.current ? s : replay([...upTo, { t: 0, type: 'plan.open', id: state.current }]);
 };
 export const startsFromSample = (id: string): boolean => { let p = state.plans.find((x) => x.id === id); for (let g = 0; p?.from && g < 50; g++) p = state.plans.find((x) => x.id === p!.from); return (p?.id ?? id) === 'first'; };
+
+// The top-level plan a plan belongs to (a step's own inner steps are plans too; the planning path is kept on the outermost one).
+export const topOf = (s: State, id = s.current): string => { const p = s.plans.find((x) => x.id === id); return p?.parent ? topOf(s, p.parent) : id; };
+export const planningOf = (s: State): Planning => s.planning[topOf(s)] || startPlanning();

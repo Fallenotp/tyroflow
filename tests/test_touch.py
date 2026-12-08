@@ -13,6 +13,9 @@ try:
     b=p.chromium.launch()
     # ---------- desktop: trackpad and mouse
     pg=b.new_page(viewport={"width":1400,"height":820}, color_scheme="dark"); pg.on("pageerror", lambda e: errs.append(str(e)[:200])); pg.goto(URL); pg.wait_for_timeout(3200); T=lambda s: pg.locator(f'[data-testid="{s}"]')
+    def press(n):   # pressing a step now opens its panel beside the chart and puts the chat aside; these checks want the chat back
+        T("box-"+n).click(); pg.wait_for_timeout(750)
+        if T("chat-input").count()==0: T("btn-chat").click(); pg.wait_for_timeout(300)
     T("btn-chat").click(); pg.wait_for_timeout(1200)
     a=bx(pg,"Your idea"); pg.mouse.move(700,650); pg.mouse.wheel(150,0); pg.wait_for_timeout(300); c=bx(pg,"Your idea")
     ok("desktop: sliding two fingers sideways on a trackpad moves the chart sideways", c[0]==a[0]-150 and c[1]==a[1])
@@ -98,7 +101,9 @@ try:
     q=bx(pg,"Build a step"); ck=bx(pg,"Check it"); drag(q[0]+30,q[1]+15,q[0]+30,q[1]+95)
     ok("tablet: dragging one picked box with a finger moves them all", abs(bx(pg,"Build a step")[1]-q[1]-80)<25 and abs(bx(pg,"Check it")[1]-ck[1]-80)<25)
     touch("touchStart",[(900,120)]); pg.wait_for_timeout(60); touch("touchEnd",[]); pg.wait_for_timeout(400); ok("tablet: a tap on empty space lets go of the pick", T("picked").count()==0)
-    y=bx(pg,"Your idea"); touch("touchStart",[(y[0]+30,y[1]+15)]); pg.wait_for_timeout(60); touch("touchEnd",[]); pg.wait_for_timeout(500)
+    y=bx(pg,"Your idea"); touch("touchStart",[(y[0]+30,y[1]+15)]); pg.wait_for_timeout(60); touch("touchEnd",[]); pg.wait_for_timeout(1100)
+    ok("tablet: a quick tap on a box opens that step beside the chart", T("details").locator("h1").inner_text()=="Your idea" and T("chat-input").count()==0)
+    T("talk-type").tap(); pg.wait_for_timeout(700)
     ok("tablet: a quick tap on a box still points the chat at it", "Your idea" in T("pointer").inner_text())
     cx.close()
 

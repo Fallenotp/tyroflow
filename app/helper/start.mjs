@@ -43,6 +43,13 @@ if (!flags.includes('--no-share') && !process.env.TAILSCALE_OFF) {
 if (address) process.env.PUBLIC_URL = address;
 process.env.PORT = String(PORT);
 
+// 2b) the voice, if it has been set up beside Tyroflow (voice/setup-voice.sh). It keeps running after this window closes.
+const VOICE_HOME = process.env.VOICE_HOME || join(APP, '..', 'voice');
+let voiceNote = '';
+if (process.platform !== 'win32' && !process.env.VOICE_URL && existsSync(join(VOICE_HOME, '.venv')) && existsSync(join(VOICE_HOME, 'run-voice.sh'))) {
+  try { spawn('sh', [join(VOICE_HOME, 'run-voice.sh')], { stdio: 'ignore', detached: true }).on('error', () => {}).unref(); voiceNote = 'Voice: starting. The first time it can take several minutes; until then your device\'s own voice is used.'; } catch {}
+}
+
 // 3) the helper (Node's own technical notes are kept out of the window: they mean nothing to the person starting it)
 process.removeAllListeners('warning'); process.on('warning', () => {});
 await import('./server.mjs');
@@ -57,6 +64,7 @@ if (address) {
 } else {
   say('  Phone and tablet: install Tailscale on this computer and on them, sign in, then start Tyroflow again.');
 }
+if (voiceNote) say(`  ${voiceNote}`);
 if (health.latest) say(`\n  A newer Tyroflow is out (${health.latest}). You have ${health.version}.`);
 say('\n  Leave this window open while you use Tyroflow. Close it to stop.');
 

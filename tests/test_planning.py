@@ -1,0 +1,82 @@
+"""The planning strip: five words over nineteen steps, extra checks off until switched on, and only the current step told to the AI."""
+import subprocess, time, os, shutil, sys, json
+from playwright.sync_api import sync_playwright
+ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+D="/tmp/tyro-planning"; shutil.rmtree(D, ignore_errors=True); os.makedirs(D)
+for f in ("/tmp/fake_claude_gate.txt",):
+    if os.path.exists(f): os.remove(f)
+env=dict(os.environ, CLAUDE_BIN=os.path.join(ROOT,"tests/fake_claude.sh"), PORT="4505", LOG_FILE=D+"/record.ndjson")
+srv=subprocess.Popen(["node",os.path.join(ROOT,"app/helper/server.mjs")],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1.5)
+res=[]
+def ok(name,c): res.append(bool(c)); print(("ok   " if c else "FAIL ")+name)
+args=lambda: open("/tmp/fake_claude_args.txt").read()
+ev=lambda: [json.loads(x) for x in open(D+"/record.ndjson") if x.strip()]
+try:
+  with sync_playwright() as p:
+    b=p.chromium.launch(); pg=b.new_page(viewport={"width":1300,"height":900}); errs=[]; pg.on("pageerror", lambda e: errs.append(str(e)))
+    pg.goto("http://127.0.0.1:4505/"); pg.wait_for_timeout(3500); T=lambda s: pg.locator(f'[data-testid="{s}"]')
+    words=[x.strip() for x in T("pstrip").locator("ol button").all_inner_texts()]
+    ok("the strip shows the five words, in order", words==["Understand","Find","Design","Plan","Check"])
+    ok("it starts on Understand, step 1", T("stage-Understand").get_attribute("aria-current")=="step" and "Step 1 of 19: Say your idea" in T("pstrip-now").inner_text())
+    ok("the strip covers no step and no corner button", pg.evaluate("""()=>{const s=document.querySelector('.pstrip ol').getBoundingClientRect();const hit=(a,b)=>!(a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top);return ![...document.querySelectorAll('.box, .corner, .steps-btn, .trail')].some(e=>hit(s,e.getBoundingClientRect()))}"""))
+    pg.screenshot(path=D+"/strip.png")
+    T("chat-input").fill("I want an app for my bakery"); T("chat-send").click(); pg.wait_for_timeout(2500)
+    a=args()
+    ok("the AI is told the step the person is on", 'Planning path: step 1 of 19, "Say your idea"' in a)
+    ok("and how to move the path on", '"op":"plan_step","to":2' in a)
+    line=[l for l in a.split("\n") if l.startswith("Planning path:")][0]
+    ok("in a short line, not the whole method", len(line)<900 and "Hard questions" not in line and "Split into phases" not in a)
+    T("chat-input").fill("the idea is clear now"); T("chat-send").click(); pg.wait_for_timeout(2500)
+    ok("when the AI says a step is done the strip moves on", T("stage-Find").get_attribute("aria-current")=="step" and "Step 4 of 19" in T("pstrip-now").inner_text())
+    ok("the part that is finished gets a tick", "done" in T("stage-Understand").get_attribute("class"))
+    ok("an extra check the AI suggests shows as a card with Yes and Not now", T("offer-safety").is_visible() and T("offer-yes-safety").count()==1 and T("offer-no-safety").count()==1)
+    pg.screenshot(path=D+"/offer.png")
+    T("offer-no-safety").click(); pg.wait_for_timeout(400)
+    ok("Not now takes the card away and leaves the check off", T("offer-safety").count()==0 and not any(e["type"]=="planning.switch" for e in ev()))
+    # the card behind a word
+    T("stage-Design").click(); pg.wait_for_timeout(400)
+    card=T("stage-card").inner_text()
+    ok("pressing a word lists the steps behind it in plain words", all(x in card for x in ["Draw the design","Extra looks","Head off design mistakes","A second opinion"]))
+    boxes=[T(f"check-{c}") for c in ["trades","specialists","numbers","money","safety","otherways"]]
+    ok("the six extra design checks are there, all off", all(x.count()==1 and not x.is_checked() for x in boxes))
+    pg.screenshot(path=D+"/card.png")
+    T("check-money").check(); pg.wait_for_timeout(300)
+    ok("switching one on is kept", any(e["type"]=="planning.switch" and e["id"]=="money" and e["on"] for e in ev()))
+    T("pstep-9").click(); pg.wait_for_timeout(2500)
+    ok("pressing a step in the card goes to it", T("stage-Design").get_attribute("aria-current")=="step")
+    T("stage-close").click(); pg.wait_for_timeout(300)
+    ok("the strip then says which step", "Step 9 of 19: Extra looks" in T("pstrip-now").inner_text())
+    T("chat-input").fill("carry on"); T("chat-send").click(); pg.wait_for_timeout(2500); a=args()
+    ok("at that step the AI is told the check that is switched on", "Switched on for this step: estimate what it costs" in a)
+    ok("and not the ones that are off", "professions that would normally" not in a)
+    # the small AI: how deep to go
+    pg.wait_for_timeout(2500)
+    g=open("/tmp/fake_claude_gate.txt").read() if os.path.exists("/tmp/fake_claude_gate.txt") else ""
+    ok("reaching the design asks the small AI once how deep to go", "A beginner is planning this project" in g and "haiku" in g)
+    ok("that question does not carry the drawing rules", "CHART:" not in g and len(g)<4000)
+    ok("its answer picks the short path", any(e["type"]=="planning.short" and e["short"] for e in ev()))
+    ok("and suggests checks as cards, skipping ones already on or unknown", T("offer-risk").is_visible() and T("offer-money").count()==0 and T("offer-nonsense").count()==0)
+    T("offer-yes-risk").click(); pg.wait_for_timeout(400)
+    ok("Yes switches that check on", any(e["type"]=="planning.switch" and e["id"]=="risk" and e["on"] for e in ev()) and T("offer-risk").count()==0)
+    n=len([e for e in ev() if e["type"]=="planning.gate"]); T("chat-input").fill("ok"); T("chat-send").click(); pg.wait_for_timeout(3000)
+    ok("the small AI is not asked again on its own", len([e for e in ev() if e["type"]=="planning.gate"])==n==1)
+    T("stage-Check").click(); pg.wait_for_timeout(400)
+    ok("the Check card shows the short path is on and the safety check is on", T("path-short").is_checked() and T("check-risk").is_checked())
+    ok("on the short path the optional steps are marked as skipped", "skipped on the short path" in T("stage-card").inner_text())
+    T("stage-close").click()
+    pg.reload(); pg.wait_for_timeout(3500)
+    ok("where you are is kept after reopening", "Step 9 of 19" in T("pstrip-now").inner_text())
+    # a new plan starts at the beginning
+    T("btn-plans").click(); pg.wait_for_timeout(400); T("plan-new-name").fill("Second idea"); T("plan-new").click(); pg.wait_for_timeout(1500)
+    ok("a new plan starts at step 1", "Step 1 of 19" in T("pstrip-now").inner_text())
+    ok("no page errors", not errs); print(errs[:2])
+    ph=b.new_page(viewport={"width":390,"height":844}); ph.goto("http://127.0.0.1:4505/"); ph.wait_for_timeout(3500)
+    r=ph.locator('.pstrip ol').bounding_box()
+    ok("on a phone all five words fit across the screen", r["x"]>=0 and r["x"]+r["width"]<=390 and ph.locator('[data-testid="stage-Check"]').is_visible())
+    ph.locator('[data-testid="stage-Plan"]').click(); ph.wait_for_timeout(400)
+    c=ph.locator('[data-testid="stage-card"]').bounding_box()
+    ok("and the card fits the phone screen", c["x"]>=0 and c["x"]+c["width"]<=390)
+    ph.screenshot(path=D+"/phone.png")
+    b.close()
+finally: srv.terminate()
+print(f"{sum(res)}/{len(res)} passed"); sys.exit(0 if all(res) else 1)

@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { Speak } from './speak';
 import { log, useRecord } from './record';
-import { useOpen, setOpen, isPhone, applyOp, useSurface, useKeepInView, showPanel, askChat } from './live';
+import { useOpen, setOpen, isPhone, applyOp, useSurface, useKeepInView, showPanel, askChat , focusStep } from './live';
 
 const ICONS: Record<string, any> = {
   person: User, clock: Clock, flag: Flag, start: Play, active: Play, waiting: Hourglass, decision: GitBranch,
@@ -55,7 +55,12 @@ export function Box({ data }: { data: any }) {
   const wordsOf = (x: any) => rec.words[x.data?.id] ?? x.data?.label ?? '';
   const ins = (surface.edges || []).filter((x: any) => x.targetNodeID === id), outs = (surface.edges || []).filter((x: any) => x.sourceNodeID === id);
   const point = () => log('point', { kind: 'box', id, label: data?.label });
-  const edit = () => { setOpen(`edit:${id}`); point(); };
+  // Pressing a step (not its "?" and not its pencil) opens its panel beside the chart. It waits a moment so that a
+  // double press, which edits the step, is not thrown off by the screen rearranging under the finger.
+  const later = useRef<any>(null);
+  const downAt = useRef({ x: 0, y: 0 });
+  const show = (ms = 270) => { point(); clearTimeout(later.current); later.current = setTimeout(() => focusStep(), ms); };
+  const edit = () => { clearTimeout(later.current); setOpen(`edit:${id}`); point(); };
   const explain = () => { point(); setOpen(null); showPanel('chat'); askChat('Explain this step for me in plain English and put the explanation on the step.', 'how'); };
   const spoken = `${data?.label}. ${explanation} ${data?.how ? `How it works: ${data.how} ` : ''}${data?.watch ? `Watch out for: ${data.watch} ` : ''}` +
     (ins.length ? `It receives ${ins.map((x: any) => `${wordsOf(x) || 'something'} from ${nameOf(x.sourceNodeID)}`).join(', and ')}. ` : '') +
@@ -91,6 +96,7 @@ export function Box({ data }: { data: any }) {
       s.nodes.forEach(({ n, p }: any) => n.getData(TransformData).update({ position: { x: p.x + dx / z, y: p.y + dy / z } }));
     };
     const up = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') touch.current.end = Date.now();   // the click a finger leaves behind is never a second press
       if (!s || e.pointerId !== s.id) return; clearTimeout(press.current);
       const was = s; s = null; touch.current.end = Date.now();
       if (was.moved) {
@@ -105,7 +111,7 @@ export function Box({ data }: { data: any }) {
       if ((cctx.selection.selection as any[]).length > 1) cctx.selection.selection = [node] as any;   // a tap on one box lets go of a picked group
       if (now - lastTap.current < 380) { lastTap.current = 0; edit(); return; }
       lastTap.current = now;
-      if (isPhone()) { setOpen(open ? null : `box:${id}`); point(); } else point();
+      if (isPhone()) { setOpen(open ? null : `box:${id}`); point(); } else show(400);   // a finger gets the whole double-tap window
     };
     box.addEventListener('touchstart', stop, { passive: true });
     box.addEventListener('pointerdown', down); box.addEventListener('pointermove', move); box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
@@ -120,7 +126,9 @@ export function Box({ data }: { data: any }) {
         className={`box kind-${data?.kind ?? 'external'}${human ? ' human' : ''}${pointed ? ' pointed' : ''}${data?.shape === 'decision' ? ' decision' : ''}`} data-shape={data?.shape || 'step'} data-status={data?.status || 'todo'}
         data-testid={`box-${data?.label}`} data-lane={data?.lane || ''}
         data-node-id={id}
-        onClick={() => { if (Date.now() - touch.current.end < 700) return; phone ? toggle() : point(); }}
+        onMouseDownCapture={(e) => { downAt.current = { x: e.clientX, y: e.clientY }; }}
+        onClick={(e) => { if (Date.now() - touch.current.end < 700) return; if (Math.hypot(e.clientX - downAt.current.x, e.clientY - downAt.current.y) > 6) { point(); return; }   // the end of a drag is not a press
+          phone ? toggle() : show(); }}
         onDoubleClick={() => { if (Date.now() - touch.current.end < 700) return; edit(); }}
       >
         {Icon && <Icon className="box-icon" size={16} strokeWidth={1.5} aria-hidden />}

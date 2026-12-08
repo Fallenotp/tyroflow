@@ -409,3 +409,57 @@ html, body { position: fixed; inset: 0; overflow: hidden; width: 100%; height: 1
 @media (min-width: 700px) { body.has-talk .steps-btn { left: 88px; } }
 @media (max-width: 699px) { .talkfloat { bottom: calc(146px + env(safe-area-inset-bottom)); } }
 .steps-btn { z-index: 23; }
+
+/* ---- voice settings ---- */
+.voice-set { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
+.chat-set .set-head { margin: 4px 0 0; font-size: 13px; font-weight: 800; }
+.voice-more summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--accent); padding: 6px 0; }
+.voice-more[open] { display: flex; flex-direction: column; gap: 10px; }
+.chat-note.mic { color: var(--muted); }
+
+.details header .details-tools { display: flex; align-items: center; gap: 6px; flex: none; }
+
+/* ---- the planning strip: five words across the top of the chart ---- */
+.pstrip { position: absolute; z-index: 20; top: 10px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 20px); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+.pstrip > * { pointer-events: auto; }
+.pstrip ol { list-style: none; margin: 0; padding: 4px; display: flex; align-items: center; gap: 2px; background: var(--chip); border-radius: 999px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.pstrip li { display: flex; align-items: center; gap: 2px; flex: none; }
+.pstrip-sep { color: var(--faint); flex: none; }
+.pstrip ol button { display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.pstrip ol button.done { color: var(--text); }
+.pstrip ol button.now { background: var(--accent); color: #fff; }
+.pstrip ol button[aria-expanded="true"]:not(.now) { background: var(--raise); color: var(--text); }
+.pstrip-now { margin: 0; padding: 2px 10px; border-radius: 999px; background: color-mix(in srgb, var(--panel) 80%, transparent); color: var(--muted); font-size: 12px; font-weight: 600; }
+.pstrip-card, .offer { width: min(420px, calc(100vw - 28px)); box-sizing: border-box; background: var(--panel); color: var(--text); border-radius: 18px; box-shadow: 0 12px 34px rgba(0, 0, 0, 0.28), inset 0 0 0 1px var(--hair); padding: 14px; }
+.pstrip-card { max-height: min(62vh, 560px); overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.pstrip-card header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.pstrip-card header strong { display: block; font-size: 18px; } .pstrip-card header span { font-size: 13px; color: var(--muted); }
+.pstrip-card ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.pstrip-card li button { width: 100%; display: flex; align-items: flex-start; gap: 10px; text-align: left; padding: 8px 10px; border: 0; border-radius: 12px; background: transparent; color: var(--text); font: inherit; font-size: 13px; line-height: 1.35; cursor: pointer; }
+.pstrip-card li button:hover { background: var(--chip); }
+.pstrip-card li i { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--chip); color: var(--muted); font-style: normal; font-size: 11px; font-weight: 800; }
+.pstrip-card li b { display: block; font-size: 14px; }
+.pstrip-card li span { color: var(--muted); } .pstrip-card li span b { color: var(--text); }
+.pstrip-card li.now button { background: color-mix(in srgb, var(--accent) 12%, transparent); } .pstrip-card li.now i { background: var(--accent); color: #fff; }
+.pstrip-card li.done i { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+.pstrip-card li.skipped { opacity: 0.5; }
+.pstrip-card h4 { margin: 6px 0 0; font-size: 12px; font-weight: 800; color: var(--muted); }
+.pstrip-card label.check { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; line-height: 1.35; color: var(--muted); cursor: pointer; } .pstrip-card label.check b { color: var(--text); }
+.pstrip-card label.check input { width: 20px; height: 20px; flex: none; margin: 1px 0 0; accent-color: var(--accent); }
+.pstrip-go { min-height: 40px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.offer { display: flex; flex-direction: column; gap: 10px; animation: talk-in 0.2s ease; }
+.offer p { margin: 0; font-size: 13px; line-height: 1.4; color: var(--muted); } .offer p b { color: var(--text); }
+.offer span { display: flex; gap: 8px; }
+.offer button { flex: 1; min-height: 38px; border: 0; border-radius: 12px; background: var(--chip); color: var(--text); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.offer button.yes { background: var(--accent); color: #fff; }
+@media (max-width: 699px) { .pstrip ol button { padding: 0 9px; font-size: 12px; min-height: 32px; } .pstrip { top: 6px; } }
+
+.talk-type { pointer-events: auto; flex: none; width: 44px; height: 44px; margin-bottom: 8px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--chip); color: var(--text); cursor: pointer; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22); }
+.talk-type:active { transform: scale(0.94); }
+@media (min-width: 700px) { body.has-talk .steps-btn { left: 72px; } body.has-talk.has-mic .steps-btn { left: 142px; } }
+@media (max-width: 699px) { .talk-type { display: none; } }
+
+/* on a phone the corner bar leaves room for the step-list button beside it, and its buttons sit a little closer */
+@media (max-width: 699px) { .corner { max-width: calc(100% - 82px); flex-wrap: nowrap; gap: 0; padding-left: 2px; padding-right: 2px; } .corner > button { width: 37px; min-width: 0; padding: 0; } .corner .zoomer button:not(.zoom) { display: none; } .corner .zoom { padding: 0 6px; min-width: 0; } }
+
+.pstrip > .pstrip-now { pointer-events: none; }

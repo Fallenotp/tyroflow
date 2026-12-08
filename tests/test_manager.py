@@ -8,10 +8,13 @@ try:
   with sync_playwright() as p:
     b=p.chromium.launch(); pg=b.new_page(viewport={"width":1280,"height":800}, color_scheme="dark"); pg.set_default_timeout(8000); pg.on("pageerror", lambda e: errs.append(str(e)[:200]))
     pg.goto("http://127.0.0.1:4489/"); pg.wait_for_timeout(3500); T=lambda s: pg.locator(f'[data-testid="{s}"]')
+    def press(n):   # pressing a step now opens its panel beside the chart and puts the chat aside; these checks want the chat back
+        T("box-"+n).click(); pg.wait_for_timeout(750)
+        if T("chat-input").count()==0: T("btn-chat").click(); pg.wait_for_timeout(300)
     PM=["pm-owner","pm-priority","pm-start","pm-due"]
     # ---- (a) the four inputs exist, with no time estimate and are empty
     T("btn-extra2").click(); pg.wait_for_timeout(800)
-    T("box-Questions").click(); pg.wait_for_timeout(500)
+    press("Questions"); pg.wait_for_timeout(500)
     ok("the four inputs exist, with no time estimate on a step and are empty", all(T(s).count()==1 for s in PM) and all(T(s).input_value()=="" for s in ["pm-owner","pm-start","pm-due"]) and T("pm-priority").input_value()=="")
     ok("the section is headed Who, when and how important", "Who, when and how important" in T("details").inner_text())
     # ---- (b) fill them in, each value is kept
@@ -22,17 +25,17 @@ try:
     T("pm-due").fill("2027-01-15"); T("pm-due").press("Enter"); pg.wait_for_timeout(400)
     ok("finish-by date is kept", T("pm-due").input_value()=="2027-01-15")
     # ---- (c) switch step and come back
-    T("box-Steps").click(); pg.wait_for_timeout(500)
+    press("Steps"); pg.wait_for_timeout(500)
     ok("another step starts empty", T("details").locator("h1").inner_text()=="Steps" and T("pm-owner").input_value()=="")
-    T("box-Questions").click(); pg.wait_for_timeout(500)
+    press("Questions"); pg.wait_for_timeout(500)
     ok("values are still there after switching steps", T("pm-owner").input_value()=="Sam" and T("pm-priority").input_value()=="high" and T("pm-due").input_value()=="2027-01-15")
     # ---- (d) reload and reopen
     pg.reload(); pg.wait_for_timeout(3500); T("btn-extra2").click(); pg.wait_for_timeout(800)
-    T("box-Questions").click(); pg.wait_for_timeout(500)
+    press("Questions"); pg.wait_for_timeout(500)
     ok("values are still there after a reload", T("pm-owner").input_value()=="Sam" and T("pm-priority").input_value()=="high" and T("pm-due").input_value()=="2027-01-15")
-    pg.reload(); pg.wait_for_timeout(3500); T("btn-extra2").click(); pg.wait_for_timeout(800); T("box-Questions").click(); pg.wait_for_timeout(500)
+    pg.reload(); pg.wait_for_timeout(3500); T("btn-extra2").click(); pg.wait_for_timeout(800); press("Questions"); pg.wait_for_timeout(500)
     # ---- (f) days on another step, then the written plan
-    T("box-Steps").click(); pg.wait_for_timeout(500)
+    press("Steps"); pg.wait_for_timeout(500)
     T("btn-extra1").click(); pg.wait_for_timeout(1200); plan=T("plan").inner_text()
     ok("the plan has the one-line summary for Questions", "Who: Sam; Importance: high; Finish by: 2027-01-15." in plan)
     ok("the plan carries no time estimate", "add up to" not in plan and "Should take" not in plan)
@@ -45,7 +48,7 @@ try:
     ok("the AI is told the owner of a step, and no time estimate", "(owner: Sam)" in args and "(days:" not in args)
     # ---- screenshots with the fields filled in
     if T("pm-start").count()==0: T("btn-extra2").click(); pg.wait_for_timeout(800)
-    T("box-Questions").click(); pg.wait_for_timeout(500)
+    press("Questions"); pg.wait_for_timeout(500)
     T("pm-start").fill("2027-01-01"); T("pm-start").press("Enter"); pg.wait_for_timeout(400)
     pg.screenshot(path="/tmp/pm_desktop.png")
     pg.close()

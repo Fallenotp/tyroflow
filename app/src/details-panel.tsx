@@ -4,7 +4,7 @@ import { Grow } from './grow';
 import { useEffect, useState } from 'react';
 import { Sparkles, Pencil, FileText, ArrowRight, Layers, X } from 'lucide-react';
 import { log, useRecord, withEdits } from './record';
-import { useSurface, setOpen, showPanel, askChat, usePageView, setPageView } from './live';
+import { useSurface, setOpen, showPanel, askChat, usePageView, setPageView, closeStep } from './live';
 import { Speak } from './speak';
 
 function FreePage({ id }: { id: string }) {
@@ -61,7 +61,8 @@ export function DetailsPanel({ id }: { id: string }) {
       <article className="details" data-testid="details" data-step={nid}>
         <header>
           <div><h1>{d.label}</h1>{d.sublabel && <p className="sub">{d.sublabel}</p>}</div>
-          <Speak text={spoken} label={`all the details of ${d.label}`} />
+          <span className="details-tools"><Speak text={spoken} label={`all the details of ${d.label}`} />
+            <button className="speak" data-testid="details-close" aria-label="Close this step and go back to how the screen was" title="Close" onClick={() => closeStep()}><X size={16} strokeWidth={1.5} /></button></span>
         </header>
         <p className="lead">{d.explanation || 'Nothing written about this step yet.'}</p>
         {d.how && <><h2>How it works</h2><p>{d.how}</p></>}

@@ -7,8 +7,11 @@ try:
     b=p.chromium.launch(); cx=b.new_context(viewport={"width":1400,"height":850}, color_scheme="dark"); pg=cx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto("http://localhost:4173/"); pg.wait_for_timeout(2200)
     T=lambda s: pg.locator(f'[data-testid="{s}"]')
+    def press(n):   # pressing a step now opens its panel beside the chart and puts the chat aside; these checks want the chat back
+        T("box-"+n).click(); pg.wait_for_timeout(750)
+        if T("details-close").count(): T("details-close").click(); pg.wait_for_timeout(700)   # closing the step panel puts the screen back as it was
     ok("chat panel says what you are pointing at (whole plan to start)", "whole plan" in T("pointer").inner_text())
-    T("box-Check it").click(); pg.wait_for_timeout(300)
+    press("Check it"); pg.wait_for_timeout(300)
     ok("clicking a box points the chat at it", "the step Check it" in T("pointer").inner_text())
     ok("the pointed box is outlined", "pointed" in T("box-Check it").get_attribute("class"))
     T("more-Check it").click(); pg.wait_for_timeout(300)

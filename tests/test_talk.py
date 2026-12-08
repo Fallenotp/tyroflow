@@ -52,7 +52,9 @@ try:
     ph.screenshot(path=D+"/phone.png")
     # no microphone at all: no button
     nm=b.new_page(viewport={"width":1300,"height":900}); nm.add_init_script("delete window.SpeechRecognition; delete window.webkitSpeechRecognition; Object.defineProperty(window,'webkitSpeechRecognition',{value:undefined}); Object.defineProperty(window,'SpeechRecognition',{value:undefined});"); nm.goto("http://127.0.0.1:4500/"); nm.wait_for_timeout(3000); nm.locator('[data-testid="btn-chat"]').click(); nm.wait_for_timeout(600)
-    ok("a browser with no microphone shows no voice button", nm.locator('[data-testid="talk-float"]').count()==0)
+    ok("a browser with no microphone shows no voice button, only the one for typing", nm.locator('[data-testid="talk-btn"]').count()==0 and nm.locator('[data-testid="talk-type"]').count()==1)
+    nm.locator('[data-testid="talk-type"]').click(); nm.wait_for_timeout(600)
+    ok("the typing button opens the chat", nm.locator('[data-testid="chat-input"]').is_visible())
     ok("no page errors", not errs); print(errs[:2])
     b.close()
 finally: srv.terminate()
