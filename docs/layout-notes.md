@@ -46,3 +46,31 @@ The command: `archify validate architecture <file> --layout-json`. It is the sam
 - `workflow-compiler.mjs` beyond its list of functions.
 - 22 of the 24 moves in `automatic-placement-candidates.mjs`.
 - `automatic-placement.mjs` beyond its list of functions.
+
+## Step 2: FlowGram's auto-layout
+
+Read: the full description of the part (`@flowgram.ai/free-auto-layout-plugin`, version 1.0.16, MIT, by Bytedance), its options, and the parts of its code that deal with steps inside other steps.
+
+- **It is already in Tyroflow's files.** It came in with the FlowGram editor. Tyroflow does not use it. The Tidy button uses a layout written for Tyroflow (`app/src/tidy.ts`).
+- **What it is.** Dagre, a long-standing open layout method: it puts steps in ranks by what feeds what, orders each rank to cut down crossing lines, then spaces them.
+- **Where it runs.** Inside the chart, in the browser. It needs no Node and no helper, so it works in the Claude app too.
+- **How it is called.** One call, `AutoLayoutService.layout(options)`. It moves the steps itself and can animate the move and fit the view afterwards.
+- **What it can be told.** Direction (left to right, or top to bottom), the gaps between steps and between ranks, which steps or lines to leave out, and whether to line steps up by their top edge.
+- **Steps inside steps.** It lays out the inside of a container step first, then places the container. This is how it would handle areas.
+
+What it does not do:
+
+- It knows nothing of kinds. Colour by kind is Tyroflow's job either way.
+- It does not route lines around boxes the way Archify does. FlowGram's own line drawing does that part.
+- It does not measure and compare alternative layouts. It makes one layout.
+
+## Archify or FlowGram
+
+| | Archify's script | FlowGram's auto-layout |
+|---|---|---|
+| Runs in the Claude app | No, it needs Node | Yes |
+| Runs through the helper | Yes | Yes |
+| Areas | Yes, drawn around their members | Yes, as container steps |
+| Tries for the best layout | Yes, compares alternatives | No, one pass |
+| Time for 15 parts | About six seconds | Not measured yet |
+| Size limit for its best work | 40 parts, 64 links | None stated |
