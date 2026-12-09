@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { Speak } from './speak';
 import { log, useRecord } from './record';
+import { KINDS, areaOf } from './kinds';
 import { useOpen, setOpen, isPhone, applyOp, useSurface, useKeepInView, showPanel, askChat , focusStep , askAI } from './live';
 
 const ICONS: Record<string, any> = {
@@ -54,7 +55,8 @@ export function Box({ data }: { data: any }) {
   const pins = rec.pins[id] ?? [];
   const surface = useSurface();
   const ed = rec.edits[id] || {};
-  data = { ...data, label: ed.name ?? data?.label, sublabel: ed.short ?? data?.sublabel, explanation: ed.about ?? data?.explanation, how: ed.how ?? data?.how, watch: ed.watch ?? data?.watch, proof: ed.proof ?? data?.proof, shape: ed.shape ?? data?.shape, status: ed.status ?? data?.status };
+  data = { ...data, label: ed.name ?? data?.label, sublabel: ed.short ?? data?.sublabel, explanation: ed.about ?? data?.explanation, how: ed.how ?? data?.how, watch: ed.watch ?? data?.watch, proof: ed.proof ?? data?.proof, shape: ed.shape ?? data?.shape, status: ed.status ?? data?.status, kind: ed.kind ?? data?.kind, lane: ed.area !== undefined ? (ed.area || undefined) : data?.lane };
+  const areas = [...new Set((surface.nodes || []).map((n: any) => (rec.edits[n.id]?.area !== undefined ? rec.edits[n.id].area : n.data?.lane) as string).filter(Boolean))];
   const others = (surface.nodes || []).filter((n: any) => n.id !== id).map((n: any) => ({ id: n.id, name: rec.edits[n.id]?.name ?? n.data?.label }));
   const save = (field: string, v: string) => { const t = v.trim(); const key = field === 'name' ? 'label' : field === 'short' ? 'sublabel' : field === 'about' ? 'explanation' : field; if ((t || field === 'how' || field === 'watch' || field === 'proof') && t !== ((data as any)[key] || '')) log('box.edit', { box: id, fields: { [field]: t } }); };
   const connect = (to: string) => { if (!to) return; const op = { op: 'add_line', from: id, to, words: 'next' }; log('chart.op', { op }); applyOp(op); };
@@ -193,6 +195,8 @@ export function Box({ data }: { data: any }) {
             <label><span>Shape</span><select data-testid="edit-shape" value={data?.shape === 'decision' ? 'decision' : 'step'} onChange={(e) => log('box.edit', { box: id, fields: { shape: e.target.value } })}><option value="step">A step</option><option value="decision">A yes-or-no question</option></select></label>
             <label><span>How far along</span><select data-testid="edit-status" value={data?.status || 'todo'} onChange={(e) => log('box.edit', { box: id, fields: { status: e.target.value } })}><option value="todo">Not started</option><option value="doing">In progress</option><option value="done">Done</option></select></label>
           </div>
+          <label><span>Kind</span><select data-testid="edit-kind" value={data?.kind || 'external'} onChange={(e) => log('box.edit', { box: id, fields: { kind: e.target.value } })}>{KINDS.map((k) => <option key={k.id} value={k.id}>{k.name}: {k.plain}</option>)}</select></label>
+          <label><span>Area</span><input data-testid="edit-area" list={`areas-${id}`} defaultValue={data?.lane || ''} placeholder="the part of the plan it belongs to" onBlur={(e) => { const v = areaOf(e.target.value); if (v !== (data?.lane || '')) log('box.edit', { box: id, fields: { area: v } }); }} onKeyDown={kd} /><datalist id={`areas-${id}`}>{areas.map((x) => <option key={x} value={x} />)}</datalist></label>
           <div className="drop-head"><span>Skills and tools for this step</span></div>
           {pins.length === 0 && <p className="dim">None pinned yet.</p>}
           {pins.length > 0 && (

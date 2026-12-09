@@ -21,6 +21,7 @@ import { cap, api, getCode, setCode } from './claude-runtime';
 import { onAsk, takeAsk, showPanel, setPageView, onGate, setExpertBusy, panelCmd, whatIsOnScreen } from './live';
 import { RULES } from './rules';
 import { HOW } from './how';
+import { kindOf, kindName, areaOf } from './kinds';
 import { log, useRecord, withEdits, currentState, topOf, planningOf, papersOf } from './record';
 import { useSurface, applyOp } from './live';
 
@@ -51,7 +52,7 @@ function packet(rec: any, surface0: any) {
   const nodes = surface.nodes || [], edges = surface.edges || [];
   const name = (id: string) => nodes.find((n: any) => n.id === id)?.data?.label ?? id;
   const lines: string[] = ['The plan so far, as short cards:'];
-  nodes.forEach((n: any, i: number) => lines.push(`${i + 1}. [id ${n.id}] ${n.data?.label}${n.data?.owner ? ` (owner: ${n.data.owner})` : ''}: ${n.data?.sublabel || ''}${n.data?.madeBy === 'human' ? ' (the person added this by hand; not worked out yet)' : ''}`));
+  nodes.forEach((n: any, i: number) => lines.push(`${i + 1}. [id ${n.id}] ${n.data?.label}${n.data?.owner ? ` (owner: ${n.data.owner})` : ''} (${kindName(n.data?.kind).toLowerCase()}${n.data?.lane ? `, area "${n.data.lane}"` : ', no area'}): ${n.data?.sublabel || ''}${n.data?.madeBy === 'human' ? ' (the person added this by hand; not worked out yet)' : ''}`));
   const p = rec.pointer;
   if (!p) lines.push('', 'The person is talking about the whole plan.');
   else if (p.kind === 'box') {
@@ -260,7 +261,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
               log('planning.step', { plan: topOf(st), step: to }); return;
             }
             if (op?.op === 'offer_check') { const st = currentState(); if (CHECKS.some((c) => c.id === op.id) && !st.switches[op.id] && !planningOf(st).offered[op.id]) log('planning.offer', { plan: topOf(st), id: op.id }); return; }
-            if (op?.op === 'explain') { const f: any = {}; (['about', 'how', 'watch', 'proof', 'short', 'detail'] as const).forEach((k) => { if (op[k]) f[k] = String(op[k]); }); if (op.id && Object.keys(f).length) log('box.edit', { box: op.id, fields: f }); if (f.detail) { setPageView(false); showPanel('extra2'); } return; }
+            if (op?.op === 'explain') { const f: any = {}; (['about', 'how', 'watch', 'proof', 'short', 'detail'] as const).forEach((k) => { if (op[k]) f[k] = String(op[k]); }); if (kindOf(op.kind)) f.kind = kindOf(op.kind); if (op.area !== undefined) f.area = areaOf(op.area); if (op.id && Object.keys(f).length) log('box.edit', { box: op.id, fields: f }); if (f.detail) { setPageView(false); showPanel('extra2'); } return; }
             if (op?.op === 'checklist') { (Array.isArray(op.items) ? op.items : []).slice(0, 20).forEach((x: any, i: number) => x && log('check.add', { box: op.id, id: `c${Date.now().toString(36)}${i}`, text: String(x) })); return; }
             if (op?.op === 'write_page') {
               const old = currentState().panelText.extra2 || ''; const text = String(op.text ?? '');

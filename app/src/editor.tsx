@@ -24,6 +24,7 @@ import chart from './generated/chart.json';
 import { toSurface, NARROW } from './archify-bridge';
 import { Box } from './box';
 import { tidyPlaces } from './tidy';
+import { KINDS, kindOf, areaOf } from './kinds';
 import { PlanningStrip } from './planning-strip';
 import { setSurface, registerApplier, applyOp, setOpen, useOpen, useSurface, setFileNote, useFileNote, registerFit, registerPan, sizeHeld, closeStep, onRemoveSteps } from './live';
 import { log, currentState, subscribe } from './record';
@@ -251,7 +252,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
         }
         doc.createWorkflowNodeByType('box', pos, {
           id: op.id,
-          data: { lane: after?.data?.lane, shape: op.shape === 'decision' ? 'decision' : undefined, label: op.name || 'New idea', sublabel: op.short || (op.by === 'human' ? 'Not worked out yet' : ''), explanation: op.about, proof: op.proof ? String(op.proof) : undefined, kind: op.by === 'human' ? 'external' : 'backend', w: 175, madeBy: op.by === 'human' ? 'human' : 'ai' },
+          data: { lane: op.area !== undefined ? (areaOf(op.area) || undefined) : after?.data?.lane, shape: op.shape === 'decision' ? 'decision' : undefined, label: op.name || 'New idea', sublabel: op.short || (op.by === 'human' ? 'Not worked out yet' : ''), explanation: op.about, proof: op.proof ? String(op.proof) : undefined, kind: kindOf(op.kind) ?? (op.by === 'human' ? 'external' : 'backend'), w: 175, madeBy: op.by === 'human' ? 'human' : 'ai' },
         } as any);
       } else if (op.op === 'add_line') {
         const a = doc.getNode(op.from), b = doc.getNode(op.to);
@@ -546,7 +547,8 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
           <li><i className="k-line blue" />Blue: happens in the background while other steps carry on</li>
           <li><i className="k-line green" />Green: sends an answer back</li>
           <li><i className="k-dot" />This handoff has no passing grade yet</li>
-          <li><i className="k-band" />Steps that belong to the same part of the plan</li>
+          <li><i className="k-band" />Steps that belong to the same area of the plan</li>
+          {KINDS.map((k) => <li key={k.id} data-testid={`key-${k.id}`}><i className={`k-box kind-${k.id}`} />{k.name}: {k.plain}</li>)}
           <li><i className="k-dir"><BroomSparkles size={13} strokeWidth={1.75} /></i>The broom button tidies the chart: every step evenly spaced, in order. Undo puts it back</li>
           <li><i className="k-dir">↘</i>The arrow button in the corner switches the chart between left to right, top to bottom, and automatic</li>
           <li><i className="k-in" />This step has more steps inside. Open it from its drop-down</li>

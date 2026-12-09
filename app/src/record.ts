@@ -133,7 +133,7 @@ export const withEdits = (surface: any, edits: Record<string, any>, words: Recor
   edges: (surface.edges || []).map((x: any) => (words[x.data?.id] != null ? { ...x, data: { ...x.data, label: words[x.data.id] } } : x)),
   nodes: (surface.nodes || []).map((n: any) => {
     const e = edits[n.id]; if (!e) return n;
-    return { ...n, data: { ...n.data, label: e.name ?? n.data?.label, sublabel: e.short ?? n.data?.sublabel, explanation: e.about ?? n.data?.explanation, how: e.how ?? n.data?.how, watch: e.watch ?? n.data?.watch, proof: e.proof ?? n.data?.proof, detail: e.detail ?? n.data?.detail, shape: e.shape ?? n.data?.shape, status: e.status ?? n.data?.status, owner: e.owner ?? n.data?.owner, days: e.days ?? n.data?.days, priority: e.priority ?? n.data?.priority, start: e.start ?? n.data?.start, due: e.due ?? n.data?.due } };
+    return { ...n, data: { ...n.data, label: e.name ?? n.data?.label, sublabel: e.short ?? n.data?.sublabel, explanation: e.about ?? n.data?.explanation, how: e.how ?? n.data?.how, watch: e.watch ?? n.data?.watch, proof: e.proof ?? n.data?.proof, detail: e.detail ?? n.data?.detail, shape: e.shape ?? n.data?.shape, status: e.status ?? n.data?.status, owner: e.owner ?? n.data?.owner, days: e.days ?? n.data?.days, priority: e.priority ?? n.data?.priority, start: e.start ?? n.data?.start, due: e.due ?? n.data?.due, kind: e.kind ?? n.data?.kind, lane: e.area !== undefined ? (e.area || undefined) : n.data?.lane } };
   }),
 });
 

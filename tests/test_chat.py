@@ -26,7 +26,7 @@ try:
     ok("token use shown under the answer", "912 new, 4,000 reused, 9 written" in T("cost").inner_text())
     a=open("/tmp/fake_claude_args.txt").read()
     ok("the AI was handed the packet for the box you pointed at", 'pointing at the step "Check it"' in a and "tested against its passing grade" in a)
-    ok("...with short cards for the rest of the plan", "1. [id idea] Your idea: What you want" in a)
+    ok("...with short cards for the rest of the plan", "1. [id idea] Your idea (outside, area \"Planning\"): What you want" in a)
     ok("...and told to speak plain English", "plain English" in a)
     ok("chosen model is passed on", "--model\nclaude-haiku-5-5" in a)
     ok("skills and notes file loaded only because it was switched on", "--setting-sources\nuser\n" in a)

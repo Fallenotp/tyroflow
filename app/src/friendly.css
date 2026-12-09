@@ -604,3 +604,12 @@ body.has-rail .shell { padding-left: 20px; box-sizing: border-box; }
 .plan-papers { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 12px; }
 .plan-papers button { min-height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--chip); color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
 .plan-papers button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-weight: 700; }
+/* the kind of a step: the same colours in the key, on the step and in its panel */
+.k-box.kind-frontend { border-color: var(--frontend-stroke); background: var(--frontend-fill); } .k-box.kind-backend { border-color: var(--backend-stroke); background: var(--backend-fill); }
+.k-box.kind-database { border-color: var(--database-stroke); background: var(--database-fill); } .k-box.kind-cloud { border-color: var(--cloud-stroke); background: var(--cloud-fill); }
+.k-box.kind-security { border-color: var(--security-stroke); background: var(--security-fill); } .k-box.kind-external { border-color: var(--external-stroke); background: var(--external-fill); }
+.details .kind-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; color: var(--muted); margin: 0 0 10px; } .details .kind-line .k-box { flex: none; display: inline-block; }
+/* your own step keeps its dashed edge, and takes the colour of the kind you gave it */
+.box.human.kind-frontend { background: var(--frontend-fill); border-color: var(--frontend-stroke); } .box.human.kind-backend { background: var(--backend-fill); border-color: var(--backend-stroke); }
+.box.human.kind-database { background: var(--database-fill); border-color: var(--database-stroke); } .box.human.kind-cloud { background: var(--cloud-fill); border-color: var(--cloud-stroke); }
+.box.human.kind-security { background: var(--security-fill); border-color: var(--security-stroke); }

@@ -436,3 +436,13 @@ Spec Kit is GitHub's open method for planning software as written documents. Tyr
 ## Ready-made plans
 
 If a file named `plans-extra.json` sits next to the app's page, the plans in it are added to your plans, once each. You stay on the plan you were on. Open the plan list to find them. Removing one of them later does not bring it back.
+
+## Kind and area of a step
+
+- Every step has a kind. The kind sets its colour: front end (what people see and press), back end (the work done behind the screen), data (where things are kept), online service, safety, and outside.
+- Every step can sit in an area: a named part of the plan. Steps in the same area get one band drawn behind them, with the area's name on it.
+- The AI gives each step it adds a kind and an area. It can change them later when you ask.
+- To set them yourself: double-click the step, then use **Kind** and **Area** on the edit card. Areas already in the plan are offered as you type. Empty the Area box to take a step out of its area.
+- A step you add yourself starts as Outside, with a dashed edge. It takes the colour of the kind you choose and keeps the dashed edge.
+- A step's panel shows its kind and area under its name.
+- The **i** button explains every colour.

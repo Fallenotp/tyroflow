@@ -4,6 +4,7 @@ import { Grow } from './grow';
 import { useEffect, useState } from 'react';
 import { Sparkles, Pencil, FileText, ArrowRight, Layers, X, Trash2 } from 'lucide-react';
 import { log, useRecord, withEdits } from './record';
+import { kindName } from './kinds';
 import { useSurface, setOpen, showPanel, askChat, usePageView, setPageView, closeStep , askAI, removeStepsNow } from './live';
 import { Speak, Dictate } from './speak';
 
@@ -66,6 +67,7 @@ export function DetailsPanel({ id }: { id: string }) {
           <span className="details-tools"><Speak text={spoken} label={`all the details of ${d.label}`} />
             <button className="speak" data-testid="details-close" aria-label="Close this step and go back to how the screen was" title="Close" onClick={() => closeStep()}><X size={16} strokeWidth={1.5} /></button></span>
         </header>
+        <p className="kind-line" data-testid="details-kind"><i className={`k-box kind-${d.kind || 'external'}`} />{kindName(d.kind)}{d.lane ? <> · in the area <strong>{d.lane}</strong></> : ' · in no area yet'}</p>
         <p className="lead">{d.explanation || 'Nothing written about this step yet.'}</p>
         {d.how && <><h2>How it works</h2><p>{d.how}</p></>}
         {d.watch && <><h2>Watch out for</h2><p>{d.watch}</p></>}
