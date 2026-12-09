@@ -47,8 +47,8 @@ carries its own licence inside its package:
 --------------------
 - The chart file Tyroflow writes follows the workflow format of Archify
   (https://github.com/tt-a1i/archify, Apache-2.0), and its colours follow
-  Archify's. No Archify code is included. If Archify is installed, Tyroflow can
-  call its validator.
+  Archify's. No Archify code is included, and Tyroflow never calls Archify:
+  the check on a saved chart is Tyroflow's own code.
 - The layout of the written plan was inspired by Plannotator
   (https://github.com/backnotprop/plannotator). No Plannotator code is included.
 

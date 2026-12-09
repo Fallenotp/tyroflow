@@ -1,7 +1,7 @@
 import subprocess, time, os, json, shutil
 from playwright.sync_api import sync_playwright
 D="/tmp/hmh-n5"; shutil.rmtree(D, ignore_errors=True); os.makedirs(D)
-env=dict(os.environ, CLAUDE_BIN=os.path.abspath("tests/fake_claude.sh"), PORT="4414", LOG_FILE=D+"/record.ndjson", ARCHIFY_BIN=os.environ.get("ARCHIFY_BIN","/home/claude/refs/archify/archify/bin/archify.mjs"))
+env=dict(os.environ, CLAUDE_BIN=os.path.abspath("tests/fake_claude.sh"), PORT="4414", LOG_FILE=D+"/record.ndjson")
 srv = subprocess.Popen(["node","app/helper/server.mjs"],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1.5); R=[]; errs=[]
 def ok(n,c): R.append(bool(c)); print(("PASS " if c else "FAIL ")+n)
 try:

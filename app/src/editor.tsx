@@ -516,7 +516,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
     return () => clearInterval(iv);
   }, [box]);
 
-  // write every change back to the chart's Archify file (only when the helper on the computer is there to hold the file)
+  // write every change back to the chart's file (only when the helper on the computer is there to hold the file)
   const edits = rec.edits, current = rec.current;
   useEffect(() => {
     if ((window as any).claude?.use) return;
@@ -524,7 +524,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
       const title = trail[trail.length - 1]?.name || 'Plan';
       const doc = toArchify(title, withEdits(surface, edits, rec.words));
       api('/api/chart', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ plan: current, doc }) })
-        .then((r) => r.json()).then((j) => setFileNote(!j.ok ? '' : !j.checked ? 'Chart file saved.' : j.passes ? "Chart file saved. It passes Archify's check." : `Chart file saved, but Archify's check found a problem: ${j.problem}`))
+        .then((r) => r.json()).then((j) => setFileNote(!j.ok ? '' : !j.checked ? 'Chart file saved.' : j.passes ? 'Chart file saved. It passes the check.' : `Chart file saved, but the check found a problem: ${j.problem}`))
         .catch(() => setFileNote(''));
     }, 1200);
     return () => clearTimeout(t);

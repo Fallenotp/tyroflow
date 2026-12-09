@@ -3,7 +3,7 @@ import subprocess, time, os, json, shutil
 from playwright.sync_api import sync_playwright
 D="/tmp/hmh-audit"; shutil.rmtree(D, ignore_errors=True); os.makedirs(D); shutil.rmtree("docs/audit/photos", ignore_errors=True); os.makedirs("docs/audit/photos")
 os.makedirs(D+"/home/Shop files"); from PIL import Image; Image.new("RGB",(600,400),(220,30,30)).save("/tmp/red.png")
-env=dict(os.environ, HOME=D+"/home", PUBLIC_URL="https://my-computer.example.ts.net:8443", CLAUDE_BIN=os.path.abspath("tests/fake_claude.sh"), PORT="4401", LOG_FILE=D+"/record.ndjson", ARCHIFY_BIN=os.environ.get("ARCHIFY_BIN","/home/claude/refs/archify/archify/bin/archify.mjs"))
+env=dict(os.environ, HOME=D+"/home", PUBLIC_URL="https://my-computer.example.ts.net:8443", CLAUDE_BIN=os.path.abspath("tests/fake_claude.sh"), PORT="4401", LOG_FILE=D+"/record.ndjson")
 srv=subprocess.Popen(["node","app/helper/server.mjs"],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1.5)
 rows=[]; errs=[]; n=[0]; seen=set()
 try:

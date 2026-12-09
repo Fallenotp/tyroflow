@@ -446,7 +446,7 @@ If a file named `plans-extra.json` sits next to the app's page, the plans in it 
 - A step you add yourself starts as Outside, with a dashed edge. It takes the colour of the kind you choose and keeps the dashed edge.
 - A step's panel shows its kind and area under its name.
 - The **i** button explains every colour.
-- A ready-made plan can arrive already laid out: its steps are placed by Archify's layout script, and each line leaves and arrives on the sides that face each other.
+- A ready-made plan can arrive already laid out, with each line leaving and arriving on the sides that face each other.
 
 ## Memory: what the AI remembers between plans
 

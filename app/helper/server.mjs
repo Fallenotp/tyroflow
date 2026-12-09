@@ -21,6 +21,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 import { RULES } from '../src/rules.js';
 import { SOUL, expertTask, readExpert } from '../src/expert.js';
 import * as memory from './memory.mjs';
+import { checkChart } from './chart-check.mjs';
 import { REVIEW_SOUL, REVIEWS, reviewTask, readReview } from '../src/reviewer.js';
 import { LEAD_SOUL } from '../src/soul.js';
 import * as fx from '../src/field-expert.js';
@@ -136,8 +137,7 @@ async function askOther({ message, context, history, provider, image, bare, soul
   } catch (e) { return { ok: false, error: `Could not reach that model at ${provider.baseUrl}. ${e.message}` }; }
 }
 
-// The chart, written back as an Archify file (one per plan) and checked by Archify's own validator when it is on this computer.
-import { existsSync } from 'node:fs';
+// The chart, written back as a file (one per plan) and checked by Tyroflow's own check.
 const PLANS = join(LOG, '..', 'plans');
 // The lead agent's memory: plain files on this computer, never in the app's own folder that gets published.
 const MEMORY = process.env.MEMORY_DIR || join(LOG, '..', 'memory');
@@ -207,16 +207,11 @@ const voiceHear = async (bytes, type) => {
   return raw.trim();
 };
 const readBytes = async (req, max) => { const parts = []; let n = 0; for await (const c of req) { n += c.length; if (n > max) throw new TooBig(); parts.push(c); } return Buffer.concat(parts); };
-const ARCHIFY = process.env.ARCHIFY_BIN || join(ROOT, '..', '..', 'refs', 'archify', 'archify', 'bin', 'archify.mjs');
 async function saveChart({ plan, doc }) {
   const file = join(PLANS, `${String(plan || 'first').replace(/[^a-zA-Z0-9_-]/g, '')}.workflow.json`);
   await mkdir(PLANS, { recursive: true }); await writeFile(file, JSON.stringify(doc, null, 1));
-  if (!existsSync(ARCHIFY)) return { ok: true, checked: false };
-  return new Promise((done) => {
-    const p = spawn('node', [ARCHIFY, 'validate', 'workflow', file, '--layout-json']); let out = '';
-    p.stdout.on('data', (d) => (out += d)); p.on('error', () => done({ ok: true, checked: false }));
-    p.on('close', () => { try { const j = JSON.parse(out); done({ ok: true, checked: true, passes: !!j.ok, problem: j.ok ? '' : (j.diagnostics?.[0]?.message || j.diagnostics?.[0]?.code || 'unknown') }); } catch { done({ ok: true, checked: false }); } });
-  });
+  const problem = checkChart(doc);
+  return { ok: true, checked: true, passes: !problem, problem };
 }
 
 // A picture sent with a message is put in a file just long enough for the AI to look at it, then removed.

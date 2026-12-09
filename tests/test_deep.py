@@ -1,7 +1,7 @@
 import subprocess, time, os, json, shutil
 from playwright.sync_api import sync_playwright
 D="/tmp/hmh-deep"; shutil.rmtree(D, ignore_errors=True); os.makedirs(D)
-env=dict(os.environ, CLAUDE_BIN=os.path.abspath("tests/fake_claude.sh"), PORT="4370", LOG_FILE=D+"/record.ndjson", ARCHIFY_BIN=os.environ.get("ARCHIFY_BIN","/home/claude/refs/archify/archify/bin/archify.mjs"))
+env=dict(os.environ, CLAUDE_BIN=os.path.abspath("tests/fake_claude.sh"), PORT="4370", LOG_FILE=D+"/record.ndjson")
 srv = subprocess.Popen(["node","app/helper/server.mjs"],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1.5); R=[]; errs=[]
 def ok(n,c): R.append(bool(c)); print(("PASS " if c else "FAIL ")+n)
 try:
@@ -19,7 +19,7 @@ try:
     ok("the mark goes once a passing grade is set", T("nograde-idea_to_questions").count()==0); pg.keyboard.press("Escape"); T("line-idea_to_questions").dblclick()
     T("key").click(); ok("the key explains every mark", T("mapkey").locator("li").count()==18 and "passing grade" in T("mapkey").inner_text())
     pg.wait_for_timeout(1800)
-    ok("the chart is written back to its Archify file and passes Archify's check", "passes Archify" in T("file-note").inner_text())
+    ok("the chart is written back to its file and passes Tyroflow's own check", "passes the check" in T("file-note").inner_text())
     f=json.load(open(D+"/plans/first.workflow.json"))
     ok("that file holds the chart in Archify's format", f["schema_version"]==2 and len(f["nodes"])==6 and len(f["edges"])==6 and {l["label"] for l in f["lanes"]}=={"Planning","Building"})
     T("key").click()
@@ -27,8 +27,11 @@ try:
     T("edit-Steps").click(); T("edit-name").fill("Break it down"); T("edit-name").press("Enter"); T("drop-close").click(); T("add-box").click(); pg.wait_for_timeout(2600)
     f=json.load(open(D+"/plans/first.workflow.json"))
     ok("renaming a box and adding one both land in the file", any(n["label"]=="Break it down" for n in f["nodes"]) and len(f["nodes"])==7)
-    r=subprocess.run(["node",os.environ.get("ARCHIFY_BIN","/home/claude/refs/archify/archify/bin/archify.mjs"),"validate","workflow",D+"/plans/first.workflow.json","--layout-json"],capture_output=True,text=True)
-    ok("Archify itself accepts the changed file", json.loads(r.stdout)["ok"])
+    chk=lambda f: subprocess.run(["node","--input-type=module","-e","import {checkChart} from './app/helper/chart-check.mjs'; process.stdout.write(checkChart(JSON.parse(process.argv[1])))",json.dumps(f)],capture_output=True,text=True).stdout
+    ok("the check passes that file when run on its own", chk(f)=="")
+    g=json.loads(json.dumps(f)); g["edges"][0]["to"]="nowhere"; ok("a line to a step that is not there is caught", "not in the file" in chk(g))
+    g=json.loads(json.dumps(f)); g["nodes"][1]["id"]=g["nodes"][0]["id"]; ok("two steps with one id are caught", "share one id" in chk(g))
+    g=json.loads(json.dumps(f)); g["nodes"][0]["label"]=""; ok("a step with no name is caught", "has no name" in chk(g))
     # drilling
     T("edit-Build a step").click(); pg.wait_for_timeout(300); T("drill-Build a step").click(); pg.wait_for_timeout(1300)
     ok("breaking a box into its own steps opens an empty chart inside it", pg.locator(".box").count()==0 and T("trail").count()==1)
