@@ -27,6 +27,7 @@ import { tidyPlaces } from './tidy';
 import { KINDS, kindOf, areaOf } from './kinds';
 import { PlanningStrip } from './planning-strip';
 import { setSurface, registerApplier, applyOp, setOpen, useOpen, useSurface, setFileNote, useFileNote, registerFit, registerPan, sizeHeld, closeStep, onRemoveSteps } from './live';
+import { skipBuild, building } from './buildup';
 import { log, currentState, subscribe } from './record';
 
 const SIDES = ['left', 'right', 'top', 'bottom'] as const;
@@ -368,7 +369,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
     setTimeout(() => fit(), 80);
   };
   const addBox = () => {
-    const op = { op: 'add_box', id: `mine_${Date.now()}`, name: 'New idea', by: 'human' };
+    const op = { op: 'add_box', id: `mine_${Date.now()}`, name: 'New idea', by: 'human' }; building();
     log('chart.op', { op });
     applyOp(op);
   };
@@ -439,6 +440,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
     const dn = (ev: PointerEvent) => { at = { x: ev.clientX, y: ev.clientY, t: ev.target }; };
     const upp = (ev: PointerEvent) => {
       const s = at; at = null; const t = s?.t as HTMLElement; if (!t?.closest || Math.hypot(ev.clientX - s.x, ev.clientY - s.y) > 8) return;
+      skipBuild();   // a tap on the chart while steps are still arriving lands them all at once
       if (t.closest('.drop, .box, .line-anchor, .corner, .mapkey, .plans, .shell-bar, .picked, .trail, .details-wrap, .steplist, .steps-btn, .pstrip')) return;
       // a press on an arrow itself (or within a finger's width of it) opens that handoff, the same as pressing its words
       if (t.closest('.chart')) {

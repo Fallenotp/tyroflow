@@ -24,6 +24,7 @@ import { onAsk, takeAsk, showPanel, setPageView, onGate, setExpertBusy, panelCmd
 import { RULES } from './rules';
 import { HOW } from './how';
 import { kindOf, kindName, areaOf } from './kinds';
+import { building, playful, setPlayful } from './buildup';
 import { log, useRecord, withEdits, currentState, topOf, planningOf, papersOf } from './record';
 import { useSurface, applyOp } from './live';
 
@@ -190,6 +191,12 @@ function Waiting() {
   const [i, setI] = useState(() => pick()); const [secs, setSecs] = useState(0);
   useEffect(() => { const t0 = Date.now(); const tick = setInterval(() => setSecs(Math.floor((Date.now() - t0) / 1000)), 500); const turn = setInterval(() => setI((x) => pick(x)), 4000); return () => { clearInterval(tick); clearInterval(turn); }; }, []);
   return (<span className="waiting"><span className="wait-word" data-testid="wait-word">Thinking....</span><span className="wait-line" data-testid="wait-line">{WAIT_PHRASES[i]} · <span data-testid="wait-time">{secs}s</span></span></span>);
+}
+
+// Steps always come in one at a time as the plan is drawn. This switch adds the playful part: a different entrance for each.
+function PlayfulSwitch() {
+  const [on, setOn] = useState(() => playful());
+  return <Toggle testid="set-playful" on={on} set={(v) => { setPlayful(v); setOn(v); }} name="Playful motion" note="On: each new step arrives its own way (drops in, slides, grows, flips). Off: steps still appear one at a time with their names written out and their lines drawn, just calmly." />;
 }
 
 // Who does the checking: a smaller model of the same AI, or a different AI found on this computer ("tool:codex").
@@ -429,7 +436,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
               if (op.more && typeof op.more === 'object') Object.entries(op.more).forEach(([f, v]) => v && currentState().fields.some((x) => x.id === f) && log('contract.set', { line: op.line, field: f, value: String(v) }));
               return;
             }
-            log('chart.op', { op }); applyOp(op); }); } catch { bad = true; }
+            if (op?.op === 'add_box' || op?.op === 'add_line') building(); log('chart.op', { op }); applyOp(op); }); } catch { bad = true; }
           // a note for the back end: which changes the AI asked for, and whether its list could be read at all
           log('chat.ops', { plan: topOf(currentState()), ops: names.slice(0, 30), bad });
           said = (said.slice(0, at) + (cut?.rest ? `\n\n${cut.rest}` : '')).trim();
@@ -715,6 +722,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
             </div>)}
                 </div></section>}
                 <section id="set-look"><h3>Look and text</h3><div className="set-card">
+                  <PlayfulSwitch />
                   <label><span>Theme</span><span className="seg" role="group" aria-label="Theme">{(['system', 'light', 'dark'] as const).map((t) => <button key={t} type="button" data-testid={`theme-${t}`} aria-pressed={themeNow === t} className={themeNow === t ? 'on' : ''} onClick={() => setThemeChoice(t)}>{t === 'system' ? 'Device' : t === 'light' ? 'Light' : 'Dark'}</button>)}</span></label>
                   <label><span>Text size</span><span className="size-row"><i>A</i><input type="range" min="0.8" max="1.5" step="0.05" value={look.size} data-testid="text-size" aria-label="Text size" onChange={(e) => setTextLook({ size: Number(e.target.value) })} /><b>A</b></span></label>
                   <label><span>Font</span><select data-testid="text-font" value={look.font} onChange={(e) => setTextLook({ font: e.target.value as any })}>{Object.entries(FONTS).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}</select></label>

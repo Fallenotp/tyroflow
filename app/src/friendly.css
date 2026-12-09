@@ -672,3 +672,23 @@ body.has-rail .shell { padding-left: 20px; box-sizing: border-box; }
 .paper-info code { font-size: 12px; background: var(--chip); padding: 1px 6px; border-radius: 6px; color: var(--text); }
 .paper-info button { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; border: 0; border-radius: 999px; background: var(--chip); color: var(--text); font: 600 12px/1 inherit; padding: 6px 10px; cursor: pointer; }
 .paper-write { width: 100%; box-sizing: border-box; resize: none; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); background: var(--chip); border: 1px solid var(--accent); border-radius: 12px; padding: 14px; outline: none; }
+
+/* watching the plan being built: steps come in one at a time, names write themselves, lines draw */
+.box-holder.enter { animation: enter-rise 420ms cubic-bezier(.2,.8,.2,1) var(--enter-wait, 0ms) both; }
+.box-holder.enter .box-label { animation: enter-type calc(var(--enter-chars, 10) * 26ms) steps(var(--enter-chars, 10), end) calc(var(--enter-wait, 0ms) + 260ms) both; }
+.box-holder.enter .box-sub, .box-holder.enter .box-icon { animation: enter-fade 300ms ease-out calc(var(--enter-wait, 0ms) + 420ms) both; }
+.box-holder.enter-drop { animation-name: enter-drop; animation-duration: 560ms; animation-timing-function: cubic-bezier(.3,1.4,.5,1); }
+.box-holder.enter-slide { animation-name: enter-slide; animation-duration: 480ms; }
+.box-holder.enter-grow { animation-name: enter-grow; animation-duration: 460ms; animation-timing-function: cubic-bezier(.3,1.5,.5,1); }
+.box-holder.enter-flip { animation-name: enter-flip; animation-duration: 560ms; }
+.box-holder.enter-pop { animation-name: enter-pop; animation-duration: 480ms; animation-timing-function: cubic-bezier(.3,1.7,.5,1); }
+@keyframes enter-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes enter-drop { from { opacity: 0; transform: translateY(-90px); } 70% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes enter-slide { from { opacity: 0; transform: translateX(-70px); } to { opacity: 1; transform: none; } }
+@keyframes enter-grow { from { opacity: 0; transform: scale(.3); } to { opacity: 1; transform: none; } }
+@keyframes enter-flip { from { opacity: 0; transform: perspective(600px) rotateX(-88deg); } to { opacity: 1; transform: none; } }
+@keyframes enter-pop { from { opacity: 0; transform: scale(.6) rotate(-6deg); } to { opacity: 1; transform: none; } }
+@keyframes enter-type { from { clip-path: inset(-4px 100% -4px -4px); } to { clip-path: inset(-4px -4px -4px -4px); } }
+@keyframes enter-fade { from { opacity: 0; } to { opacity: 1; } }
+body.build-skip .box-holder.enter, body.build-skip .box-holder.enter * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .box-holder.enter, .box-holder.enter * { animation: none !important; } }

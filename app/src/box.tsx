@@ -11,6 +11,7 @@ import { Speak } from './speak';
 import { log, useRecord } from './record';
 import { KINDS, areaOf } from './kinds';
 import { useOpen, setOpen, isPhone, applyOp, useSurface, useKeepInView, showPanel, askChat , focusStep , askAI } from './live';
+import { entrance, building } from './buildup';
 
 const ICONS: Record<string, any> = {
   person: User, clock: Clock, flag: Flag, start: Play, active: Play, waiting: Hourglass, decision: GitBranch,
@@ -40,6 +41,7 @@ export function Box({ data }: { data: any }) {
   const openId = useOpen();
   const [pin, setPin] = useState('');
   const el = useRef<HTMLDivElement>(null);
+  const [ent] = useState(() => entrance());   // how this step comes in when it is first drawn (nothing, when the plan was already there)
   const press = useRef<any>(null);
   const lastTap = useRef(0);
   const Icon = ICONS[data?.icon as string];
@@ -134,7 +136,7 @@ export function Box({ data }: { data: any }) {
 
   const kd = (e: any) => { e.stopPropagation(); if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); };
   return (
-    <div className="box-holder" style={{ width: data?.w ?? 175 }}>
+    <div className={`box-holder${ent ? ` enter enter-${ent.style}` : ''}`} style={{ width: data?.w ?? 175, ...(ent ? { ['--enter-wait' as any]: `${ent.delay}ms`, ['--enter-chars' as any]: Math.max(4, String(data?.label || '').length) } : {}) }}>
       <div
         ref={el}
         className={`box kind-${data?.kind ?? 'external'}${human ? ' human' : ''}${pointed ? ' pointed' : ''}${data?.shape === 'decision' ? ' decision' : ''}`} data-shape={data?.shape || 'step'} data-status={data?.status || 'todo'}
