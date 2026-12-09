@@ -147,7 +147,9 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
       const json = ctx.document.toJSON() as any; if (!json.nodes.length) return;
       const w = box.current.clientWidth, h = box.current.clientHeight, bw = 175 + 150;
       const top = Math.min(...json.nodes.map((n: any) => n.meta.position.y));
-      ctx.playground.config.fitView(new Rectangle(-bw / 2, top - 44, bw, (bw * h) / w), false, 0);   // the first step starts clear of the progress bar
+      const fh = (bw * h) / w;   // before the chart is laid out its width is 0: do not fit to a size that is not a number
+      if (!Number.isFinite(fh) || !Number.isFinite(top) || w <= 0) return;
+      ctx.playground.config.fitView(new Rectangle(-bw / 2, top - 44, bw, fh), false, 0);   // the first step starts clear of the progress bar
     } catch {}
   };
   const fitRef = useRef(fit); fitRef.current = fit;
