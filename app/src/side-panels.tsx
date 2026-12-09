@@ -165,18 +165,23 @@ function Toggle({ testid, on, set, name, note }: { testid: string; on: boolean; 
       <input type="checkbox" role="switch" className="switch" data-testid={testid} checked={on} onChange={(e) => set(e.target.checked)} /></label>
   );
 }
+// Who does the checking: a smaller model of the same AI, or a different AI found on this computer ("tool:codex").
+export const outsidePick = (model: string | undefined, provider: any) => { const v = lsGet('tyroflow.outsideModel', ''); return v.startsWith('tool:') ? { model: undefined, provider: { kind: 'tool', tool: v.slice(5) } } : { model: provider ? undefined : v || model || undefined, provider }; };
 // Outside helpers: which model does the reviewing and the field-expert work, and where a field expert gets its knowledge.
 function OutsideSettings({ plan, otherModel }: { plan: string; otherModel: boolean }) {
-  const [m, setM] = useState<any>(null); const [mdl, setMdl] = useState(() => lsGet('tyroflow.outsideModel', ''));
+  const [m, setM] = useState<any>(null); const [mdl, setMdl] = useState(() => lsGet('tyroflow.outsideModel', '')); const [why, setWhy] = useState(false); const tools = m?.outsideTools || [];
   const load = () => api('/api/experts').then((x) => x.json()).then(setM).catch(() => setM({ ok: false }));
   useEffect(() => { load(); }, []);
   const set = (body: any) => api('/api/expert/source', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, plan }) }).then(load).catch(() => {});
   const nb = m?.notebooks?.[plan] || m?.notebooks?.['*'] || '';
   return (<>
-    {!otherModel && <label><span>Who checks the work<em>Reviewers and field experts are separate from the AI you talk to. A smaller one costs less and looks at the small things.</em></span>
-      <select value={mdl} data-testid="set-outside-model" onChange={(e) => { setMdl(e.target.value); lsSet('tyroflow.outsideModel', e.target.value); }}>
-        <option value="">The same model as my AI</option><option value="claude-sonnet-5-5">Claude Sonnet 5.5 (smaller)</option><option value="claude-haiku-5-5">Claude Haiku 5.5 (smallest, cheapest)</option>
+    {(!otherModel || tools.length > 0) && <label><span>Who checks the work<em>The reviewer and the experts are separate from the AI you talk to. It is best to pick a different AI for this.</em></span>
+      <select value={m?.outsideSet ? `tool:${m.outsideSet}` : mdl} disabled={!!m?.outsideSet} title={m?.outsideSet ? "Set on this computer" : undefined} data-testid="set-outside-model" onChange={(e) => { setMdl(e.target.value); lsSet('tyroflow.outsideModel', e.target.value); }}>
+        {tools.map((t: any) => <option key={t.id} value={`tool:${t.id}`}>{t.name} (a different AI, best)</option>)}
+        <option value="">The same model as my AI</option>{!otherModel && <><option value="claude-sonnet-5-5">Claude Sonnet 5.5 (smaller)</option><option value="claude-haiku-5-5">Claude Haiku 5.5 (smallest, cheapest)</option></>}
       </select></label>}
+    <p className="set-note"><button type="button" className="why-btn" data-testid="outside-why-btn" aria-expanded={why} aria-label="Why a different AI is best" onClick={() => setWhy(!why)}>i</button> {tools.length ? 'A different AI is best for the checking.' : 'A different AI is best for the checking. None was found on this computer, so a smaller model of the same AI is the next best choice.'}</p>
+    {why && <p className="set-note" data-testid="outside-why">An AI tends to go easy on work that came from its own kind. It was trained on the same material, so it makes the same guesses and misses the same mistakes. Studies of AI used as a judge have measured this: a model often rates its own answers higher than they deserve, and most of all when those answers are wrong. An AI from a different maker was trained differently, so the two are less likely to agree on a mistake. Newer studies say the effect is smaller than first reported, but none says the same AI is the better checker. One study to read: <a href="https://arxiv.org/abs/2504.03846" target="_blank" rel="noreferrer">Do LLM Evaluators Prefer Themselves for a Reason?</a></p>}
     <label><span>Where a field expert gets its knowledge</span>
       <select value={m?.source || 'file'} data-testid="set-expert-source" onChange={(e) => set({ source: e.target.value })}>
         <option value="file">An expert file built from research (checked by code)</option>
@@ -473,7 +478,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
       if (ask) { const out = await ask(`${REVIEW_SOUL}\n\n${reviewTask(cards, kind)}`, { cache: false }); const got = readReview(String(out?.text || '')); r = got.ok ? { ok: true, fresh: true, ...got, by: out?.modelApplied || '' } : { ok: false, error: 'not in a form that can be checked' }; }
       else {
         const provider = who === 'other' && other.baseUrl && other.model ? { kind: 'openai', baseUrl: other.baseUrl, model: other.model, key: other.key || '' } : undefined;
-        r = await api('/api/review', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cards, kind, model: provider ? undefined : lsGet('tyroflow.outsideModel', '') || model || undefined, provider }) }).then((x) => x.json());
+        r = await api('/api/review', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cards, kind, ...outsidePick(model, provider) }) }).then((x) => x.json());
       }
     } catch {}
     setExpertBusy(''); reviewsOut.delete(key);
@@ -499,8 +504,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
     const st = currentState(), top = topOf(st); const key = `${top}:${slugOf(field)}`;
     if (!slugOf(field) || fieldsOut.has(key)) return; fieldsOut.add(key); setExpertBusy(`Expert: ${field}`);
     const provider = who === 'other' && other.baseUrl && other.model ? { kind: 'openai', baseUrl: other.baseUrl, model: other.model, key: other.key || '' } : undefined;
-    const mdl = provider ? undefined : lsGet('tyroflow.outsideModel', '') || model || undefined;
-    const post = (path: string, body: any) => api(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, model: mdl, provider }) }).then((x) => x.json()).catch(() => null);
+    const post = (path: string, body: any) => api(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, ...outsidePick(model, provider) }) }).then((x) => x.json()).catch(() => null);
     const cards = packet(st, surface).replace(/\[id [^\]]+\] /g, '');
     const tell = (line: string) => { log('chat.msg', { who: 'ai', text: line, about: 'plan' }); if (floatRef.current) { setSaid(line); sayAloud(line); } };
     let r: any = await post('/api/expert/poke', { field, cards, plan: top });

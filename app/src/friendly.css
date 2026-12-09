@@ -636,3 +636,6 @@ body.has-rail .shell { padding-left: 20px; box-sizing: border-box; }
 .box-label, .box-sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; max-width: 100%; }
 .band { overflow: hidden; }
 .band span { right: 14px; overflow: hidden; text-overflow: ellipsis; }
+
+.why-btn { width: 18px; height: 18px; border-radius: 50%; border: 1px solid currentColor; background: none; color: inherit; font: 600 11px/1 inherit; font-style: italic; cursor: pointer; padding: 0; margin-right: 4px; vertical-align: 1px; }
+.why-btn[aria-expanded='true'] { background: var(--accent, currentColor); color: var(--bg, #000); }

@@ -3,8 +3,8 @@
 // the same way T3 Code and Orca do it: by driving the agent program already signed in on this computer.
 import http from 'node:http';
 import { spawn } from 'node:child_process';
-import { readFile, appendFile, mkdir, writeFile, readdir , stat } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { readFile, appendFile, mkdir, writeFile, readdir , stat, mkdtemp, rm } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { extname, join, normalize, dirname, basename, sep, resolve as full } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -265,10 +265,12 @@ async function expert({ cards, name, what, strict, model, provider }) {
 
 // The outside reviewer: always a new process with no conversation behind it and no tools. It can only read what it is handed.
 async function review({ cards, kind, model, provider }) {
+  provider = outsideOf(provider);
   if (!REVIEWS[kind]) return { ok: false, error: 'unknown kind of review' };
   const task = reviewTask(cards, kind);
   let r;
-  if (provider?.kind === 'openai') r = await askOther({ message: task, context: '', history: [], provider, soul: REVIEW_SOUL });
+  if (provider?.kind === 'tool') r = await askTool(provider.tool, { task, soul: REVIEW_SOUL });
+  else if (provider?.kind === 'openai') r = await askOther({ message: task, context: '', history: [], provider, soul: REVIEW_SOUL });
   else r = await new Promise((resolve) => {
     const args = ['-p', task, '--output-format', 'json', '--tools', '', '--append-system-prompt', REVIEW_SOUL, '--setting-sources', '', '--strict-mcp-config', ...(model ? ['--model', model] : [])];
     const child = spawn(CLAUDE, args, { cwd: process.env.CHAT_CWD || process.cwd(), env: process.env });
@@ -284,8 +286,37 @@ async function review({ cards, kind, model, provider }) {
   return { ok: true, fresh: true, kind, issues: got.issues, verdict: got.verdict, why: got.why, by: r.by || provider?.model || model || '', tokens: r.tokens };
 }
 
+// ---- a different AI for the checking ----
+// The reviewer and the hole-poking helpers can be another AI already on this computer, so the check is not the planner
+// marking its own kind of work. Each is started fresh in an empty folder, read-only, and handed only the text to read.
+const TOOLS = {
+  codex: { name: 'Codex', bin: process.env.CODEX_BIN || 'codex' },
+};
+// OUTSIDE_AI=codex on a computer makes that AI do the checking there whatever the page asks for (the owner's own setup, and the tests).
+const FORCED = TOOLS[process.env.OUTSIDE_AI || ''] ? process.env.OUTSIDE_AI : '';
+const outsideOf = (provider) => (FORCED ? { kind: 'tool', tool: FORCED } : provider);
+const toolSeen = {};
+const toolThere = async (id) => { const t = TOOLS[id]; if (!t) return false; const c = toolSeen[id]; if (c && Date.now() - c.at < 60000) return c.ok; const ok = (await run(t.bin, ['--version'], 8000)).code === 0; toolSeen[id] = { at: Date.now(), ok }; return ok; };
+const toolsThere = async () => (await Promise.all(Object.keys(TOOLS).map(async (id) => ((await toolThere(id)) ? { id, name: TOOLS[id].name } : null)))).filter(Boolean);
+async function askTool(id, { task, soul, minutes = 5 }) {
+  const t = TOOLS[id]; if (!t || !(await toolThere(id))) return { ok: false, error: `${t?.name || 'That AI'} is not on this computer.` };
+  const dir = await mkdtemp(join(tmpdir(), 'tyroflow-check-')); const outFile = join(dir, 'answer.txt'); const empty = join(dir, 'empty'); await mkdir(empty);
+  const prompt = `${soul}\n\n${task}`;
+  const args = id === 'codex' ? ['exec', '--skip-git-repo-check', '--ephemeral', '-s', 'read-only', '-C', empty, '-o', outFile, prompt] : [];
+  const r = await new Promise((resolve) => {
+    let child; try { child = spawn(t.bin, args, { cwd: empty, env: process.env, stdio: ['ignore', 'ignore', 'ignore'] }); } catch (e) { return resolve({ error: e.message }); }
+    const stop = setTimeout(() => { try { child.kill(); } catch {} }, minutes * 60 * 1000);
+    child.on('error', (e) => { clearTimeout(stop); resolve({ error: e.message }); });
+    child.on('close', (code) => { clearTimeout(stop); resolve({ code }); });
+  });
+  let text = ''; try { text = (await readFile(outFile, 'utf8')).trim(); } catch {}
+  await rm(dir, { recursive: true, force: true }).catch(() => {});
+  if (!text) return { ok: false, error: r.error ? `Could not start ${t.name}: ${r.error}` : `${t.name} did not answer.` };
+  return { ok: true, text, by: t.name, tokens: { fresh: 0, cacheWrite: 0, cacheRead: 0, out: 0 } };
+}
+
 // One fresh agent, one job, nothing carried over. tools: '' for none.
-const runAgent = ({ task, soul, tools = '', model, provider, minutes = 5 }) => (provider?.kind === 'openai' ? askOther({ message: task, context: '', history: [], provider, soul }) : new Promise((resolve) => {
+const runAgent = ({ task, soul, tools = '', model, provider: asked, minutes = 5 }, provider = tools ? asked : outsideOf(asked)) => (provider?.kind === 'tool' && !tools ? askTool(provider.tool, { task, soul, minutes }) : provider?.kind === 'openai' ? askOther({ message: task, context: '', history: [], provider, soul }) : new Promise((resolve) => {
   const args = ['-p', task, '--output-format', 'json', '--tools', tools, ...(tools ? ['--allowedTools', tools] : []), '--append-system-prompt', soul, '--setting-sources', '', '--strict-mcp-config', ...(model ? ['--model', model] : [])];
   const child = spawn(CLAUDE, args, { cwd: process.env.CHAT_CWD || process.cwd(), env: process.env });
   let out = ''; child.stdout.on('data', (d) => (out += d)); child.stderr.on('data', () => {});
@@ -460,7 +491,7 @@ const route = async (req, res, send) => {
     await note('review', t0, rv, { kind: String(j.kind || ''), ...(rv.ok ? { verdict: rv.verdict, issues: rv.issues.length } : {}) });
     return send(200, JSON.stringify(rv));
   }
-  if (req.url === '/api/experts' && req.method === 'GET') { const local = await localSet(); return send(200, JSON.stringify({ ok: true, experts: await listExperts(), source: local.expertSource === 'notebook' ? 'notebook' : 'file', notebooks: local.notebooks || {}, notebookTool: await notebookTool() })); }
+  if (req.url === '/api/experts' && req.method === 'GET') { const local = await localSet(); return send(200, JSON.stringify({ ok: true, experts: await listExperts(), source: local.expertSource === 'notebook' ? 'notebook' : 'file', notebooks: local.notebooks || {}, notebookTool: await notebookTool(), outsideTools: await toolsThere(), outsideSet: FORCED })); }
   if (req.url.startsWith('/api/expert/') && req.method === 'POST') {
     let j; try { j = JSON.parse(await read(req, 256 * 1024)); } catch { return send(400, JSON.stringify({ ok: false, error: 'Bad request' })); }
     const str = (v, n) => String(v ?? '').slice(0, n), who = { model: typeof j.model === 'string' ? j.model.slice(0, 80) : '', provider: j.provider }, t0 = Date.now();
