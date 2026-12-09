@@ -213,8 +213,9 @@ async function addShipped() {
     if (!synced) return;
     const was = state.current;
     for (const [id, evs] of Object.entries(packs)) {
-      if (!Array.isArray(evs) || state.plans.some((p) => p.id === id)) continue;
+      if (!Array.isArray(evs) || state.plans.some((p) => p.id === id) || events.some((e) => e.type === 'pack.added' && e.id === id)) continue;
       for (const e of evs) { const { type, t, k, ...rest } = e as any; if (typeof type === 'string') log(type, rest); }
+      log('pack.added', { id });   // a pack can also add to a plan that is already there (its handoffs, say); it is still taken in only once
     }
     if (was && was !== state.current) log('plan.open', { id: was });   // stay on the plan the person was on
   } catch {}
