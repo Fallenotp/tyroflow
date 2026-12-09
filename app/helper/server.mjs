@@ -316,7 +316,8 @@ const route = async (req, res, send) => {
     const body = await read(req, 64 * 1024);
     try { return send(200, JSON.stringify(await readFolder(JSON.parse(body).path))); } catch { return send(200, JSON.stringify({ ok: false, error: 'That folder cannot be read.' })); }
   }
-  if (req.url === '/api/log/count') return send(200, JSON.stringify({ count: (await readLog()).length }));
+  const seeded = (process.env.SEED_SWITCHES || '').split(',').filter(Boolean).length;   // test suite only, see below
+  if (req.url === '/api/log/count') return send(200, JSON.stringify({ count: (await readLog()).length + seeded }));
   if (req.url === '/api/log' && req.method === 'GET') {
     // for the test suite only: switches that start out set (SEED_SWITCHES="no_kit,…"), so a test can be about one thing
     const seed = (process.env.SEED_SWITCHES || '').split(',').filter(Boolean).map((id, i) => JSON.stringify({ t: 1, k: `seed${i}`, type: 'planning.switch', id, on: true }));
