@@ -82,3 +82,4 @@ What it does not do:
 - Archify's script on the same map: 5.7 s, areas placed by the lines between them, kinds coloured.
 - The direction button: right arrow is left to right, down arrow is top to bottom, angled arrow is automatic (down under 560 px wide, across otherwise). Going down, `tidy.ts` puts every step in one column on purpose, which hides branches.
 - The trial code is on the branch `try-layout` (worktree), not in the product.
+- Both together, tried: Archify's script gives a place for every step and every area; Tyroflow's own boxes are moved to those places with an animation, and the areas are drawn as frames behind them. It works. FlowGram draws the lines straight between the sides, so a few lines run across a step; Archify's own picture routes them around.
