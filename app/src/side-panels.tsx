@@ -18,7 +18,7 @@ const glide = (el: HTMLElement | null, from: DOMRect | null) => {
   const to = el.getBoundingClientRect(); if (!to.width) return;
   el.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})`, transformOrigin: 'top left' }, { transform: 'none', transformOrigin: 'top left' }], { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' });
 };
-import { X, SlidersHorizontal, ArrowUp, Mic, Keyboard, Plus, ImagePlus, Sparkles, RefreshCw, Link2 } from 'lucide-react';
+import { X, SlidersHorizontal, ArrowUp, Mic, Keyboard, Plus, ImagePlus, Sparkles, RefreshCw, Link2, Undo2, Pencil } from 'lucide-react';
 import { cap, api, getCode, setCode } from './claude-runtime';
 import { onAsk, takeAsk, showPanel, setPageView, onGate, setExpertBusy, panelCmd, whatIsOnScreen } from './live';
 import { RULES } from './rules';
@@ -165,6 +165,24 @@ function Toggle({ testid, on, set, name, note }: { testid: string; on: boolean; 
       <input type="checkbox" role="switch" className="switch" data-testid={testid} checked={on} onChange={(e) => set(e.target.checked)} /></label>
   );
 }
+// The line at the top of the chat: what this chat is about. For a step it is the step's name, and the name can be changed
+// right there (the step on the chart changes with it, and the other way round). The arrow goes back to the whole chat.
+function ChatTitle({ p, name }: { p: { kind: 'box' | 'line' | 'text'; id: string; label: string } | null; name: string }) {
+  const [editing, setEditing] = useState(false); const cancel = useRef(false);
+  useEffect(() => { setEditing(false); }, [p?.id]);
+  const commit = (v: string) => { const t = v.trim(); if (!cancel.current && p && t && t !== name) log('box.edit', { box: p.id, fields: { name: t } }); cancel.current = false; setEditing(false); };
+  return (
+    <div className={`chat-title${p ? '' : ' whole'}`} data-testid="pointer">
+      {p && <button type="button" className="chat-back" data-testid="chat-back" aria-label="Back to the whole chat" title="Whole chat" onClick={() => log('point', { id: null })}><Undo2 size={15} strokeWidth={1.75} /><span>Whole chat</span></button>}
+      {!p ? <strong data-testid="chat-name">Whole plan</strong>
+        : p.kind !== 'box' ? <span className="chat-about"><em>{p.kind === 'text' ? 'Words' : 'Handoff'}</em><strong data-testid="chat-name">{p.label.length > 70 ? p.label.slice(0, 70) + '…' : p.label}</strong></span>
+        : editing ? <input className="chat-name-edit" data-testid="chat-name-edit" autoFocus defaultValue={name} aria-label="Name of this step" onFocus={(e) => e.target.select()}
+            onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { cancel.current = true; (e.target as HTMLInputElement).blur(); } }} onBlur={(e) => commit(e.target.value)} />
+        : <button type="button" className="chat-name" data-testid="chat-name" aria-label={`Rename this step: ${name || 'New step'}`} onClick={() => setEditing(true)}><strong>{name || 'New step'}</strong><Pencil size={13} strokeWidth={1.75} /></button>}
+    </div>
+  );
+}
+
 // Who does the checking: a smaller model of the same AI, or a different AI found on this computer ("tool:codex").
 export const outsidePick = (model: string | undefined, provider: any) => { const v = lsGet('tyroflow.outsideModel', ''); return v.startsWith('tool:') ? { model: undefined, provider: { kind: 'tool', tool: v.slice(5) } } : { model: provider ? undefined : v || model || undefined, provider }; };
 // Outside helpers: which model does the reviewing and the field-expert work, and where a field expert gets its knowledge.
@@ -578,6 +596,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   }
   return (
     <div className="sidepane" data-testid="chat">
+      <ChatTitle p={p} name={p?.kind === 'box' ? (rec.edits[p.id]?.name || p.label || '') : ''} />
       <div className="sidepane-body chat-body">
         {!ask && info.latest && hideNew !== info.latest && (
           <p className="update-strip" data-testid="update-strip">A newer Tyroflow is out ({info.latest}). {info.repo ? <a href={`https://github.com/${info.repo}`} target="_blank" rel="noreferrer">Get it</a> : 'Download it again from where you got it.'} Your plans are kept.
@@ -605,14 +624,6 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
         <div ref={end} />
       </div>
       <div className="sidepane-foot">
-        {p ? (
-          <div className="pointer" data-testid="pointer">
-            <span>Talking about {p.kind === 'box' ? 'the step' : p.kind === 'text' ? 'the words' : 'the handoff'} <strong>{p.kind === 'text' && p.label.length > 70 ? p.label.slice(0, 70) + '…' : p.kind === 'box' ? (rec.edits[p.id]?.name || p.label) : p.label}</strong></span>
-            <button aria-label="Stop pointing at this" onClick={() => log('point', { id: null })}><X size={14} strokeWidth={1.5} /></button>
-          </div>
-        ) : (
-          <div className="pointer none" data-testid="pointer">Talking about the whole plan. Click a box or a line to point at it.</div>
-        )}
         {showSet && createPortal(
           <div className="settings" data-testid="settings" role="dialog" aria-label="Settings" onPointerDown={(e) => { if (e.target === e.currentTarget) setShowSet(false); }}>
            <div className="settings-sheet">

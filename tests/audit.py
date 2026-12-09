@@ -40,7 +40,7 @@ try:
         save.name=d.value.suggested_filename
     step("Plan","Save as a file","Downloads plan.md", save, lambda: save.name=="plan.md", ["plan-save"])
     step("Plan","Highlight words, then Ask","Chat points at the highlighted words", lambda: (pg.evaluate("()=>{const p=[...document.querySelectorAll('[data-testid=plan] p')].find(x=>x.textContent.length>40);const r=document.createRange();r.selectNodeContents(p);const s=getSelection();s.removeAllRanges();s.addRange(r)}"), pg.wait_for_timeout(300), T("plan-ask").click()), lambda: "the words" in T("pointer").inner_text(), ["plan-ask"])
-    step("Chat","Stop pointing (x)","Back to the whole plan", lambda: T("pointer").locator("button").click(), lambda: "whole plan" in T("pointer").inner_text())
+    step("Chat","Stop pointing (x)","Back to the whole plan", lambda: T("chat-back").click(), lambda: "Whole plan" in T("pointer").inner_text())
     step("Plan","Full version / Short version","Switches the plan between full and short", lambda: T("plan-simple").click(), lambda: "When it is finished" not in T("plan").inner_text(), ["plan-simple"])
     step("Plan","Short version again","Back to the full plan", lambda: T("plan-simple").click(), lambda: "When it is finished" in T("plan").inner_text())
     step("Top bar","Plan tab again","Closes it", lambda: T("btn-extra1").click(), lambda: not vis("pane-extra1"))

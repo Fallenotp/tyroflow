@@ -10,9 +10,9 @@ try:
     def press(n):   # pressing a step now opens its panel beside the chart and puts the chat aside; these checks want the chat back
         T("box-"+n).click(); pg.wait_for_timeout(750)
         if T("details-close").count(): T("details-close").click(); pg.wait_for_timeout(700)   # closing the step panel puts the screen back as it was
-    ok("chat panel says what you are pointing at (whole plan to start)", "whole plan" in T("pointer").inner_text())
+    ok("chat panel says what you are pointing at (whole plan to start)", "Whole plan" in T("pointer").inner_text())
     press("Check it"); pg.wait_for_timeout(300)
-    ok("clicking a box points the chat at it", "the step Check it" in T("pointer").inner_text())
+    ok("clicking a box points the chat at it", "Check it" in T("pointer").inner_text() and T("chat-back").count()==1)
     ok("the pointed box is outlined", "pointed" in T("box-Check it").get_attribute("class"))
     T("more-Check it").click(); pg.wait_for_timeout(300)
     d=T("drop-Check it"); ok("the arrow on a box opens its drop-down", d.is_visible())
@@ -34,7 +34,7 @@ try:
     ok("clicking a line opens its handoff to read", T("lineread-build_to_check").is_visible()); T("to-editline-build_to_check").click(); pg.wait_for_timeout(300)
     ld=T("linedrop-build_to_check"); ok("clicking a line steps into its handoff card", ld.is_visible())
     ok("card names both ends in plain words", "\"Build a step\" gives to \"Check it\"" in ld.inner_text())
-    ok("clicking a line points the chat at it", "the handoff Build a step to Check it" in T("pointer").inner_text())
+    ok("clicking a line points the chat at it", "Handoff" in T("pointer").inner_text() and "Build a step to Check it" in T("pointer").inner_text())
     ok("card has goal, passing grade and if-it-fails", all(T(f"contract-{k}-build_to_check").count()==1 for k in ["goal","grade","onFail"]))
     T("contract-grade-build_to_check").fill("all tests pass"); T("contract-grade-build_to_check").press("Enter"); pg.wait_for_timeout(300)
     T("contract-goal-build_to_check").fill("prove the step works"); T("contract-goal-build_to_check").press("Tab"); pg.wait_for_timeout(300)
@@ -68,7 +68,7 @@ try:
     lg=pg.evaluate("localStorage.getItem('flowchart.log')").split("\n"); kinds=[json.loads(l)["type"] for l in lg]
     ok("everything is in one log, one line per action", len(lg)>=8 and {"point","pin.add","contract.set","note.add","note.edit"}<=set(kinds))
     T("note-remove").click(); pg.wait_for_timeout(300); ok("an idea can be removed", T("note").count()==0)
-    pg.locator('[data-testid="pointer"] button').click(); pg.wait_for_timeout(200); ok("pointing can be cleared", "whole plan" in T("pointer").inner_text())
+    T("chat-back").click(); pg.wait_for_timeout(200); ok("pointing can be cleared", "Whole plan" in T("pointer").inner_text())
     ok("no page errors", not errs)
     if errs: print(errs[:3])
     b.close()

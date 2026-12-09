@@ -60,7 +60,7 @@ try:
     ok("many actions are kept in few documents", len(paths)==1 and len(store[paths[0]]["events"])>=5)
     ok("every action carries its own id", all(e.get("k") for e in store[paths[0]]["events"]))
     pg.evaluate("localStorage.removeItem('flowchart.log')"); pg.reload(); pg.wait_for_timeout(3500)
-    pg.locator('[data-testid="pointer"] button').click(); pg.wait_for_timeout(300)
+    T("chat-back").click(); pg.wait_for_timeout(300)
     ok("after reopening, everything comes back from Claude's store", T("box-Share it").count()==1 and T("msg-ai").count()==1)
     # a second device: same store, different device id
     pg.evaluate("localStorage.setItem('tyroflow.device','otherdevice1')"); pg.reload(); pg.wait_for_timeout(3000)

@@ -52,7 +52,7 @@ try:
     sel=pg.evaluate("()=>{const r=getSelection().getRangeAt(0).getBoundingClientRect(); return [r.left,r.right,r.bottom]}"); ab=T("plan-ask").bounding_box()
     ok("the Ask button appears right under the highlighted words", 0 <= ab["y"]-sel[2] <= 40 and sel[0]-200 < ab["x"]+ab["width"]/2 < sel[1]+200)
     T("plan-ask").click(); pg.wait_for_timeout(700)
-    ok("asking opens the chat pointed at those words", T("pane-chat").is_visible() and "the words" in T("pointer").inner_text() and pg.evaluate("window.__picked").split(" ")[0] in T("pointer").inner_text())
+    ok("asking opens the chat pointed at those words", T("pane-chat").is_visible() and "Words" in T("pointer").inner_text() and pg.evaluate("window.__picked").split(" ")[0] in T("pointer").inner_text())
     T("chat-input").fill("what does this mean"); T("chat-send").click(); pg.wait_for_timeout(1500)
     ev=[json.loads(x) for x in open(D+"/record.ndjson") if x.strip()]
     ok("the highlighted words get their own chat", [e for e in ev if e["type"]=="chat.msg"][-1]["about"].startswith("text:"))
