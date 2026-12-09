@@ -41,6 +41,8 @@ export function PlanPanel() {
   // Spec Kit's documents sit beside the plan: pick one to read it, copy it or save it under Spec Kit's own file name
   const papers = papersOf(rec); const kit = KIT_PATH.filter((k) => papers[k.paper]);
   const [paper, setPaper] = useState(''); const cur = kit.find((k) => k.paper === paper);
+  // every page opens at its top: the two pages share one scrolling box, so its place is put back to the start on each switch
+  useEffect(() => { wrap.current?.querySelectorAll('.plan').forEach((e) => { (e as HTMLElement).scrollTop = 0; }); }, [paper]);
   const paperHtml = useMemo(() => (cur ? (marked.parse(papers[cur.paper].replace(/&/g, '&amp;').replace(/</g, '&lt;'), { gfm: true }) as string).replace(/(href|src)="(?!https?:|mailto:|#)[^"]*"/gi, '$1="#"') : ''), [cur, papers]);
   // highlight any words in the plan, then ask about them in the same chat
   const art = useRef<HTMLElement>(null);

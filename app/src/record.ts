@@ -244,11 +244,18 @@ export function log(type: string, data: Record<string, any> = {}) {
   if (mode === 'claude') { waiting.push(ev); flush(); }
   else if (mode === 'helper') {
     pending += 1;
-    api('/api/log', { method: 'POST', body: JSON.stringify(ev) }).catch(() => {}).finally(() => { pending -= 1; });
+    api('/api/log', { method: 'POST', body: JSON.stringify(ev), keepalive: true }).catch(() => {}).finally(() => { pending -= 1; });
   } else {
     try { localStorage.setItem(KEY, events.map((e) => JSON.stringify(e)).join('\n')); } catch {}
   }
   publish();
+}
+// A field still being typed in is saved when the page is closed, reloaded or put in the background: leaving the field is what
+// saves it, so the field is made to lose focus, and the save is sent in a way the browser finishes even as the page goes away.
+if (typeof window !== 'undefined') {
+  const leave = () => { const el = document.activeElement as HTMLElement | null; if (el && /^(INPUT|TEXTAREA)$/.test(el.tagName) && !el.classList.contains('chat-input')) el.blur(); };
+  window.addEventListener('pagehide', leave); window.addEventListener('beforeunload', leave);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') leave(); });
 }
 export const subscribe = (f: () => void) => { subs.add(f); return () => subs.delete(f); };
 export const useRecord = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => state);

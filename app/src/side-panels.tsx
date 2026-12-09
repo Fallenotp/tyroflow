@@ -243,7 +243,11 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   // buttons drop to their own row under it; when the panel widens they slide back beside it.
   const boxRef = useRef<HTMLTextAreaElement>(null), rowRef = useRef<HTMLFormElement>(null);
   const [tight, setTight] = useState(false);
-  useLayoutEffect(() => { const el = boxRef.current; if (!el) return; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 6 * 22 + 20)}px`; });
+  // The typing box grows with a long message, up to about half the chat's height, so it can be read back before it is sent.
+  // "Keep the typing box small" in Settings holds it to six lines, as it was.
+  useLayoutEffect(() => { const el = boxRef.current; if (!el) return; const six = 6 * 22 + 20; const pane = (el.closest('.sidepane') || el.closest('.panel')) as HTMLElement | null;
+    const cap = lsGet('tyroflow.smallBox', '') === '1' ? six : Math.max(six, Math.round((pane?.clientHeight || window.innerHeight) * 0.5));
+    el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, cap)}px`; });
   useEffect(() => {
     const row = rowRef.current; if (!row || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => {
@@ -591,7 +595,6 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
           <div key={i} className={`msg ${m.who}`} data-testid={`msg-${m.who}`}>
             <div className="bubble">{(m as any).pic && <img className="sent" data-testid="msg-pic" src={(m as any).pic} alt="A picture you sent" />}{(m as any).doc && <span className="sent-doc" data-testid="msg-doc"><FileText size={12} strokeWidth={1.75} />{(m as any).doc.name}</span>}{m.text}</div>
             {!m.tokens && (m as any).by && <div className="cost">Answered by {String((m as any).by)}</div>}
-            {m.tokens && <div className="cost" data-testid="cost">{(m.tokens.fresh + m.tokens.cacheWrite).toLocaleString()} new, {m.tokens.cacheRead.toLocaleString()} reused, {m.tokens.out.toLocaleString()} written</div>}
           </div>
         ))}
         {busy && <div className="msg ai"><div className={`bubble${stream ? '' : ' dim'}`} data-testid="streaming">{stream || 'Thinking…'}</div></div>}

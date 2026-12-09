@@ -626,3 +626,13 @@ body.has-rail .shell { padding-left: 20px; box-sizing: border-box; }
 .review-note ol { margin: 6px 0; padding-left: 20px; display: grid; gap: 6px; }
 .review-note li em { display: block; opacity: 0.8; font-style: normal; }
 .review-verdict { margin: 0 0 4px; }
+
+/* a setting's label with a note under it: the note sits on its own line */
+.settings label > span { display: block; font-weight: 600; }
+.settings label > span > em { display: block; margin-top: 2px; font-style: normal; font-weight: 400; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+
+/* long names stay inside their box: a step's name and its small line wrap to two lines and end in three dots;
+   an area's name is cut off at the edge of its band. The full text is still shown when the step is opened. */
+.box-label, .box-sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; max-width: 100%; }
+.band { overflow: hidden; }
+.band span { right: 14px; overflow: hidden; text-overflow: ellipsis; }

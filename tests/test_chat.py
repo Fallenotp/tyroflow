@@ -23,7 +23,7 @@ try:
     T("chat-input").fill("What does this step do?"); T("chat-send").click(); pg.wait_for_timeout(1500)
     ok("your message shows", T("msg-you").count()==1 and "What does this step do?" in T("msg-you").inner_text())
     ok("the AI's answer shows", T("msg-ai").count()==1 and "What should it do first?" in T("msg-ai").inner_text())
-    ok("token use shown under the answer", "912 new, 4,000 reused, 9 written" in T("cost").inner_text())
+    ok("token numbers are not shown under the answer", T("cost").count()==0 and "reused" not in T("msg-ai").inner_text())
     a=open("/tmp/fake_claude_args.txt").read()
     ok("the AI was handed the packet for the box you pointed at", 'pointing at the step "Check it"' in a and "tested against its passing grade" in a)
     ok("...with short cards for the rest of the plan", "1. [id idea] Your idea (outside, area \"Planning\"): What you want" in a)

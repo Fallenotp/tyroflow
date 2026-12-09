@@ -51,7 +51,7 @@ try:
     req=json.load(open('/tmp/fake_model_req.json'))
     ok("it is called in the common chat format, with its key", req["path"]=="/v1/chat/completions" and req["auth"]=="Bearer sk-test" and req["body"]["model"]=="llama-test")
     ok("it gets the same rules and packet", "plain English" in req["body"]["messages"][0]["content"] and "[id idea] Your idea" in req["body"]["messages"][0]["content"] and req["body"]["messages"][-1]["content"]=="hello local")
-    ok("its token use shows", "321 new" in pg.locator('[data-testid="cost"]').last.inner_text())
+    ok("its token numbers are not shown", pg.locator('[data-testid="cost"]').count()==0)
     b.close()
     # lock: treat every caller as another device
     srv.terminate(); time.sleep(0.5)
