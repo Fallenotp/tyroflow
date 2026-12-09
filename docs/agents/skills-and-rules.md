@@ -4,7 +4,7 @@ Written out from the app's own code by `app/scripts/write-agents.mjs`. Do not ed
 
 ## Always
 
-- **The rules** (17 rules, about 1400 tokens): sent to the planner with every message. See `planner/AGENT.md`.
+- **The rules** (18 rules, about 1500 tokens): sent to the planner with every message. See `planner/AGENT.md`.
 
 ## One per planning step
 
@@ -29,7 +29,7 @@ The planner is told one of these lines, according to the step the person is on.
 | 15 | Look for contradictions (left out on the short path) | Read the whole plan for parts that contradict each other, steps nobody owns, and handoffs with no passing grade. List them and fix them. | Spec Kit: analyze (as the step closes) |
 | 16 | Safety net (left out on the short path) | Run each safety check that is switched on (listed below) over the whole plan. If none are on, say so in one line and move on. |  |
 | 17 | How deep to go | Say in one line whether this project needs the full path or the short one, and why. | the sizer |
-| 18 | Independent check (left out on the short path) | An outside reviewer who has not seen this conversation checks the finished plan. Do not review it yourself. If their review is in "Outside review" below, go through its issues with the person one at a time, most serious first, in plain words, and fix what the person agrees to. If it is not there yet, tell the person the reviewer is still looking and wait. |  |
+| 18 | Independent check | An outside reviewer who has not seen this conversation checks the finished plan. Do not review it yourself. If their review is in "Outside review" below, go through its issues with the person one at a time, most serious first, in plain words, and fix what the person agrees to. If it is not there yet, tell the person the reviewer is still looking and wait. |  |
 | 19 | Ready to run | Tell the person the plan is ready, say where the written plan is (the Plan panel), and stop planning. |  |
 
 ## Spec Kit commands (github/spec-kit, MIT licence)
