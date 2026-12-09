@@ -71,7 +71,7 @@ export function replay(events: Ev[]): State {
   const plans: Plan[] = [{ id: 'first', name: 'Sample plan' }];
   let current = 'first';
   for (const e of events) {
-    if (e.type === 'plan.new') { plans.push({ id: e.id, name: e.name || 'New plan', parent: e.parent, box: e.box, from: e.from }); current = e.id; }
+    if (e.type === 'plan.new') { if (plans.some((p) => p.id === e.id)) { current = e.id; continue; } plans.push({ id: e.id, name: e.name || 'New plan', parent: e.parent, box: e.box, from: e.from }); current = e.id; }
     else if (e.type === 'plan.open') { if (plans.some((p) => p.id === e.id && !p.removed)) current = e.id; }
     else if (e.type === 'plan.rename') { const p = plans.find((x) => x.id === e.id); if (p) p.name = e.name; }
     else if (e.type === 'plan.restore') { const p = plans.find((x) => x.id === e.id); if (p) { p.removed = false; current = e.id; } }
@@ -196,16 +196,36 @@ async function startClaude() {
       if (String(d.id).startsWith(`log-${device}-`)) own[d.id] = evs.slice();
     });
     remote = all; if (!flushing) mine = own;
-    rebuild();
+    rebuild(); synced = true;
   }, () => {});
   return true;
 }
 
+// --- plans shipped beside the app
+// If a file named plans-extra.json sits next to the page, the plans in it are added to this person's record, once each.
+// It is how a ready-made plan (a map of a system, say) is handed to someone without them rebuilding it by hand.
+let synced = false;
+async function addShipped() {
+  try {
+    const r = await fetch('./plans-extra.json', { cache: 'no-store' }); if (!r.ok) return;
+    const packs = await r.json() as Record<string, Ev[]>;
+    for (let i = 0; i < 40 && !synced; i++) await new Promise((ok) => setTimeout(ok, 500));   // wait for what is already saved
+    if (!synced) return;
+    const was = state.current;
+    for (const [id, evs] of Object.entries(packs)) {
+      if (!Array.isArray(evs) || state.plans.some((p) => p.id === id)) continue;
+      for (const e of evs) { const { type, t, k, ...rest } = e as any; if (typeof type === 'string') log(type, rest); }
+    }
+    if (was && was !== state.current) log('plan.open', { id: was });   // stay on the plan the person was on
+  } catch {}
+}
+
 // --- opened from the helper
 async function pull() {
-  try { const t = await api('/api/log').then((x) => (x.ok ? x.text() : Promise.reject())); events = parse(t); mode = 'helper'; publish(); } catch {}
+  try { const t = await api('/api/log').then((x) => (x.ok ? x.text() : Promise.reject())); events = parse(t); mode = 'helper'; publish(); synced = true; } catch {}
 }
 (async () => {
+  if (typeof fetch !== 'undefined') setTimeout(addShipped, 1500);
   if (await startClaude()) return;
   if (typeof fetch === 'undefined') return;
   await pull();

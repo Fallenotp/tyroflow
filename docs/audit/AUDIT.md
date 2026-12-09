@@ -2,7 +2,7 @@
 
 145 controls pressed, 145 work, 0 failed. Page errors: 0.
 
-Controls seen on screen but not pressed in this run: chat-mic, check-attack, check-fallbacks, check-numbers, check-otherways, check-risk, check-rounds, check-safety, check-specialists, check-trades, from-check_back, gate-run, kind-check_back, max-panels, pane-x-canvas, pane-x-chat, path-short, pdf-md, pdot-1, pdot-10, pdot-11, pdot-12, pdot-13, pdot-14, pdot-15, pdot-16, pdot-17, pdot-18, pdot-19, pdot-2, pdot-4, pdot-5, pdot-6, pdot-7, pdot-8, pdot-9, set-path, set-strict, spacing-compact, spacing-default, text-font, to-check_back, toc-ai, toc-devices, toc-files, toc-look, toc-voice.
+Controls seen on screen but not pressed in this run: chat-mic, check-attack, check-fallbacks, check-numbers, check-otherways, check-risk, check-rounds, check-safety, check-specialists, check-trades, from-check_back, gate-run, kind-check_back, max-panels, pane-x-canvas, pane-x-chat, path-short, pdf-md, pdot-1, pdot-10, pdot-11, pdot-12, pdot-13, pdot-14, pdot-15, pdot-16, pdot-17, pdot-18, pdot-19, pdot-2, pdot-4, pdot-5, pdot-6, pdot-7, pdot-8, pdot-9, set-kit, set-path, set-strict, spacing-compact, spacing-default, text-font, to-check_back, toc-ai, toc-devices, toc-files, toc-look, toc-voice.
 
 | # | Where | Control | What it does | Result | Photo |
 |---|---|---|---|---|---|

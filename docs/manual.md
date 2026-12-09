@@ -432,3 +432,7 @@ Spec Kit is GitHub's open method for planning software as written documents. Tyr
 - **Building.** The written plan ends with a section telling the building agent to run Spec Kit's implement, then converge, until nothing is missing.
 - **Cost.** The command's instructions are sent to your AI only on the turns where that command is due.
 - **The switch.** Settings, The planning path, "Use Spec Kit". On to start.
+
+## Ready-made plans
+
+If a file named `plans-extra.json` sits next to the app's page, the plans in it are added to your plans, once each. You stay on the plan you were on. Open the plan list to find them. Removing one of them later does not bring it back.
