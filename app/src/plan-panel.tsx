@@ -5,9 +5,9 @@ import { marked } from 'marked';
 import chart from './generated/chart.json';
 import { useSurface, showPanel } from './live';
 import { saveFile } from './claude-runtime';
-import { useRecord, withEdits, log, papersOf } from './record';
+import { useRecord, withEdits, log, papersOf, topOf } from './record';
 import { KIT_PATH } from './planning';
-import { Copy, Download, MessageCircle, AlignLeft } from 'lucide-react';
+import { Copy, Download, MessageCircle, AlignLeft, Pencil } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import { toSteps, toMarkdown } from './plan-text';
 import './plan-panel.css';
@@ -41,6 +41,11 @@ export function PlanPanel() {
   // Spec Kit's documents sit beside the plan: pick one to read it, copy it or save it under Spec Kit's own file name
   const papers = papersOf(rec); const kit = KIT_PATH.filter((k) => papers[k.paper]);
   const [paper, setPaper] = useState(''); const cur = kit.find((k) => k.paper === paper);
+  // plain names to start; "show details" adds the file each page is saved as and lets the page be changed by hand
+  const [details, setDetails] = useState(() => { try { return localStorage.getItem('tyroflow.paperDetails') === '1'; } catch { return false; } });
+  const [draft, setDraft] = useState<string | null>(null);
+  useEffect(() => { setDraft(null); }, [paper]);
+  const keep = () => { if (cur && draft != null && draft.trim() && draft !== papers[cur.paper]) log('paper.set', { plan: topOf(rec), name: cur.paper, text: draft.trim().slice(0, 60000) }); setDraft(null); };
   // every page opens at its top: the two pages share one scrolling box, so its place is put back to the start on each switch
   useEffect(() => { wrap.current?.querySelectorAll('.plan').forEach((e) => { (e as HTMLElement).scrollTop = 0; }); }, [paper]);
   const paperHtml = useMemo(() => (cur ? (marked.parse(papers[cur.paper].replace(/&/g, '&amp;').replace(/</g, '&lt;'), { gfm: true }) as string).replace(/(href|src)="(?!https?:|mailto:|#)[^"]*"/gi, '$1="#"') : ''), [cur, papers]);
@@ -79,9 +84,17 @@ export function PlanPanel() {
       </div>
       {kit.length > 0 && <div className="plan-papers" role="group" aria-label="Which document to read">
         <button data-testid="paper-plan" aria-pressed={!cur} onClick={() => setPaper('')}>The plan</button>
-        {kit.map((k) => <button key={k.id} data-testid={`paper-${k.paper}`} aria-pressed={cur?.id === k.id} title={k.what} onClick={() => setPaper(k.paper)}>{k.name}</button>)}
+        {kit.map((k) => <button key={k.id} data-testid={`paper-${k.paper}`} aria-pressed={cur?.id === k.id} title={k.what} onClick={() => setPaper(k.paper)}>{k.tab}</button>)}
+        <button className="paper-details" data-testid="paper-details" aria-pressed={details} onClick={() => { const v = !details; setDetails(v); if (!v) setDraft(null); try { localStorage.setItem('tyroflow.paperDetails', v ? '1' : '0'); } catch {} }}>{details ? 'Hide details' : 'Show details'}</button>
       </div>}
-      {cur ? <article className="plan" data-testid="paper" dangerouslySetInnerHTML={{ __html: paperHtml }} />
+      {kit.length > 0 && details && <p className="paper-info" data-testid="paper-info">
+        {cur ? <>Saved as <code>{cur.file}</code>. {cur.what} Works like Spec Kit's "{cur.id}".{' '}
+          {draft == null ? <button data-testid="paper-edit" onClick={() => setDraft(papers[cur.paper])}><Pencil size={12} strokeWidth={1.75} />Change this page</button>
+            : <><button data-testid="paper-keep" onClick={keep}>Keep my changes</button><button data-testid="paper-drop" onClick={() => setDraft(null)}>Leave it as it was</button></>}</>
+          : <>Saved as <code>plan.md</code>. This page is written from the chart, so it is changed by changing the chart.</>}
+      </p>}
+      {cur && draft != null ? <textarea className="plan paper-write" data-testid="paper-write" value={draft} aria-label={`The page ${cur.tab}`} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
+        : cur ? <article className="plan" data-testid="paper" dangerouslySetInnerHTML={{ __html: paperHtml }} />
         : <article className="plan" data-testid="plan" ref={art} dangerouslySetInnerHTML={{ __html: html }} />}
       {picked && <button className="plan-ask" data-testid="plan-ask" style={spot ? { left: spot.left, top: spot.top, bottom: 'auto' } : undefined} onMouseDown={(e) => e.preventDefault()} onClick={askAbout}><MessageCircle size={16} strokeWidth={1.5} />Ask about the highlighted words</button>}
     </div>

@@ -664,3 +664,11 @@ body.has-rail .shell { padding-left: 20px; box-sizing: border-box; }
 .wait-line { font-size: 12px; color: var(--faint); }
 @keyframes wait-sweep { from { background-position: 125% 0; } to { background-position: -125% 0; } }
 @media (prefers-reduced-motion: reduce) { .wait-word { animation: none; -webkit-text-fill-color: currentColor; background: none; } }
+
+/* the plan's pages: plain names, with the file names and hand-editing behind "Show details" */
+.plan-papers .paper-details { margin-left: auto; background: none; color: var(--faint); text-decoration: underline; text-underline-offset: 3px; padding: 0 6px; }
+.plan-papers .paper-details[aria-pressed="true"] { background: none; color: var(--muted); font-weight: 500; }
+.paper-info { margin: 0 0 12px; padding: 0 12px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.paper-info code { font-size: 12px; background: var(--chip); padding: 1px 6px; border-radius: 6px; color: var(--text); }
+.paper-info button { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; border: 0; border-radius: 999px; background: var(--chip); color: var(--text); font: 600 12px/1 inherit; padding: 6px 10px; cursor: pointer; }
+.paper-write { width: 100%; box-sizing: border-box; resize: none; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); background: var(--chip); border: 1px solid var(--accent); border-radius: 12px; padding: 14px; outline: none; }

@@ -422,16 +422,17 @@ On a tablet, a step's card and a handoff's card scroll under your finger, and th
 
 On a phone there are no small drop-down cards. Pressing a step, or its question mark, opens that step's panel with the same contents. Editing a step opens as a whole page.
 
-## Spec Kit
+## The plan written out as documents
 
-Spec Kit is GitHub's open method for planning software as written documents. Tyroflow runs its commands at set points on the planning path. `docs/planning-path.md` lists every step and where each one sits.
+Besides the chart and the written plan, Tyroflow writes the plan out as a set of documents at set points on the planning path. `docs/planning-path.md` lists every step and where each one sits. This part works like Spec Kit, GitHub's open method for planning software as written documents, and uses its text.
 
-- **While planning.** Seven commands each leave a document: house rules (constitution), the spec, the answers that closed its gaps, the technical plan, a checklist on the wording, the task list, and a cross-check of the three main documents.
-- **The path waits.** A step that has a Spec Kit document does not let the path move on until that document exists. This is checked by code.
-- **Reading them.** Once a document exists it appears as a button at the top of the Plan panel. Press it to read it. Copy and Save as a file then act on that document, and it is saved under Spec Kit's own file name.
-- **Building.** The written plan ends with a section telling the building agent to run Spec Kit's implement, then converge, until nothing is missing.
-- **Cost.** The command's instructions are sent to your AI only on the turns where that command is due.
-- **The switch.** Settings, The planning path, "Use Spec Kit". On to start.
+- **While planning.** Seven documents are written: Rules, What I want, Gaps closed, How to build it, Wording check, Jobs to do, and Cross-check.
+- **The path waits.** A step that has a document does not let the path move on until that document exists. This is checked by code.
+- **Reading them.** Once a document exists it appears as a button at the top of the Plan panel, under its plain name. Press it to read it. Copy and Save as a file then act on that document.
+- **Show details.** A link at the end of that row. It shows the file each page is saved as (`constitution.md`, `spec.md`, `clarifications.md`, `plan.md`, `checklists/requirements.md`, `tasks.md`, `analysis.md`), which Spec Kit command it comes from, and a button, "Change this page", to edit the page by hand. "Keep my changes" saves the edit. "Leave it as it was" drops it.
+- **Building.** The written plan ends with a section telling the building agent to carry out the jobs one at a time, then hold what was built against the documents and add anything missing, until nothing is missing.
+- **Cost.** The instructions for a document are sent to your AI only on the turns where that document is due.
+- **The switch.** Settings, The planning path, "Write the plan out as documents". On to start.
 
 ## Ready-made plans
 

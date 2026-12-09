@@ -112,11 +112,11 @@ export function toMarkdown(title, steps, opts = {}) {
     out.push('');
   }
 
-  // Spec Kit's last two commands belong to the agent that builds this
+  // the last two steps (build, then hold the result against the documents) belong to the agent that builds this
   if (opts.papers && opts.papers.length) {
-    out.push('## Building this', '', `This plan comes with Spec Kit documents: ${opts.papers.join(', ')}. They are the source of truth for the work, and the house rules in constitution.md are never broken.`, '',
-      '1. **Build it** (Spec Kit\'s implement): carry out tasks.md one task at a time, in its order.',
-      '2. **Close the gap** (Spec Kit\'s converge): when the tasks are done, hold what was built against spec.md, plan.md and tasks.md, and add anything still missing to tasks.md as new tasks.',
+    out.push('## Building this', '', `This plan comes with these documents: ${opts.papers.join(', ')}. They are the source of truth for the work, and the rules in constitution.md are never broken.`, '',
+      '1. **Build it**: carry out tasks.md one task at a time, in its order.',
+      '2. **Close the gap**: when the tasks are done, hold what was built against spec.md, plan.md and tasks.md, and add anything still missing to tasks.md as new tasks.',
       '3. Do 1 and 2 again until the second step finds nothing missing.', '');
   }
   return out.join('\n');
