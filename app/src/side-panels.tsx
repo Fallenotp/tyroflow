@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { guide, gateAsk, CHECKS, EXPERT_AT, stepAt, kitDue, kitGuide, KIT_PATH } from './planning';
 import { REVIEW_SOUL, REVIEWS, reviewKindsAt, reviewTask, readReview } from './reviewer.js';
+import { slugOf } from './field-expert.js';
 import { KIT, KIT_TEMPLATES } from './speckit';
 import { SOUL, expertTask, readExpert } from './expert.js';
 import { setThemeChoice, useThemeChoice, setTextLook, useTextLook, FONTS } from './theme';
@@ -82,6 +83,8 @@ function packet(rec: any, surface0: any) {
   const step = planningOf(rec).step; const found = (rec.notes || []).filter((n: any) => n.kind === 'expert').slice(-2);
   const revs = (rec.notes || []).filter((n: any) => n.kind === 'review' && n.step === step).slice(-2);
   if (revs.length && !rec.switches?.no_path) lines.push('', 'Outside review:', ...revs.map((n: any) => `${n.title} (verdict: ${n.verdict}${n.why ? `, ${n.why}` : ''})\n${(n.issues || []).map((i: any) => `${i.n}. [${i.bad}] ${i.what}${i.options ? ` Options: ${i.options}` : ''}`).join('\n') || 'No issues found.'}`));
+  const fields = (rec.notes || []).filter((n: any) => n.kind === 'field').slice(-2);
+  if (fields.length) lines.push('', 'Field expert findings (an outside expert raised these; go through them with the person, and say plainly which are the expert\'s own view):', ...fields.map((n: any) => `${n.title}\n${(n.items || []).map((i: any) => `${i.n}. ${i.inference ? '[the expert\'s own view, not from its sources]' : `[from its sources: ${i.ruleText}]`} ${i.what}${i.ask ? ` Ask: ${i.ask}` : ''}`).join('\n') || 'Nothing to raise.'}`));
   if (found.length && step >= 5 && step <= 11 && !rec.switches?.no_path) lines.push('', 'Expert findings:', ...found.map((n: any) => `${n.title}\n${String(n.text).slice(0, 1500)}${(n.sources || []).length ? `\nSources: ${n.sources.map((x: any) => `[${x.n}] ${x.url}${x.state === 'bad' ? ' (did not open: do not rely on it)' : x.state === 'noquote' ? ' (opens, but the quoted words were not found there)' : ''}`).join('; ')}` : ''}`));
   const page = (rec.panelText?.extra2 || '').trim();
   lines.push('', `The spare page is named "${rec.panelNames?.extra2 || 'Panel'}". ${page ? `It says:\n${page.length > 1500 ? page.slice(0, 1500) + ' …' : page}` : 'It is empty.'}`);
@@ -89,8 +92,8 @@ function packet(rec: any, surface0: any) {
 }
 
 const MODEL_NAMES: Record<string, string> = { 'claude-fable-5-2': 'Claude Fable 5.2', 'claude-opus-5-5': 'Claude Opus 5.5', 'claude-sonnet-5-5': 'Claude Sonnet 5.5', 'claude-haiku-5-5': 'Claude Haiku 5.5' };
-const expertsOut = new Set<string>(); const reviewsOut = new Set<string>();   // experts at work, so the same one is never called twice
-const SECTIONS = [{ id: 'ai', name: 'Your AI' }, { id: 'plan', name: 'Planning' }, { id: 'memory', name: 'Memory', helper: true }, { id: 'voice', name: 'Voice', helper: true }, { id: 'look', name: 'Look and text' }, { id: 'files', name: 'Files', helper: true }, { id: 'devices', name: 'Other devices', helper: true }];
+const expertsOut = new Set<string>(); const reviewsOut = new Set<string>(); const fieldsOut = new Set<string>();   // experts at work, so the same one is never called twice
+const SECTIONS = [{ id: 'ai', name: 'Your AI' }, { id: 'plan', name: 'Planning' }, { id: 'outside', name: 'Outside checks', helper: true }, { id: 'memory', name: 'Memory', helper: true }, { id: 'voice', name: 'Voice', helper: true }, { id: 'look', name: 'Look and text' }, { id: 'files', name: 'Files', helper: true }, { id: 'devices', name: 'Other devices', helper: true }];
 // An expert's findings on the scratch pad: what it found, then each source as a link with what the check made of it.
 const SOURCE_STATE: Record<string, [string, string]> = { quote: ['good', 'Opens, and the quoted words are on the page'], opens: ['good', 'Opens'], noquote: ['warn', 'Opens, but the quoted words were not found on the page'], bad: ['bad', 'Did not open'], unchecked: ['none', 'Not checked'] };
 // An outside review on the scratch pad: the verdict, then each issue with how serious it is and what could be done.
@@ -102,6 +105,18 @@ function ReviewNote({ n }: { n: any }) {
       <p className="review-verdict" data-testid="review-verdict"><b>Verdict: {n.verdict}</b>{n.why ? `. ${n.why}` : ''}</p>
       {(n.issues || []).length ? <ol>{n.issues.map((i: any) => <li key={i.n}><span className={`src-state ${BAD[i.bad] || 'none'}`}>{i.bad}</span> {i.what}{i.options && <em> What could be done: {i.options}</em>}</li>)}</ol> : <p>No issues found.</p>}
       <p className="set-note">Checked by a separate reviewer that had not seen the conversation{n.by ? ` (${n.by})` : ''}.</p>
+    </div>
+  );
+}
+// A field expert's findings on the scratch pad. Each one says whether it rests on the expert's sources or is its own view.
+function FieldNote({ n }: { n: any }) {
+  return (
+    <div className="expert-find review-note" data-testid="field-note">
+      <header><b>{n.title}</b></header>
+      {(n.items || []).length ? <ol>{n.items.map((i: any) => <li key={i.n}>
+        <span className={`src-state ${i.inference ? 'warn' : i.ruleState === 'active' ? 'good' : 'none'}`}>{i.inference ? 'its own view' : i.ruleState === 'active' ? 'from two sources' : i.ruleState === 'contested' ? 'sources disagree' : 'from one source'}</span> {i.what}
+        {i.ask && <em>Worth asking: {i.ask}</em>}{!i.inference && i.ruleText && <em>Rests on: {i.ruleText}</em>}</li>)}</ol> : <p>Nothing to raise.</p>}
+      <p className="set-note">From a separate expert that had not seen the conversation{n.source === 'notebook' ? ', working from your own notebook' : ', working from a checked expert file'}{n.by ? ` (${n.by})` : ''}.</p>
     </div>
   );
 }
@@ -132,6 +147,32 @@ function Toggle({ testid, on, set, name, note }: { testid: string; on: boolean; 
     <label className="toggle-row"><span className="toggle-words"><b>{name}</b>{note && <em>{note}</em>}</span>
       <input type="checkbox" role="switch" className="switch" data-testid={testid} checked={on} onChange={(e) => set(e.target.checked)} /></label>
   );
+}
+// Outside helpers: which model does the reviewing and the field-expert work, and where a field expert gets its knowledge.
+function OutsideSettings({ plan, otherModel }: { plan: string; otherModel: boolean }) {
+  const [m, setM] = useState<any>(null); const [mdl, setMdl] = useState(() => lsGet('tyroflow.outsideModel', ''));
+  const load = () => api('/api/experts').then((x) => x.json()).then(setM).catch(() => setM({ ok: false }));
+  useEffect(() => { load(); }, []);
+  const set = (body: any) => api('/api/expert/source', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, plan }) }).then(load).catch(() => {});
+  const nb = m?.notebooks?.[plan] || m?.notebooks?.['*'] || '';
+  return (<>
+    {!otherModel && <label><span>Who checks the work<em>Reviewers and field experts are separate from the AI you talk to. A smaller one costs less and looks at the small things.</em></span>
+      <select value={mdl} data-testid="set-outside-model" onChange={(e) => { setMdl(e.target.value); lsSet('tyroflow.outsideModel', e.target.value); }}>
+        <option value="">The same model as my AI</option><option value="claude-sonnet-5-5">Claude Sonnet 5.5 (smaller)</option><option value="claude-haiku-5-5">Claude Haiku 5.5 (smallest, cheapest)</option>
+      </select></label>}
+    <label><span>Where a field expert gets its knowledge</span>
+      <select value={m?.source || 'file'} data-testid="set-expert-source" onChange={(e) => set({ source: e.target.value })}>
+        <option value="file">An expert file built from research (checked by code)</option>
+        <option value="notebook" disabled={!m?.notebookTool}>My own notebook of sources{m?.notebookTool ? '' : ' (no notebook tool found on this computer)'}</option>
+      </select></label>
+    {m?.source === 'notebook' && <>
+      <p className="set-note warn" data-testid="notebook-warning">This is not Google's own route. It uses a notebook tool you installed and signed in to yourself, which works by re-using your browser sign-in. It can stop working without warning, a free account allows about 50 questions a day, and it may not fit Google's terms. Your account, your choice. Tyroflow never sees your sign-in.</p>
+      <label><span>Notebook to ask for this plan<em>The notebook's id, from your notebook tool.</em></span>
+        <input defaultValue={nb} data-testid="set-notebook" placeholder="notebook id" onBlur={(e) => { if (e.target.value.trim() !== nb) set({ notebook: e.target.value }); }} /></label>
+    </>}
+    {(m?.experts || []).length > 0 && <div className="memory-group" data-testid="expert-list"><b>Experts already put together</b>
+      <ul>{m.experts.map((x: any) => <li key={x.slug}><span>{x.field}: {x.rules.active} rule{x.rules.active === 1 ? '' : 's'} backed by two sources, {x.rules.unproven} by one{x.rules.contested ? `, ${x.rules.contested} where sources disagree` : ''}{x.rules.dropped ? `, ${x.rules.dropped} thrown out because the quote was not on the page` : ''}. {x.usable ? 'Passed its trap questions.' : 'Failed its trap questions, so it is not used.'}</span></li>)}</ul></div>}
+  </>);
 }
 // What the lead agent remembers between plans, for the person to read and to take lines out of. The files are on their own computer.
 function MemoryList({ on }: { on: boolean }) {
@@ -305,6 +346,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
                 .then((x) => x.json()).then((m: any) => log('memory.asked', { plan, about: String(op.about || ''), line: String(op.line || '').slice(0, 220), kept: !!m?.saved, why: m?.why || '' })).catch(() => {});
               return;
             }
+            if (op?.op === 'field_expert') { if (op.field) fieldRef.current(String(op.field).slice(0, 120), String(op.why || '').slice(0, 300)); return; }
             if (op?.op === 'offer_check') { const st = currentState(); if (CHECKS.some((c) => c.id === op.id) && !st.switches[op.id] && !planningOf(st).offered[op.id]) log('planning.offer', { plan: topOf(st), id: op.id }); return; }
             if (op?.op === 'explain') { const f: any = {}; (['about', 'how', 'watch', 'proof', 'short', 'detail'] as const).forEach((k) => { if (op[k]) f[k] = String(op[k]); }); if (kindOf(op.kind)) f.kind = kindOf(op.kind); if (op.area !== undefined) f.area = areaOf(op.area); if (op.id && Object.keys(f).length) log('box.edit', { box: op.id, fields: f }); if (f.detail) { setPageView(false); showPanel('extra2'); } return; }
             if (op?.op === 'checklist') { (Array.isArray(op.items) ? op.items : []).slice(0, 20).forEach((x: any, i: number) => x && log('check.add', { box: op.id, id: `c${Date.now().toString(36)}${i}`, text: String(x) })); return; }
@@ -394,7 +436,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
       if (ask) { const out = await ask(`${REVIEW_SOUL}\n\n${reviewTask(cards, kind)}`, { cache: false }); const got = readReview(String(out?.text || '')); r = got.ok ? { ok: true, fresh: true, ...got, by: out?.modelApplied || '' } : { ok: false, error: 'not in a form that can be checked' }; }
       else {
         const provider = who === 'other' && other.baseUrl && other.model ? { kind: 'openai', baseUrl: other.baseUrl, model: other.model, key: other.key || '' } : undefined;
-        r = await api('/api/review', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cards, kind, model: provider ? undefined : lsGet('tyroflow.reviewModel', '') || model || undefined, provider }) }).then((x) => x.json());
+        r = await api('/api/review', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cards, kind, model: provider ? undefined : lsGet('tyroflow.outsideModel', '') || model || undefined, provider }) }).then((x) => x.json());
       }
     } catch {}
     setExpertBusy(''); reviewsOut.delete(key);
@@ -413,6 +455,33 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
     log('chat.msg', { who: 'ai', text: line, about: 'plan' }); if (floatRef.current) { setSaid(line); sayAloud(line); }
   };
   const reviewRef = useRef(runReview); reviewRef.current = runReview;
+  // A field expert: a separate fresh agent that knows one field from one checked expert file (or from the person's own
+  // notebook, if they chose that), and pokes at the small details of the plan. Built once, reused on later plans.
+  const runField = async (field: string, why: string) => {
+    if (ask) { log('chat.msg', { who: 'ai', text: 'Field experts need the helper on your own computer, so one could not be called from here.', about: 'plan' }); return; }
+    const st = currentState(), top = topOf(st); const key = `${top}:${slugOf(field)}`;
+    if (!slugOf(field) || fieldsOut.has(key)) return; fieldsOut.add(key); setExpertBusy(`Expert: ${field}`);
+    const provider = who === 'other' && other.baseUrl && other.model ? { kind: 'openai', baseUrl: other.baseUrl, model: other.model, key: other.key || '' } : undefined;
+    const mdl = provider ? undefined : lsGet('tyroflow.outsideModel', '') || model || undefined;
+    const post = (path: string, body: any) => api(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, model: mdl, provider }) }).then((x) => x.json()).catch(() => null);
+    const cards = packet(st, surface).replace(/\[id [^\]]+\] /g, '');
+    const tell = (line: string) => { log('chat.msg', { who: 'ai', text: line, about: 'plan' }); if (floatRef.current) { setSaid(line); sayAloud(line); } };
+    let r: any = await post('/api/expert/poke', { field, cards, plan: top });
+    if (r && !r.ok && r.missing) {
+      tell(`There is no expert on "${field}" yet, so one is being put together from research now. This takes a few minutes and you can carry on meanwhile.`);
+      const b: any = await post('/api/expert/build', { field, why });
+      if (!b?.ok) { setExpertBusy(''); fieldsOut.delete(key); log('planning.field', { plan: top, field, yes: false, why: String(b?.error || 'no answer').slice(0, 200) }); tell(`An expert on "${field}" could not be put together (${String(b?.error || 'no answer').slice(0, 160)}). This check has not been done.`); return; }
+      if (!b.usable) { setExpertBusy(''); fieldsOut.delete(key); log('planning.field', { plan: top, field, yes: false, why: 'did not pass its trap questions' }); tell(`An expert on "${field}" was put together, but it failed its own trap questions, so it will not be used. This check has not been done.`); return; }
+      r = await post('/api/expert/poke', { field, cards, plan: top });
+    }
+    setExpertBusy(''); fieldsOut.delete(key);
+    if (!r?.ok || !r.fresh) { const y = String(r?.error || 'the expert did not answer').slice(0, 200); log('planning.field', { plan: top, field, yes: false, why: y }); tell(`The expert on "${field}" could not be asked (${y}). This check has not been done.`); return; }
+    const inf = (r.items || []).filter((i: any) => i.inference).length;
+    log('note.add', { id: `f${Date.now()}`, kind: 'field', step: planningOf(currentState()).step, title: `Field expert: ${r.field || field}`, text: (r.items || []).map((i: any) => `${i.n}. ${i.what}`).join('\n') || 'Nothing to raise.', items: r.items || [], source: r.source || 'file', by: r.by || '', about: field });
+    log('planning.field', { plan: top, field, yes: true, why: 'done', by: r.by || '' });
+    tell(`An outside expert on "${r.field || field}" looked at the plan. ${(r.items || []).length ? `It raised ${r.items.length} thing${r.items.length === 1 ? '' : 's'}${inf ? ` (${inf} ${inf === 1 ? 'is' : 'are'} its own view, not from its sources, and marked so)` : ''}. They are on your scratch pad.` : 'It had nothing to raise.'}`);
+  };
+  const fieldRef = useRef(runField); fieldRef.current = runField;
   const expertRef = useRef(runExpert); expertRef.current = runExpert;
   const planStep = planningOf(rec).step, gated = planningOf(rec).gated;
   const wantExpert = !!rec.switches.expert && !rec.switches.no_path && EXPERT_AT.includes(planStep) && !planningOf(rec).expert?.[planStep];
@@ -555,6 +624,9 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
                 </div>
                 <button type="button" className="quiet-row" data-testid="gate-run" onClick={() => gateRef.current()}><Sparkles size={14} strokeWidth={1.5} />Let the small AI suggest which of these this plan needs</button>
                 </section>
+                {!ask && <section id="set-outside"><h3>Outside checks</h3><div className="set-card">
+                  <OutsideSettings plan={topOf(rec)} otherModel={who === 'other'} />
+                </div></section>}
                 {!ask && <section id="set-memory"><h3>Memory</h3><div className="set-card">
                   <Toggle testid="set-memory-on" on={!rec.switches.no_memory} set={(v) => log('planning.switch', { id: 'no_memory', on: !v })} name="Remember me between plans" note="On: the AI keeps a few short notes about you, the corrections you made, and what each plan settled, so you do not have to say it again. Only things you typed yourself are kept, and a check by code refuses anything else. The notes stay on this computer. This adds a little to what every message costs." />
                   <MemoryList on={!rec.switches.no_memory} />
@@ -663,9 +735,10 @@ export function ScratchPad() {
             <li key={n.id + n.text} data-testid="note">
               {n.kind === 'expert' && <ExpertNote n={n} />}
               {n.kind === 'review' && <ReviewNote n={n} />}
+              {n.kind === 'field' && <FieldNote n={n} />}
               {n.pic && <img className="note-pic" data-testid="note-pic" src={n.pic} alt={n.text || 'A picture you kept'} />}
               {n.link && <a className="note-link" data-testid="note-link" href={n.link} target="_blank" rel="noreferrer"><Link2 size={14} strokeWidth={1.5} />{n.link.replace(/^https?:\/\//, '').slice(0, 60)}</a>}
-              {n.kind !== 'expert' && n.kind !== 'review' && (!n.link || n.text !== n.link) && <textarea defaultValue={n.text} aria-label="Held idea" placeholder={n.pic ? 'Add a few words about this picture' : ''} rows={n.pic && !n.text ? 1 : Math.min(6, Math.max(2, Math.ceil(n.text.length / 38)))}
+              {n.kind !== 'expert' && n.kind !== 'review' && n.kind !== 'field' && (!n.link || n.text !== n.link) && <textarea defaultValue={n.text} aria-label="Held idea" placeholder={n.pic ? 'Add a few words about this picture' : ''} rows={n.pic && !n.text ? 1 : Math.min(6, Math.max(2, Math.ceil(n.text.length / 38)))}
                 onBlur={(e) => { const v = e.target.value.trim(); if ((v || n.pic) && v !== n.text) log('note.edit', { id: n.id, text: v }); }} />}
               <div className="note-foot">
                 <span className="dim">{n.about ? `About: ${n.about}` : 'About: the whole plan'}</span>

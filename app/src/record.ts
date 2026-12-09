@@ -109,7 +109,7 @@ export function replay(events: Ev[]): State {
     if (e.type === 'contract.set') (s.contracts[e.line] ??= {})[e.field as keyof Contract] = e.value;
     else if (e.type === 'pin.add') (s.pins[e.box] ??= []).push(e.text);
     else if (e.type === 'pin.remove') s.pins[e.box]?.splice(e.index, 1);
-    else if (e.type === 'note.add') s.notes.push({ id: e.id, text: e.text, about: e.about, pic: e.pic, link: e.link, kind: e.kind, title: e.title, sources: e.sources, checked: e.checked, missing: e.missing, ...(e.kind === 'review' ? { step: e.step, issues: e.issues, verdict: e.verdict, why: e.why, by: e.by } : {}) } as any);
+    else if (e.type === 'note.add') s.notes.push({ id: e.id, text: e.text, about: e.about, pic: e.pic, link: e.link, kind: e.kind, title: e.title, sources: e.sources, checked: e.checked, missing: e.missing, ...(e.kind === 'review' ? { step: e.step, issues: e.issues, verdict: e.verdict, why: e.why, by: e.by } : {}), ...(e.kind === 'field' ? { step: e.step, items: e.items, source: e.source, by: e.by } : {}) } as any);
     else if (e.type === 'note.edit') { const n = s.notes.find((x) => x.id === e.id); if (n) n.text = e.text; }
     else if (e.type === 'note.remove') s.notes = s.notes.filter((x) => x.id !== e.id);
     else if (e.type === 'chart.op') { s.ops.push(e.op); s.opKeys.push(e.k); s.undone = []; s.undoneKeys = []; }

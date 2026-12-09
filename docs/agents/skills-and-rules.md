@@ -4,7 +4,7 @@ Written out from the app's own code by `app/scripts/write-agents.mjs`. Do not ed
 
 ## Always
 
-- **The rules** (15 rules, about 1100 tokens): sent to the planner with every message. See `planner/AGENT.md`.
+- **The rules** (17 rules, about 1400 tokens): sent to the planner with every message. See `planner/AGENT.md`.
 
 ## One per planning step
 
@@ -22,14 +22,14 @@ The planner is told one of these lines, according to the step the person is on.
 | 8 | Draw the design | Lay the design out on the chart: each part as a step, each handoff as a line saying what is passed along. Keep it as simple as will work. | Spec Kit: plan (as the step closes); the expert, if switched on |
 | 9 | Extra looks (left out on the short path) | Run each extra check that is switched on (listed below) against the design, one at a time, and say what each one changes. If none are on, say so in one line and move on. |  |
 | 10 | Head off design mistakes | Imagine the design has failed. Name the three most likely reasons, and change the chart so each is prevented or caught early. |  |
-| 11 | A second opinion (left out on the short path) | Review the design as someone seeing it for the first time, with no memory of why choices were made. Say what is unclear, missing or over-built. Fix what the person agrees with. | Spec Kit: checklist (as the step closes) |
+| 11 | A second opinion (left out on the short path) | An outside reviewer who has not seen this conversation checks the design. Do not review it yourself. If their review is in "Outside review" below, go through its issues with the person one at a time, most serious first, in plain words, and change the chart where the person agrees. If it is not there yet, tell the person the reviewer is still looking and wait. | Spec Kit: checklist (as the step closes) |
 | 12 | Split into phases | Group the steps into phases that each end in something the person can see working. Mark the phases on the chart. |  |
 | 13 | Head off build mistakes | For each phase, name what is most likely to go wrong while building it and add a check or a fallback to the plan for it. |  |
 | 14 | Break into tasks | Open each step that is too big and break it into its own smaller steps, each small enough to do and check in one sitting. Give every handoff a passing grade. | Spec Kit: tasks (as the step closes) |
 | 15 | Look for contradictions (left out on the short path) | Read the whole plan for parts that contradict each other, steps nobody owns, and handoffs with no passing grade. List them and fix them. | Spec Kit: analyze (as the step closes) |
 | 16 | Safety net (left out on the short path) | Run each safety check that is switched on (listed below) over the whole plan. If none are on, say so in one line and move on. |  |
 | 17 | How deep to go | Say in one line whether this project needs the full path or the short one, and why. | the sizer |
-| 18 | Independent check (left out on the short path) | Check the finished plan as a reviewer with fresh eyes: could someone who was not in this conversation carry it out from the chart alone? List every gap. |  |
+| 18 | Independent check (left out on the short path) | An outside reviewer who has not seen this conversation checks the finished plan. Do not review it yourself. If their review is in "Outside review" below, go through its issues with the person one at a time, most serious first, in plain words, and fix what the person agrees to. If it is not there yet, tell the person the reviewer is still looking and wait. |  |
 | 19 | Ready to run | Tell the person the plan is ready, say where the written plan is (the Plan panel), and stop planning. |  |
 
 ## Spec Kit commands (github/spec-kit, MIT licence)

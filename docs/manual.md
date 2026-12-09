@@ -478,3 +478,23 @@ Two extra checks work the same way when you switch them on: "Specialist views" a
 ## Back-end notes
 
 The helper keeps one line for every call to an AI: when, how long it took, how many tokens, and the error if it failed. Memory saves are noted too, kept or refused. None of what was said is written there. The file is `backend.ndjson`, beside the saved plans.
+
+## Field experts
+
+A field expert is a separate agent that knows one trade or field, such as dog grooming or card payments. It looks at the small details of your plan that someone in that field would catch. It is never the AI you are talking to.
+
+- The AI offers one when the design is on the chart, or you can ask: "bring in an expert on food safety".
+- The first time a field is needed, an expert file is put together from research. This takes a few minutes. You can carry on meanwhile.
+- Code opens every web address in that file and looks for every quoted sentence on the page. A rule whose quote is not there is thrown out.
+- A rule found on two different sites is marked as backed by two sources. One site: backed by one. Where good sources disagree, it says so.
+- Before an expert is used, it is asked three trap questions. If it confirms a made-up rule or answers something outside its field, it is not used, and the chat says so.
+- Its findings go on your scratch pad. Each says whether it rests on the expert's sources or is the expert's own view.
+- An expert file is kept and reused on your later plans.
+
+### Outside checks, in Settings
+
+- **Who checks the work.** Reviewers and field experts can run on a smaller, cheaper model than the AI you talk to.
+- **Where a field expert gets its knowledge.** An expert file built from research is the usual way. If you keep your sources in a notebook and have a notebook tool installed and signed in on this computer, you can choose your notebook instead. This is not Google's own route, it can stop working without warning, and it is your account and your choice. Tyroflow never sees your sign-in. Choose the notebook for each plan by its id.
+- **Experts already put together.** Each one with how many rules held up, how many were thrown out, and whether it passed its trap questions.
+
+Expert files, your notebook choice and the memory notes are kept beside your saved plans on your own computer. They are never part of what is published.

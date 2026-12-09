@@ -3,7 +3,7 @@
 // Plain code; run after the rules, the expert, the path or Spec Kit change.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import tsc from 'typescript';
-const load = async (f) => import('data:text/javascript;base64,' + Buffer.from(tsc.transpileModule(readFileSync(f, 'utf8'), { compilerOptions: { module: 'ESNext', target: 'ES2022' } }).outputText).toString('base64'));
+const load = async (f) => import('data:text/javascript;base64,' + Buffer.from(tsc.transpileModule(readFileSync(f, 'utf8').replace(/from '\.\/([a-z-]+\.js)'/g, (_m, n) => `from '${new URL('../src/' + n, import.meta.url).href}'`), { compilerOptions: { module: 'ESNext', target: 'ES2022' } }).outputText).toString('base64'));
 const { STEPS, CHECKS, KIT_PATH, KIT_BUILD, EXPERT_AT, gateAsk } = await load('src/planning.ts');
 const { RULES } = await import(new URL('../src/rules.js', import.meta.url));
 const { SOUL, expertTask } = await import(new URL('../src/expert.js', import.meta.url));
@@ -107,3 +107,16 @@ put('skills-and-rules.md', ['# Skills and rules, and when each is called on', ''
   '- A step with no proof line is named to the planner on every message until it has one.',
   '- Nothing yet stops a step being marked Done without its proof being checked. That check is not built.']);
 console.log('written');
+
+// ---- the outside agents and the lead's manner and memory (added with the memory, reviewer and field-expert work) ----
+{
+  const { LEAD_SOUL } = await import(new URL('../src/soul.js', import.meta.url));
+  const rv = await import(new URL('../src/reviewer.js', import.meta.url));
+  const fx = await import(new URL('../src/field-expert.js', import.meta.url));
+  const out = (dir, name, text) => { mkdirSync(`../docs/agents/${dir}`, { recursive: true }); writeFileSync(`../docs/agents/${dir}/${name}`, text.trim() + '\n'); };
+  const quote = (t) => '```\n' + String(t).trim() + '\n```';
+  out('planner', 'SOUL.md', `# The planner: its soul\n\nSent with every message, after the rules. Word for word from \`app/src/soul.js\`.\n\n${quote(LEAD_SOUL)}`);
+  out('planner', 'MEMORY.md', `# The planner: what it remembers\n\nThe planner can only propose a line with the \`remember\` action in its rules. Code in \`app/helper/memory.mjs\` decides.\n\n| File | What it holds | When it is read |\n| --- | --- | --- |\n| person.md | Who the person is and how they like to work | Every message |\n| lessons.md | Corrections the person made | Every message |\n| plans/<plan>.md | What a plan settled, with reasons | First message when the person comes back to that plan; and at step 4 of a new plan |\n\nChecks by code: the quote must be in something the person typed; a correcting line replaces the old one; each file has a size cap; the file is read back after each save. \`node app/helper/memory.mjs check <folder>\` checks a folder without changing it.`);
+  out('reviewer', 'AGENT.md', `# The outside reviewer\n\nA separate fresh agent with no tools and no conversation behind it. Called by code, never by the planner.\n\n| Review | Step | When | Checked against |\n| --- | --- | --- | --- |\n${Object.entries(rv.REVIEWS).map(([k, r]) => `| ${r.name} | ${r.at} | ${k === 'second' || k === 'final' ? 'Always' : 'When switched on'} | ${r.standard} |`).join('\n')}\n\nIf it cannot be run, or answers in a form code cannot read, the review is recorded as not done and the planner is told not to do it itself.\n\n## Its instructions, word for word\n\n${quote(rv.REVIEW_SOUL)}`);
+  out('field-expert', 'AGENT.md', `# Field experts\n\nFour fresh agents, each with one job. None of them is the planner.\n\n| Agent | Tools | When |\n| --- | --- | --- |\n| Researcher | Web search and opening pages | Once per field, the first time that field is needed |\n| Trap-taker | None | Once per expert file, before first use |\n| Expert | None | Each time the planner calls a field expert with the \`field_expert\` action |\n| Question-writer | None | Only when the person chose their own notebook as the source |\n\nChecks by code: every address is opened and every quote looked for; a rule with no quote found is thrown out; two different sites make a rule active, one makes it unproven; an expert that fails a trap is never used; a finding that names a rule the file does not have is turned into an inference.\n\n## The researcher, word for word\n\n${quote(fx.GATHER_SOUL)}\n\n## The trap-taker, word for word (the file follows it)\n\n${quote(fx.TRAP_SOUL('<the expert file>'))}\n\n## The expert, word for word (the file follows it)\n\n${quote(fx.POKE_SOUL('<the expert file>'))}\n\n## The question-writer, word for word\n\n${quote(fx.ASK_SOUL)}`);
+}

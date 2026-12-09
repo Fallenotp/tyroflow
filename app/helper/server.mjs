@@ -23,6 +23,7 @@ import { SOUL, expertTask, readExpert } from '../src/expert.js';
 import * as memory from './memory.mjs';
 import { REVIEW_SOUL, REVIEWS, reviewTask, readReview } from '../src/reviewer.js';
 import { LEAD_SOUL } from '../src/soul.js';
+import * as fx from '../src/field-expert.js';
 import { lookup } from 'node:dns/promises';
 
 // A passcode protects the app from other devices. This computer itself never needs it.
@@ -288,6 +289,80 @@ async function review({ cards, kind, model, provider }) {
   return { ok: true, fresh: true, kind, issues: got.issues, verdict: got.verdict, why: got.why, by: r.by || provider?.model || model || '', tokens: r.tokens };
 }
 
+// One fresh agent, one job, nothing carried over. tools: '' for none.
+const runAgent = ({ task, soul, tools = '', model, provider, minutes = 5 }) => (provider?.kind === 'openai' ? askOther({ message: task, context: '', history: [], provider, soul }) : new Promise((resolve) => {
+  const args = ['-p', task, '--output-format', 'json', '--tools', tools, ...(tools ? ['--allowedTools', tools] : []), '--append-system-prompt', soul, '--setting-sources', '', '--strict-mcp-config', ...(model ? ['--model', model] : [])];
+  const child = spawn(CLAUDE, args, { cwd: process.env.CHAT_CWD || process.cwd(), env: process.env });
+  let out = ''; child.stdout.on('data', (d) => (out += d)); child.stderr.on('data', () => {});
+  const stop = setTimeout(() => { try { child.kill(); } catch {} }, minutes * 60 * 1000);
+  child.on('error', (e) => { clearTimeout(stop); resolve({ ok: false, error: `Could not start the agent: ${e.message}` }); });
+  child.on('close', () => { clearTimeout(stop); try { const j = JSON.parse(out); const u = j.usage || {}; resolve({ ok: !j.is_error, text: j.result || '', error: j.is_error ? (j.result || 'The agent reported a problem.') : undefined, by: Object.entries(j.modelUsage || {}).sort((x, y) => (y[1]?.outputTokens || 0) - (x[1]?.outputTokens || 0))[0]?.[0] || '', tokens: { fresh: u.input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, out: u.output_tokens || 0 } }); } catch { resolve({ ok: false, error: 'The agent did not answer.' }); } });
+}));
+const addTokens = (...ts) => ts.filter(Boolean).reduce((a, t) => ({ fresh: a.fresh + (t.fresh || 0), cacheWrite: a.cacheWrite + (t.cacheWrite || 0), cacheRead: a.cacheRead + (t.cacheRead || 0), out: a.out + (t.out || 0) }), { fresh: 0, cacheWrite: 0, cacheRead: 0, out: 0 });
+
+// ---- field experts ----
+// Expert files are kept on this computer and reused across plans. The person's own choices (where an expert gets its
+// knowledge, which notebook) are in local.json beside them. Neither is ever part of the app's published files.
+const EXPERTS = process.env.EXPERTS_DIR || join(LOG, '..', 'experts');
+const LOCAL = process.env.LOCAL_FILE || join(LOG, '..', 'local.json');
+const NOTEBOOK = process.env.NOTEBOOK_BIN || 'notebooklm';
+const localSet = async () => { try { return JSON.parse(await readFile(LOCAL, 'utf8')); } catch { return {}; } };
+const saveLocal = async (j) => { await mkdir(join(LOCAL, '..'), { recursive: true }); await writeFile(LOCAL, JSON.stringify(j, null, 2) + '\n'); };
+const run = (bin, args, ms) => new Promise((resolve) => { let out = '', done = false; let child; try { child = spawn(bin, args, { env: process.env }); } catch { return resolve({ code: -1, out: '' }); } const stop = setTimeout(() => { try { child.kill(); } catch {} }, ms); child.stdout.on('data', (d) => (out += d)); child.stderr.on('data', () => {}); child.on('error', () => { if (!done) { done = true; clearTimeout(stop); resolve({ code: -1, out }); } }); child.on('close', (code) => { if (!done) { done = true; clearTimeout(stop); resolve({ code, out }); } }); });
+let nbAt = 0, nbOk = false;
+const notebookTool = async () => { if (Date.now() - nbAt < 60000) return nbOk; nbOk = (await run(NOTEBOOK, ['--version'], 8000)).code === 0; nbAt = Date.now(); return nbOk; };
+const expertMeta = async (slug) => { try { return JSON.parse(await readFile(join(EXPERTS, `${slug}.json`), 'utf8')); } catch { return null; } };
+async function listExperts() { let f = []; try { f = (await readdir(EXPERTS)).filter((x) => x.endsWith('.json')).sort(); } catch {} return (await Promise.all(f.map((x) => expertMeta(x.replace('.json', ''))))).filter(Boolean); }
+
+// Build one expert file: research, then code opens every address and looks for every quote, then trap questions.
+async function buildExpert({ field, why, model, provider }) {
+  const slug = fx.slugOf(field); if (!slug) return { ok: false, error: 'No field named.' };
+  const g = await runAgent({ task: fx.gatherTask(field, why), soul: fx.GATHER_SOUL, tools: 'WebSearch,WebFetch', model, provider, minutes: 12 });
+  if (!g?.ok) return { ok: false, error: g?.error || 'The researcher did not answer.' };
+  const got = fx.readGather(g.text); got.field = got.field || String(field).slice(0, 120);
+  for (const r of got.rules) r.sources = await Promise.all(r.sources.map((s) => checkSource({ url: s.url, quote: s.quote })));
+  const x = fx.settle(got);
+  if (x.rules.length < 3) return { ok: false, error: `Only ${x.rules.length} rule${x.rules.length === 1 ? '' : 's'} held up when the quotes were checked, out of ${got.rules.length}. An expert needs at least 3.`, tokens: g.tokens };
+  const md = fx.fileText(x); const t = fx.traps(md);
+  const tr = await runAgent({ task: t.ask, soul: fx.TRAP_SOUL(md), tools: '', model, provider, minutes: 3 });
+  const grades = tr?.ok ? fx.gradeTraps(tr.text, t.want) : t.want.map(() => false);
+  const count = (st) => x.rules.filter((r) => r.state === st).length;
+  const meta = { field: x.field, slug, built: Date.now(), by: g.by || provider?.model || model || '', rules: { active: count('active'), unproven: count('unproven'), contested: count('contested'), dropped: x.dropped }, traps: grades, usable: grades.every(Boolean), source: 'file' };
+  await mkdir(EXPERTS, { recursive: true }); await writeFile(join(EXPERTS, `${slug}.md`), md); await writeFile(join(EXPERTS, `${slug}.json`), JSON.stringify(meta, null, 2) + '\n');
+  return { ok: true, ...meta, tokens: addTokens(g.tokens, tr?.tokens) };
+}
+// A fresh agent that has only the expert file looks at the plan. Findings must rest on a numbered rule in the file, or be marked as an inference.
+async function pokeWith(md, field, cards, { model, provider }, more = {}) {
+  const a = await runAgent({ task: fx.pokeTask(cards), soul: fx.POKE_SOUL(md), tools: '', model, provider, minutes: 5 });
+  if (!a?.ok) return { ok: false, error: a?.error || 'The expert did not answer.' };
+  const got = fx.readPoke(a.text, fx.ruleCount(md)); if (!got.ok) return { ok: false, error: 'The expert answered, but not in a form that can be checked.', tokens: a.tokens };
+  const rules = fx.ruleStates(md);
+  return { ok: true, fresh: true, field, items: got.items.map((i) => ({ ...i, ruleText: i.rule ? rules.find((r) => r.n === i.rule)?.text || '' : '', ruleState: i.rule ? rules.find((r) => r.n === i.rule)?.state || '' : '' })), by: a.by || provider?.model || model || '', tokens: a.tokens, ...more };
+}
+async function pokeExpert({ field, cards, plan, model, provider }) {
+  const local = await localSet();
+  if (local.expertSource === 'notebook') {
+    // The person's own choice: their notebook holds the sources. This uses a tool they installed and signed in to themselves.
+    const id = local.notebooks?.[String(plan || '')] || local.notebooks?.['*'] || '';
+    if (!(await notebookTool())) return { ok: false, error: 'The notebook tool is not on this computer.' };
+    if (!id) return { ok: false, error: 'No notebook has been chosen for this plan.' };
+    const q = await runAgent({ task: fx.askTask(field, cards), soul: fx.ASK_SOUL, tools: '', model, provider, minutes: 3 });
+    const questions = q?.ok ? fx.readQuestions(q.text) : []; if (!questions.length) return { ok: false, error: 'No questions could be written for the notebook.' };
+    const qa = [];
+    for (const question of questions) {
+      const r = await run(NOTEBOOK, ['ask', '-n', id, '--json', question], 120000); let j = null; try { j = JSON.parse(r.out); } catch {}
+      qa.push({ question, ok: !!j, passages: (j?.references || []).map((x) => String(x.cited_text || '')) });
+    }
+    if (qa.every((x) => !x.ok)) return { ok: false, error: 'The notebook did not answer. Its sign-in may have run out.' };
+    const pf = fx.passagesFile(field, qa); if (!pf.count) return { ok: false, error: 'The notebook quoted nothing from its sources for these questions.' };
+    return pokeWith(pf.md, field, cards, { model, provider }, { source: 'notebook', asked: questions.length, passages: pf.count });
+  }
+  const slug = fx.slugOf(field); const meta = await expertMeta(slug); let md = ''; try { md = await readFile(join(EXPERTS, `${slug}.md`), 'utf8'); } catch {}
+  if (!meta || !md) return { ok: false, error: 'There is no expert file for this field yet.', missing: true };
+  if (!meta.usable) return { ok: false, error: 'This expert did not pass its trap questions, so it is not used.' };
+  return pokeWith(md, meta.field, cards, { model, provider }, { source: 'file' });
+}
+
 async function ask({ message, context, sessionId, model, settings, connections, picture, bare, plan, step, memory: memOn }) {
   const known = bare ? '' : await remembered({ plan, step, sessionId, memory: memOn });
   return new Promise((resolve) => {
@@ -386,6 +461,19 @@ const route = async (req, res, send) => {
     const t0 = Date.now(); const rv = await review({ cards: String(j.cards || ''), kind: String(j.kind || ''), model: typeof j.model === 'string' ? j.model.slice(0, 80) : '', provider: j.provider });
     await note('review', t0, rv, { kind: String(j.kind || ''), ...(rv.ok ? { verdict: rv.verdict, issues: rv.issues.length } : {}) });
     return send(200, JSON.stringify(rv));
+  }
+  if (req.url === '/api/experts' && req.method === 'GET') { const local = await localSet(); return send(200, JSON.stringify({ ok: true, experts: await listExperts(), source: local.expertSource === 'notebook' ? 'notebook' : 'file', notebooks: local.notebooks || {}, notebookTool: await notebookTool() })); }
+  if (req.url.startsWith('/api/expert/') && req.method === 'POST') {
+    let j; try { j = JSON.parse(await read(req, 256 * 1024)); } catch { return send(400, JSON.stringify({ ok: false, error: 'Bad request' })); }
+    const str = (v, n) => String(v ?? '').slice(0, n), who = { model: typeof j.model === 'string' ? j.model.slice(0, 80) : '', provider: j.provider }, t0 = Date.now();
+    if (req.url === '/api/expert/source') {
+      const local = await localSet(); if (j.source === 'file' || j.source === 'notebook') local.expertSource = j.source;
+      if (typeof j.notebook === 'string') { (local.notebooks ??= {})[str(j.plan, 80) || '*'] = j.notebook.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80); }
+      await saveLocal(local); return send(200, JSON.stringify({ ok: true, source: local.expertSource || 'file', notebooks: local.notebooks || {} }));
+    }
+    if (req.url === '/api/expert/build') { const r = await buildExpert({ field: str(j.field, 120), why: str(j.why, 300), ...who }); await note('expert.build', t0, r, r.ok ? { usable: r.usable, rules: r.rules, traps: r.traps } : {}); return send(200, JSON.stringify(r)); }
+    if (req.url === '/api/expert/poke') { const r = await pokeExpert({ field: str(j.field, 120), cards: str(j.cards, 8000), plan: str(j.plan, 80), ...who }); await note('expert.poke', t0, r, r.ok ? { source: r.source, items: r.items.length, inferences: r.items.filter((i) => i.inference).length } : {}); return send(200, JSON.stringify(r)); }
+    return send(404, JSON.stringify({ ok: false, error: 'No such thing' }));
   }
   if (req.url === '/api/voice' && req.method === 'GET') return send(200, JSON.stringify(await voiceAbout()));
   if (req.url === '/api/voice' && req.method === 'POST') {
