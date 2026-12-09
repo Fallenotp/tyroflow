@@ -36,7 +36,7 @@ try:
     ok("Not now takes the card away and leaves the check off", T("offer-safety").count()==0 and not any(e["type"]=="planning.switch" for e in ev()))
     # settings: a page of its own
     T("chat-set-btn").click(); pg.wait_for_timeout(400)
-    ok("settings opens as its own page with a list of sections", T("settings").is_visible() and [x.strip() for x in T("settings-toc").locator("button").all_inner_texts()]==["Your AI","Planning","Voice","Look and text","Files","Other devices"])
+    ok("settings opens as its own page with a list of sections", T("settings").is_visible() and [x.strip() for x in T("settings-toc").locator("button").all_inner_texts()]==["Your AI","Planning","Memory","Voice","Look and text","Files","Other devices"])
     T("toc-plan").click(); pg.wait_for_timeout(700)
     ok("a section name jumps to that section", T("set-expert").is_visible())
     names=["trades","specialists","numbers","money","safety","otherways","risk","fallbacks","rounds","attack"]

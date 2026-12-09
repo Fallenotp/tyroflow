@@ -27,6 +27,8 @@ import { useSurface, applyOp } from './live';
 
 const HOUR = 60 * 60 * 1000;
 const lsGet = (k: string, d: string) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
+// remembering between plans is on unless the person switched it off in settings
+export const memoryOn = () => !currentState().switches?.no_memory;
 const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
 
 // What the AI is given when a Spec Kit command is due: the command as Spec Kit ships it, the template it fills in, and the
@@ -85,7 +87,7 @@ function packet(rec: any, surface0: any) {
 
 const MODEL_NAMES: Record<string, string> = { 'claude-fable-5-2': 'Claude Fable 5.2', 'claude-opus-5-5': 'Claude Opus 5.5', 'claude-sonnet-5-5': 'Claude Sonnet 5.5', 'claude-haiku-5-5': 'Claude Haiku 5.5' };
 const expertsOut = new Set<string>();   // experts at work, so the same one is never called twice
-const SECTIONS = [{ id: 'ai', name: 'Your AI' }, { id: 'plan', name: 'Planning' }, { id: 'voice', name: 'Voice', helper: true }, { id: 'look', name: 'Look and text' }, { id: 'files', name: 'Files', helper: true }, { id: 'devices', name: 'Other devices', helper: true }];
+const SECTIONS = [{ id: 'ai', name: 'Your AI' }, { id: 'plan', name: 'Planning' }, { id: 'memory', name: 'Memory', helper: true }, { id: 'voice', name: 'Voice', helper: true }, { id: 'look', name: 'Look and text' }, { id: 'files', name: 'Files', helper: true }, { id: 'devices', name: 'Other devices', helper: true }];
 // An expert's findings on the scratch pad: what it found, then each source as a link with what the check made of it.
 const SOURCE_STATE: Record<string, [string, string]> = { quote: ['good', 'Opens, and the quoted words are on the page'], opens: ['good', 'Opens'], noquote: ['warn', 'Opens, but the quoted words were not found on the page'], bad: ['bad', 'Did not open'], unchecked: ['none', 'Not checked'] };
 function ExpertNote({ n }: { n: any }) {
@@ -114,6 +116,26 @@ function Toggle({ testid, on, set, name, note }: { testid: string; on: boolean; 
   return (
     <label className="toggle-row"><span className="toggle-words"><b>{name}</b>{note && <em>{note}</em>}</span>
       <input type="checkbox" role="switch" className="switch" data-testid={testid} checked={on} onChange={(e) => set(e.target.checked)} /></label>
+  );
+}
+// What the lead agent remembers between plans, for the person to read and to take lines out of. The files are on their own computer.
+function MemoryList({ on }: { on: boolean }) {
+  const [m, setM] = useState<any>(null);
+  const load = () => api('/api/memory').then((x) => x.json()).then(setM).catch(() => setM({ ok: false }));
+  useEffect(() => { load(); }, []);
+  const drop = (about: string, line: string, plan?: string) => api('/api/memory/forget', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ about, line, plan }) }).then(load).catch(() => {});
+  if (!m) return <p className="set-note" data-testid="memory-list">Looking…</p>;
+  if (!m.ok) return <p className="set-note" data-testid="memory-list">Could not read what is remembered.</p>;
+  const groups: { name: string; about: string; plan?: string; lines: string[] }[] = [
+    { name: 'About you', about: 'person', lines: m.person || [] }, { name: 'Corrections you made', about: 'lessons', lines: m.lessons || [] },
+    ...(m.plans || []).map((x: any) => ({ name: `Settled in an earlier plan`, about: 'plan', plan: x.plan, lines: x.lines || [] })),
+  ].filter((g) => g.lines.length);
+  if (!groups.length) return <p className="set-note" data-testid="memory-list">{on ? 'Nothing is remembered yet. Only things you typed yourself are ever kept.' : 'Nothing is remembered.'}</p>;
+  return (
+    <div className="memory-list" data-testid="memory-list">
+      {groups.map((g, i) => <div key={i} className="memory-group"><b>{g.name}</b>
+        <ul>{g.lines.map((l) => <li key={l}><span>{l}</span><button type="button" className="speak" aria-label={`Forget: ${l}`} data-testid="memory-forget" onClick={() => drop(g.about, l, g.plan)}><X size={14} strokeWidth={1.5} /></button></li>)}</ul></div>)}
+    </div>
   );
 }
 export function ChatPanel({ floating = false }: { floating?: boolean }) {
@@ -242,7 +264,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
         const provider = who === 'other' && other.baseUrl && other.model ? { kind: 'openai', baseUrl: other.baseUrl, model: other.model, key: other.key || '' } : undefined;
         const history = shown.slice(-6).map((m) => ({ role: m.who === 'you' ? 'user' : 'assistant', content: m.text }));
         r = await api('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ message: message + attach, context: extra + packet(rec, surface), sessionId: warm && !provider && !extra ? rec.session : undefined, model: model || undefined, settings, connections: connections === 'yes', provider, history, image: sending?.data }) }).then((x) => x.json());
+          body: JSON.stringify({ message: message + attach, context: extra + packet(rec, surface), sessionId: warm && !provider && !extra ? rec.session : undefined, model: model || undefined, settings, connections: connections === 'yes', provider, history, image: sending?.data, plan: topOf(currentState()), step: planningOf(currentState()).step, memory: memoryOn() }) }).then((x) => x.json());
       }
       if (r.ok) {
         // the AI flags chart changes on a last line; code applies them, so nothing is written twice
@@ -259,6 +281,14 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
               const owed = kitDue(planningOf(st), st.switches || {}, papersOf(st), to);
               if (owed && to > owed.at) { log('planning.hold', { plan: topOf(st), kit: owed.id }); return; }
               log('planning.step', { plan: topOf(st), step: to }); return;
+            }
+            // the AI only proposes a line to remember; the helper's code checks it against what the person typed and saves it or refuses
+            if (op?.op === 'remember') {
+              if (!memoryOn()) return;
+              const plan = topOf(currentState());
+              api('/api/memory/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ about: String(op.about || ''), plan, line: String(op.line || ''), quote: String(op.quote || ''), replaces: op.replaces ? String(op.replaces) : undefined }) })
+                .then((x) => x.json()).then((m: any) => log('memory.asked', { plan, about: String(op.about || ''), line: String(op.line || '').slice(0, 220), kept: !!m?.saved, why: m?.why || '' })).catch(() => {});
+              return;
             }
             if (op?.op === 'offer_check') { const st = currentState(); if (CHECKS.some((c) => c.id === op.id) && !st.switches[op.id] && !planningOf(st).offered[op.id]) log('planning.offer', { plan: topOf(st), id: op.id }); return; }
             if (op?.op === 'explain') { const f: any = {}; (['about', 'how', 'watch', 'proof', 'short', 'detail'] as const).forEach((k) => { if (op[k]) f[k] = String(op[k]); }); if (kindOf(op.kind)) f.kind = kindOf(op.kind); if (op.area !== undefined) f.area = areaOf(op.area); if (op.id && Object.keys(f).length) log('box.edit', { box: op.id, fields: f }); if (f.detail) { setPageView(false); showPanel('extra2'); } return; }
@@ -478,6 +508,10 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
                 </div>
                 <button type="button" className="quiet-row" data-testid="gate-run" onClick={() => gateRef.current()}><Sparkles size={14} strokeWidth={1.5} />Let the small AI suggest which of these this plan needs</button>
                 </section>
+                {!ask && <section id="set-memory"><h3>Memory</h3><div className="set-card">
+                  <Toggle testid="set-memory-on" on={!rec.switches.no_memory} set={(v) => log('planning.switch', { id: 'no_memory', on: !v })} name="Remember me between plans" note="On: the AI keeps a few short notes about you, the corrections you made, and what each plan settled, so you do not have to say it again. Only things you typed yourself are kept, and a check by code refuses anything else. The notes stay on this computer. This adds a little to what every message costs." />
+                  <MemoryList on={!rec.switches.no_memory} />
+                </div></section>}
                 {!ask && voice && <section id="set-voice"><h3>Voice</h3><div className="set-card">
             {!ask && voice && (<div className="voice-set" data-testid="voice-set">
               <p className="set-note" data-testid="voice-state">{voice.say || voice.hear

@@ -613,3 +613,11 @@ body.has-rail .shell { padding-left: 20px; box-sizing: border-box; }
 .box.human.kind-frontend { background: var(--frontend-fill); border-color: var(--frontend-stroke); } .box.human.kind-backend { background: var(--backend-fill); border-color: var(--backend-stroke); }
 .box.human.kind-database { background: var(--database-fill); border-color: var(--database-stroke); } .box.human.kind-cloud { background: var(--cloud-fill); border-color: var(--cloud-stroke); }
 .box.human.kind-security { background: var(--security-fill); border-color: var(--security-stroke); }
+
+/* what is remembered, in settings */
+.memory-list { display: grid; gap: 10px; }
+.memory-group b { font-weight: 600; font-size: 0.9em; }
+.memory-group ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.memory-group li { display: flex; align-items: flex-start; gap: 8px; padding: 5px 0; border-top: 1px solid var(--hair); }
+.memory-group li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.set-note { color: var(--mute, inherit); opacity: 0.8; }

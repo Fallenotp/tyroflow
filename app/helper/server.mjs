@@ -20,6 +20,8 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 
 import { RULES } from '../src/rules.js';
 import { SOUL, expertTask, readExpert } from '../src/expert.js';
+import * as memory from './memory.mjs';
+import { LEAD_SOUL } from '../src/soul.js';
 import { lookup } from 'node:dns/promises';
 
 // A passcode protects the app from other devices. This computer itself never needs it.
@@ -117,12 +119,13 @@ async function pdfToMarkdown({ name, data, via, key }) {
     return { ok: false, error: 'it took too long' };
   } catch (e) { return { ok: false, error: e?.name === 'TimeoutError' ? 'it took too long' : 'it could not be reached' }; }
 }
-async function askOther({ message, context, history, provider, image, bare, soul }) {
+async function askOther({ message, context, history, provider, image, bare, soul, plan, step, memory: memOn }) {
+  const known = bare || soul ? '' : await remembered({ plan, step, sessionId: Array.isArray(history) && history.length ? 'warm' : '', memory: memOn });
   try {
     const res = await fetch(provider.baseUrl.replace(/\/+$/, '') + '/chat/completions', {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...(provider.key ? { authorization: `Bearer ${provider.key}` } : {}) },
-      body: JSON.stringify({ model: provider.model, messages: [{ role: 'system', content: soul || (bare ? 'Answer exactly as asked, briefly.' : `${RULES}\n\n${context || ''}`) }, ...(Array.isArray(history) ? history.slice(-6) : []), { role: 'user', content: image ? [{ type: 'text', text: message }, { type: 'image_url', image_url: { url: image } }] : message }] }),
+      body: JSON.stringify({ model: provider.model, messages: [{ role: 'system', content: soul || (bare ? 'Answer exactly as asked, briefly.' : `${RULES}\n\n${LEAD_SOUL}${known ? `\n\n${known}` : ''}\n\n${context || ''}`) }, ...(Array.isArray(history) ? history.slice(-6) : []), { role: 'user', content: image ? [{ type: 'text', text: message }, { type: 'image_url', image_url: { url: image } }] : message }] }),
     });
     const j = await res.json();
     if (!res.ok) return { ok: false, error: (j.error && (j.error.message || j.error)) || `The model answered with an error (${res.status}).` };
@@ -134,6 +137,14 @@ async function askOther({ message, context, history, provider, image, bare, soul
 // The chart, written back as an Archify file (one per plan) and checked by Archify's own validator when it is on this computer.
 import { existsSync } from 'node:fs';
 const PLANS = join(LOG, '..', 'plans');
+// The lead agent's memory: plain files on this computer, never in the app's own folder that gets published.
+const MEMORY = process.env.MEMORY_DIR || join(LOG, '..', 'memory');
+// Planning steps at which the records of the person's other plans are read ("What you already have").
+const RECORD_STEPS = new Set([4]);
+const remembered = async ({ plan, step, sessionId, memory: on }) => {
+  if (on === false) return '';
+  try { return [await memory.standing(MEMORY), await memory.records(MEMORY, { plan, own: !sessionId, others: RECORD_STEPS.has(Number(step)) })].filter(Boolean).join('\n'); } catch { return ''; }
+};
 // Voice. Optional: a speech server on this computer or your own network that speaks the common format
 // (POST /v1/audio/speech and POST /v1/audio/transcriptions). The page never talks to it directly; it asks the helper,
 // so the phone and tablet get the same voice through the one private address. Settings live beside the record.
@@ -255,10 +266,11 @@ async function expert({ cards, name, what, strict, model, provider }) {
   return { ok: true, text: got.text, sources, missing: got.missing, checked: !!strict, tokens: r.tokens };
 }
 
-function ask({ message, context, sessionId, model, settings, connections, picture, bare }) {
+async function ask({ message, context, sessionId, model, settings, connections, picture, bare, plan, step, memory: memOn }) {
+  const known = bare ? '' : await remembered({ plan, step, sessionId, memory: memOn });
   return new Promise((resolve) => {
     // with a picture, the AI is allowed one tool: reading that file
-    const args = ['-p', picture ? `${message}\n\n(The person attached a picture. Look at it first with the Read tool: ${picture})` : message, '--output-format', 'json', '--tools', picture ? 'Read' : '', ...(picture ? ['--allowedTools', 'Read'] : []), ...(bare ? [] : ['--append-system-prompt', `${RULES}\n\n${context || ''}`])];
+    const args = ['-p', picture ? `${message}\n\n(The person attached a picture. Look at it first with the Read tool: ${picture})` : message, '--output-format', 'json', '--tools', picture ? 'Read' : '', ...(picture ? ['--allowedTools', 'Read'] : []), ...(bare ? [] : ['--append-system-prompt', `${RULES}\n\n${LEAD_SOUL}${known ? `\n\n${known}` : ''}\n\n${context || ''}`])];
     // which of the person's own settings load: '' = none (cheapest), 'user' = their skills and CLAUDE.md
     args.push('--setting-sources', settings || '');
     // the person's connected tool servers are the biggest startup cost (measured: about 209,000 tokens with, about 3,500 without)
@@ -289,6 +301,12 @@ function ask({ message, context, sessionId, model, settings, connections, pictur
   });
 }
 
+// Back-end notes, kept by code: one line for every call that reaches an AI or the memory, with how long it took,
+// the tokens it used, and the error if it failed. Nothing of what was said is written here.
+const NOTES = process.env.BACKEND_LOG || join(LOG, '..', 'backend.ndjson');
+const note = async (what, started, r, more = {}) => {
+  try { await mkdir(join(NOTES, '..'), { recursive: true }); await (await import('node:fs/promises')).appendFile(NOTES, JSON.stringify({ t: Date.now(), what, ms: Date.now() - started, ok: !!r?.ok, ...(r?.ok ? {} : { error: String(r?.error || r?.why || '').slice(0, 300) }), ...(r?.tokens ? { tokens: r.tokens } : {}), ...(r?.by ? { by: r.by } : {}), ...more }) + '\n'); } catch {}
+};
 // The page may only load its own files, and only talk to this helper. Nothing from other sites can run in it.
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
 // Nothing sent to the helper may be bigger than this (a picture in the chat is the largest thing it ever gets).
@@ -337,7 +355,9 @@ const route = async (req, res, send) => {
   }
   if (req.url === '/api/expert' && req.method === 'POST') {
     let j; try { j = JSON.parse(await read(req, 256 * 1024)); } catch { return send(400, JSON.stringify({ ok: false, error: 'Bad request' })); }
-    return send(200, JSON.stringify(await expert({ cards: String(j.cards || ''), name: String(j.name || '').slice(0, 120), what: String(j.what || '').slice(0, 400), strict: j.strict !== false, model: typeof j.model === 'string' ? j.model.slice(0, 80) : '', provider: j.provider })));
+    const t0 = Date.now(); const ex = await expert({ cards: String(j.cards || ''), name: String(j.name || '').slice(0, 120), what: String(j.what || '').slice(0, 400), strict: j.strict !== false, model: typeof j.model === 'string' ? j.model.slice(0, 80) : '', provider: j.provider });
+    await note('expert', t0, ex, { sources: ex.sources?.length || 0, bad: (ex.sources || []).filter((x) => x.state === 'bad' || x.state === 'noquote').length });
+    return send(200, JSON.stringify(ex));
   }
   if (req.url === '/api/voice' && req.method === 'GET') return send(200, JSON.stringify(await voiceAbout()));
   if (req.url === '/api/voice' && req.method === 'POST') {
@@ -362,13 +382,22 @@ const route = async (req, res, send) => {
     let j; try { j = JSON.parse(await read(req)); } catch { return send(400, JSON.stringify({ ok: false, error: 'Bad request' })); }
     return send(200, JSON.stringify(await pdfToMarkdown(j)));
   }
+  if (req.url === '/api/memory' && req.method === 'GET') return send(200, JSON.stringify(await memory.show(MEMORY)));
+  if ((req.url === '/api/memory/save' || req.url === '/api/memory/forget') && req.method === 'POST') {
+    let j; try { j = JSON.parse(await read(req)); } catch { return send(400, JSON.stringify({ ok: false, error: 'Bad request' })); }
+    // the check by code: a line is kept only if its quote is in what the person typed, as this computer recorded it
+    const t0 = Date.now(); const r = req.url.endsWith('save') ? await memory.save(MEMORY, j, memory.saidBy(await readLog())) : await memory.forget(MEMORY, j);
+    await note(req.url.endsWith('save') ? 'memory.save' : 'memory.forget', t0, r, { about: String(j.about || ''), ...(r.saved === false ? { kept: false } : {}) });
+    return send(200, JSON.stringify(r));
+  }
   if (req.url === '/api/chat' && req.method === 'POST') {
     const body = await read(req);
     let j; try { j = JSON.parse(body); } catch { return send(400, JSON.stringify({ ok: false, error: 'Bad request' })); }
     if (!j.message || typeof j.message !== 'string') return send(400, JSON.stringify({ ok: false, error: 'No message' }));
-    if (j.provider && j.provider.kind === 'openai' && j.provider.baseUrl && j.provider.model) return send(200, JSON.stringify(await askOther(j)));
+    const t0 = Date.now(), about = { step: Number(j.step) || 0, bare: !!j.bare };
+    if (j.provider && j.provider.kind === 'openai' && j.provider.baseUrl && j.provider.model) { const o = await askOther(j); await note('chat.other', t0, o, about); return send(200, JSON.stringify(o)); }
     const picture = j.image ? await withPicture(j.image).catch(() => null) : null;
-    const answer = await ask({ ...j, picture });
+    const answer = await ask({ ...j, picture }); await note('chat', t0, answer, about);
     if (picture) { try { await (await import('node:fs/promises')).unlink(picture); } catch {} }
     return send(200, JSON.stringify(answer));
   }
