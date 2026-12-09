@@ -363,11 +363,14 @@ async function pokeExpert({ field, cards, plan, model, provider }) {
   return pokeWith(md, meta.field, cards, { model, provider }, { source: 'file' });
 }
 
-async function ask({ message, context, sessionId, model, settings, connections, picture, bare, plan, step, memory: memOn }) {
-  const known = bare ? '' : await remembered({ plan, step, sessionId, memory: memOn });
+// What was said most recently, for an AI that starts fresh with every message. Kept short: the plan itself is in the context.
+const lately = (history) => { const h = (Array.isArray(history) ? history : []).filter((m) => m && typeof m.content === 'string' && m.content.trim()).slice(-8); return h.length ? `The conversation so far, oldest first (the person's newest message comes after this):\n${h.map((m) => `${m.role === 'user' ? 'Person' : 'You'}: ${m.content.replace(/\s+/g, ' ').slice(0, 1200)}`).join('\n')}` : ''; };
+async function ask({ message, context, sessionId, model, settings, connections, picture, bare, plan, step, memory: memOn, history, returning }) {
+  const known = bare ? '' : await remembered({ plan, step, sessionId: returning === undefined ? sessionId : (returning ? '' : 'warm'), memory: memOn });
+  const said = bare || sessionId ? '' : lately(history);
   return new Promise((resolve) => {
     // with a picture, the AI is allowed one tool: reading that file
-    const args = ['-p', picture ? `${message}\n\n(The person attached a picture. Look at it first with the Read tool: ${picture})` : message, '--output-format', 'json', '--tools', picture ? 'Read' : '', ...(picture ? ['--allowedTools', 'Read'] : []), ...(bare ? [] : ['--append-system-prompt', `${RULES}\n\n${LEAD_SOUL}${known ? `\n\n${known}` : ''}\n\n${context || ''}`])];
+    const args = ['-p', picture ? `${message}\n\n(The person attached a picture. Look at it first with the Read tool: ${picture})` : message, '--output-format', 'json', '--tools', picture ? 'Read' : '', ...(picture ? ['--allowedTools', 'Read'] : []), ...(bare ? [] : ['--append-system-prompt', `${RULES}\n\n${LEAD_SOUL}${known ? `\n\n${known}` : ''}\n\n${context || ''}${said ? `\n\n${said}` : ''}`])];
     // which of the person's own settings load: '' = none (cheapest), 'user' = their skills and CLAUDE.md
     args.push('--setting-sources', settings || '');
     // the person's connected tool servers are the biggest startup cost (measured: about 209,000 tokens with, about 3,500 without)

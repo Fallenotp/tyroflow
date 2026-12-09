@@ -29,6 +29,18 @@ import { useSurface, applyOp } from './live';
 
 const HOUR = 60 * 60 * 1000;
 const lsGet = (k: string, d: string) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
+// Finds the list of chart changes after "CHART:": the first whole [...] (or {...}), read bracket by bracket so that
+// text the AI adds after it does not spoil the list. Returns the list and whatever followed it.
+export function chartList(after: string): { json: string; rest: string } | null {
+  const t = after.replace(/^\s*```(?:json)?\s*/, ''); const open = t.search(/[\[{]/); if (open < 0 || t.slice(0, open).trim()) return null;
+  let depth = 0, inStr = false, esc = false;
+  for (let i = open; i < t.length; i++) {
+    const c = t[i];
+    if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+    if (c === '"') inStr = true; else if (c === '[' || c === '{') depth++; else if (c === ']' || c === '}') { depth--; if (depth === 0) return { json: t.slice(open, i + 1), rest: t.slice(i + 1).replace(/^\s*```\s*/, '').trim() }; }
+  }
+  return null;
+}
 // remembering between plans is on unless the person switched it off in settings
 export const memoryOn = () => !currentState().switches?.no_memory;
 const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
@@ -298,7 +310,10 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
     const message = (given ?? text).trim() || (sending ? 'Look at this picture.' : sent ? 'Read this file.' : ''); if (!message || busy || !ready) return;
     setText(''); setPic(null); setDoc(null); setBusy(true);
     log('chat.msg', { who: 'you', text: message, about, ...(sending ? { pic: sending.thumb } : {}), ...(sent ? { doc: { name: sent.name, chars: Math.min(sent.chars, DOC_MAX) } } : {}) });
-    // carry on in the same session while it is warm; start fresh with the packet after an hour away
+    // Every message starts a fresh AI session and is handed the plan as it is now, plus the last few things said.
+    // (A carried-on session keeps the instructions it started with: measured, it went on working from the first
+    // message's step and cards however much the plan had changed. That left the AI stuck in a step it had finished.)
+    // "warm" now only means the person has been here in the last hour, so a plan's own record is read when they come back.
     const warm = rec.session && Date.now() - rec.sessionAt < HOUR;
     try {
       let r: any;
@@ -318,9 +333,9 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
         setStream('');
       } else {
         const provider = who === 'other' && other.baseUrl && other.model ? { kind: 'openai', baseUrl: other.baseUrl, model: other.model, key: other.key || '' } : undefined;
-        const history = shown.slice(-6).map((m) => ({ role: m.who === 'you' ? 'user' : 'assistant', content: m.text }));
+        const history = shown.slice(-8).map((m) => ({ role: m.who === 'you' ? 'user' : 'assistant', content: m.text }));
         r = await api('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ message: message + attach, context: extra + packet(rec, surface), sessionId: warm && !provider && !extra ? rec.session : undefined, model: model || undefined, settings, connections: connections === 'yes', provider, history, image: sending?.data, plan: topOf(currentState()), step: planningOf(currentState()).step, memory: memoryOn() }) }).then((x) => x.json());
+          body: JSON.stringify({ message: message + attach, context: extra + packet(rec, surface), returning: !warm, model: model || undefined, settings, connections: connections === 'yes', provider, history, image: sending?.data, plan: topOf(currentState()), step: planningOf(currentState()).step, memory: memoryOn() }) }).then((x) => x.json());
       }
       if (r.ok) {
         // the AI flags chart changes on a last line; code applies them, so nothing is written twice
@@ -329,7 +344,9 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
         said = said.replace(/^PAPER (rules|spec|clarify|design|checklist|tasks|analysis):[ \t]*\n([\s\S]*?)\nEND PAPER[ \t]*$/gm, (_m, name, body) => { const st = currentState(); if (String(body).trim()) log('paper.set', { plan: topOf(st), name, text: String(body).trim().slice(0, 60000) }); return ''; }).replace(/\n{3,}/g, '\n\n');
         const at = said.lastIndexOf('CHART:');
         if (at >= 0) {
-          try { const ops = JSON.parse(said.slice(at + 6).trim().replace(/^```(json)?|```$/g, '')); (Array.isArray(ops) ? ops : [ops]).forEach((op: any) => {
+          // the list of changes is read on its own: words the AI wrote after it are kept for the person, not thrown away with it
+          const cut = chartList(said.slice(at + 6)); let names: string[] = [], bad = !cut;
+          try { const ops = JSON.parse(cut ? cut.json : said.slice(at + 6).trim().replace(/^```(json)?|```$/g, '')); names = (Array.isArray(ops) ? ops : [ops]).map((o: any) => String(o?.op || '?') + (o?.op === 'plan_step' ? `:${o.to}` : '')); bad = false; (Array.isArray(ops) ? ops : [ops]).forEach((op: any) => {
             if (op?.op === 'panel') { panelCmd({ show: typeof op.show === 'string' ? op.show : undefined, hide: typeof op.hide === 'string' ? op.hide : undefined }); return; }
             if (op?.op === 'plan_step') {
               const st = currentState(); const to = Number(op.to); if (!(to >= 1 && to <= 19)) return;
@@ -362,8 +379,10 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
               if (op.more && typeof op.more === 'object') Object.entries(op.more).forEach(([f, v]) => v && currentState().fields.some((x) => x.id === f) && log('contract.set', { line: op.line, field: f, value: String(v) }));
               return;
             }
-            log('chart.op', { op }); applyOp(op); }); } catch {}
-          said = said.slice(0, at).trim();
+            log('chart.op', { op }); applyOp(op); }); } catch { bad = true; }
+          // a note for the back end: which changes the AI asked for, and whether its list could be read at all
+          log('chat.ops', { plan: topOf(currentState()), ops: names.slice(0, 30), bad });
+          said = (said.slice(0, at) + (cut?.rest ? `\n\n${cut.rest}` : '')).trim();
         }
         // a turn that was spoken gets a spoken answer: always with the chat out of sight, and in the open chat when the message was dictated
         if (floatRef.current) { setSaid(said); sayAloud(said); } else if (spoken) sayAloud(said);
