@@ -276,11 +276,13 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
         // where the person put boxes. Kept apart for the wide chart and the single column.
         if (!!op.narrow !== (mode.current === 'narrow')) return false;
         (op.moves || []).forEach((m: any) => { const n = doc.getNode(m.id); if (n) n.getData(TransformData).update({ position: { x: m.x, y: m.y } }); });
-        if (op.tidy) {
+        if (op.tidy || op.faces) {
           // after a tidy-up every ordinary line leaves and arrives on the sides that face each other
           const narrow = mode.current === 'narrow'; const j = doc.toJSON() as any; const p = new Map<string, any>(j.nodes.map((n: any) => [n.id, n.meta.position]));
           j.edges.forEach((x: any) => {
             if (x.data?.role === 'error') return; const a = p.get(x.sourceNodeID), b = p.get(x.targetNodeID); if (!a || !b) return;
+            // a layout that places steps above and below each other as well as side by side: each line takes the pair of sides that face
+            if (op.faces && !narrow) { const dx = b.x - a.x, dy = b.y - a.y; const across = Math.abs(dx) * 0.6 >= Math.abs(dy); x.sourcePortID = across ? (dx >= 0 ? 'out-right' : 'out-left') : dy >= 0 ? 'out-bottom' : 'out-top'; x.targetPortID = across ? (dx >= 0 ? 'in-left' : 'in-right') : dy >= 0 ? 'in-top' : 'in-bottom'; return; }
             const back = narrow ? b.y < a.y : b.x < a.x - 40;
             x.sourcePortID = narrow ? (back ? 'out-right' : 'out-bottom') : back ? 'out-bottom' : 'out-right'; x.targetPortID = narrow ? (back ? 'in-right' : 'in-top') : back ? 'in-bottom' : 'in-left';
           });
