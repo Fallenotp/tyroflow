@@ -4,6 +4,7 @@ import { readDoc, ACCEPT, DOC_MAX, CONVERTERS, type Doc, type Converter } from '
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { guide, gateAsk, CHECKS, EXPERT_AT, stepAt, kitDue, kitGuide, KIT_PATH } from './planning';
+import { REVIEW_SOUL, REVIEWS, reviewKindsAt, reviewTask, readReview } from './reviewer.js';
 import { KIT, KIT_TEMPLATES } from './speckit';
 import { SOUL, expertTask, readExpert } from './expert.js';
 import { setThemeChoice, useThemeChoice, setTextLook, useTextLook, FONTS } from './theme';
@@ -79,6 +80,8 @@ function packet(rec: any, surface0: any) {
   if (due) lines.push(kitGuide(due));
   else if (!rec.switches?.no_kit && !rec.switches?.no_path && Object.keys(papersOf(rec)).length) lines.push(`Spec Kit documents written so far: ${Object.keys(papersOf(rec)).join(', ')}. Keep to the house rules in the document named rules.`);
   const step = planningOf(rec).step; const found = (rec.notes || []).filter((n: any) => n.kind === 'expert').slice(-2);
+  const revs = (rec.notes || []).filter((n: any) => n.kind === 'review' && n.step === step).slice(-2);
+  if (revs.length && !rec.switches?.no_path) lines.push('', 'Outside review:', ...revs.map((n: any) => `${n.title} (verdict: ${n.verdict}${n.why ? `, ${n.why}` : ''})\n${(n.issues || []).map((i: any) => `${i.n}. [${i.bad}] ${i.what}${i.options ? ` Options: ${i.options}` : ''}`).join('\n') || 'No issues found.'}`));
   if (found.length && step >= 5 && step <= 11 && !rec.switches?.no_path) lines.push('', 'Expert findings:', ...found.map((n: any) => `${n.title}\n${String(n.text).slice(0, 1500)}${(n.sources || []).length ? `\nSources: ${n.sources.map((x: any) => `[${x.n}] ${x.url}${x.state === 'bad' ? ' (did not open: do not rely on it)' : x.state === 'noquote' ? ' (opens, but the quoted words were not found there)' : ''}`).join('; ')}` : ''}`));
   const page = (rec.panelText?.extra2 || '').trim();
   lines.push('', `The spare page is named "${rec.panelNames?.extra2 || 'Panel'}". ${page ? `It says:\n${page.length > 1500 ? page.slice(0, 1500) + ' …' : page}` : 'It is empty.'}`);
@@ -86,10 +89,22 @@ function packet(rec: any, surface0: any) {
 }
 
 const MODEL_NAMES: Record<string, string> = { 'claude-fable-5-2': 'Claude Fable 5.2', 'claude-opus-5-5': 'Claude Opus 5.5', 'claude-sonnet-5-5': 'Claude Sonnet 5.5', 'claude-haiku-5-5': 'Claude Haiku 5.5' };
-const expertsOut = new Set<string>();   // experts at work, so the same one is never called twice
+const expertsOut = new Set<string>(); const reviewsOut = new Set<string>();   // experts at work, so the same one is never called twice
 const SECTIONS = [{ id: 'ai', name: 'Your AI' }, { id: 'plan', name: 'Planning' }, { id: 'memory', name: 'Memory', helper: true }, { id: 'voice', name: 'Voice', helper: true }, { id: 'look', name: 'Look and text' }, { id: 'files', name: 'Files', helper: true }, { id: 'devices', name: 'Other devices', helper: true }];
 // An expert's findings on the scratch pad: what it found, then each source as a link with what the check made of it.
 const SOURCE_STATE: Record<string, [string, string]> = { quote: ['good', 'Opens, and the quoted words are on the page'], opens: ['good', 'Opens'], noquote: ['warn', 'Opens, but the quoted words were not found on the page'], bad: ['bad', 'Did not open'], unchecked: ['none', 'Not checked'] };
+// An outside review on the scratch pad: the verdict, then each issue with how serious it is and what could be done.
+const BAD: Record<string, string> = { serious: 'bad', 'worth fixing': 'warn', small: 'none' };
+function ReviewNote({ n }: { n: any }) {
+  return (
+    <div className="expert-find review-note" data-testid="review-note">
+      <header><b>{n.title}</b></header>
+      <p className="review-verdict" data-testid="review-verdict"><b>Verdict: {n.verdict}</b>{n.why ? `. ${n.why}` : ''}</p>
+      {(n.issues || []).length ? <ol>{n.issues.map((i: any) => <li key={i.n}><span className={`src-state ${BAD[i.bad] || 'none'}`}>{i.bad}</span> {i.what}{i.options && <em> What could be done: {i.options}</em>}</li>)}</ol> : <p>No issues found.</p>}
+      <p className="set-note">Checked by a separate reviewer that had not seen the conversation{n.by ? ` (${n.by})` : ''}.</p>
+    </div>
+  );
+}
 function ExpertNote({ n }: { n: any }) {
   const sources = n.sources || [];
   return (
@@ -368,10 +383,42 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
     const line = `An expert looked into "${sp.name}". The findings are on your scratch pad${(r.sources || []).length ? `, with ${r.sources.length} source${r.sources.length === 1 ? '' : 's'} you can open` : ''}${r.checked && bad ? `. ${bad} of them did not check out and ${bad === 1 ? 'is' : 'are'} marked` : ''}.`;
     log('chat.msg', { who: 'ai', text: line, about: 'plan' }); if (floatRef.current) { setSaid(line); sayAloud(line); }
   };
+  // Outside reviews: a separate, fresh agent checks the plan at the review steps. The planner never does this itself.
+  // If the reviewer cannot be started, that is recorded and said plainly; nothing reviews in its place.
+  const runReview = async (n: number, kind: string) => {
+    const st = currentState(), top = topOf(st), rv = REVIEWS[kind]; const key = `${top}:${n}:${kind}`;
+    if (reviewsOut.has(key)) return; reviewsOut.add(key); setExpertBusy(rv.name);
+    const cards = packet(st, surface).replace(/\[id [^\]]+\] /g, '');
+    let r: any = null;
+    try {
+      if (ask) { const out = await ask(`${REVIEW_SOUL}\n\n${reviewTask(cards, kind)}`, { cache: false }); const got = readReview(String(out?.text || '')); r = got.ok ? { ok: true, fresh: true, ...got, by: out?.modelApplied || '' } : { ok: false, error: 'not in a form that can be checked' }; }
+      else {
+        const provider = who === 'other' && other.baseUrl && other.model ? { kind: 'openai', baseUrl: other.baseUrl, model: other.model, key: other.key || '' } : undefined;
+        r = await api('/api/review', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cards, kind, model: provider ? undefined : lsGet('tyroflow.reviewModel', '') || model || undefined, provider }) }).then((x) => x.json());
+      }
+    } catch {}
+    setExpertBusy(''); reviewsOut.delete(key);
+    if (currentState().planning[top]?.review?.[`${n}:${kind}`]) return;
+    if (!r?.ok || !r.fresh) {
+      const why = String(r?.error || 'the reviewer did not answer').slice(0, 200);
+      log('planning.review', { plan: top, step: n, kind, yes: false, why });
+      const line = `The outside review "${rv.name}" could not be run (${why}). This check has not been done. I will not review my own work in its place.`;
+      log('chat.msg', { who: 'ai', text: line, about: 'plan' }); if (floatRef.current) { setSaid(line); sayAloud(line); }
+      return;
+    }
+    const serious = (r.issues || []).filter((i: any) => i.bad === 'serious').length;
+    log('note.add', { id: `r${Date.now()}`, kind: 'review', step: n, title: `Outside review: ${rv.name}`, text: (r.issues || []).map((i: any) => `${i.n}. ${i.what}`).join('\n') || 'No issues found.', issues: r.issues || [], verdict: r.verdict, why: r.why || '', by: r.by || '', about: rv.name });
+    log('planning.review', { plan: top, step: n, kind, yes: true, verdict: r.verdict, why: r.why || '', by: r.by || '' });
+    const line = `An outside reviewer checked the plan (${rv.name}). Verdict: ${r.verdict}. ${(r.issues || []).length ? `It found ${r.issues.length} thing${r.issues.length === 1 ? '' : 's'}${serious ? `, ${serious} of them serious` : ''}. They are on your scratch pad, and I can go through them with you.` : 'It found nothing to fix.'}`;
+    log('chat.msg', { who: 'ai', text: line, about: 'plan' }); if (floatRef.current) { setSaid(line); sayAloud(line); }
+  };
+  const reviewRef = useRef(runReview); reviewRef.current = runReview;
   const expertRef = useRef(runExpert); expertRef.current = runExpert;
   const planStep = planningOf(rec).step, gated = planningOf(rec).gated;
   const wantExpert = !!rec.switches.expert && !rec.switches.no_path && EXPERT_AT.includes(planStep) && !planningOf(rec).expert?.[planStep];
   useEffect(() => { if (wantExpert && ready && !locked) expertRef.current(planStep); }, [wantExpert, planStep, ready, locked]);
+  const dueReviews = rec.switches.no_path ? [] : reviewKindsAt(planStep, rec.switches).filter((k) => !planningOf(rec).review?.[`${planStep}:${k}`]);
+  useEffect(() => { if (dueReviews.length && ready && !locked) dueReviews.forEach((k) => reviewRef.current(planStep, k)); }, [dueReviews.join(','), planStep, ready, locked]);
   useEffect(() => { if (planStep >= 8 && !gated && ready && !busy && !rec.switches.no_path) gateRef.current(); }, [planStep, gated, ready, busy]);
   const [nudge, setNudge] = useState(0);
   // a picture waiting to go with the next message: shrunk first so it is quick to send and cheap to read
@@ -615,9 +662,10 @@ export function ScratchPad() {
           {rec.notes.map((n) => (
             <li key={n.id + n.text} data-testid="note">
               {n.kind === 'expert' && <ExpertNote n={n} />}
+              {n.kind === 'review' && <ReviewNote n={n} />}
               {n.pic && <img className="note-pic" data-testid="note-pic" src={n.pic} alt={n.text || 'A picture you kept'} />}
               {n.link && <a className="note-link" data-testid="note-link" href={n.link} target="_blank" rel="noreferrer"><Link2 size={14} strokeWidth={1.5} />{n.link.replace(/^https?:\/\//, '').slice(0, 60)}</a>}
-              {n.kind !== 'expert' && (!n.link || n.text !== n.link) && <textarea defaultValue={n.text} aria-label="Held idea" placeholder={n.pic ? 'Add a few words about this picture' : ''} rows={n.pic && !n.text ? 1 : Math.min(6, Math.max(2, Math.ceil(n.text.length / 38)))}
+              {n.kind !== 'expert' && n.kind !== 'review' && (!n.link || n.text !== n.link) && <textarea defaultValue={n.text} aria-label="Held idea" placeholder={n.pic ? 'Add a few words about this picture' : ''} rows={n.pic && !n.text ? 1 : Math.min(6, Math.max(2, Math.ceil(n.text.length / 38)))}
                 onBlur={(e) => { const v = e.target.value.trim(); if ((v || n.pic) && v !== n.text) log('note.edit', { id: n.id, text: v }); }} />}
               <div className="note-foot">
                 <span className="dim">{n.about ? `About: ${n.about}` : 'About: the whole plan'}</span>

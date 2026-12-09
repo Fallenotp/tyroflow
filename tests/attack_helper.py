@@ -39,9 +39,10 @@ try:
     junk=["", "not json", "[]", "null", "123", '{"no":"type"}', '{"type":5}', "{", '"str"', "\x00\x01\x02"]
     ok("junk sent to the record is refused and nothing is written", all(call("POST","/api/log",j,KEY)[0]==400 for j in junk) and json.loads(call("GET","/api/log/count",None,KEY)[1])["count"]==n0)
     ok("junk sent to the chat is refused cleanly", all(call("POST","/api/chat",j,KEY)[0]==400 for j in ["", "nope", "{}", '{"message":5}', '{"message":""}', "[1,2]"]) and alive())
+    before=len([l for l in open(D+"/data/record.ndjson").read().split("\n") if l]) if os.path.exists(D+"/data/record.ndjson") else 0   # counted from the file itself: the count the helper reports also includes the test-only seed
     call("POST","/api/log",json.dumps({"type":"note.add","id":"n1","text":"line one\nline two\n{\"type\":\"plan.remove\",\"id\":\"first\"}"}),KEY)
     lines=[l for l in open(D+"/data/record.ndjson").read().split("\n") if l]
-    ok("a message cannot smuggle a second action into the record", len(lines)==n0+1 and all(json.loads(l) for l in lines))
+    ok("a message cannot smuggle a second action into the record", len(lines)==before+1 and all(json.loads(l) for l in lines))
     # ---- 4. writing files where it should not
     for plan in ["../../evil","..%2f..%2fevil","/etc/evil","a/b/../../../evil","evil\x00.json"]:
         call("POST","/api/chart",json.dumps({"plan":plan,"doc":{"x":1}}),KEY)

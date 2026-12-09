@@ -21,6 +21,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 import { RULES } from '../src/rules.js';
 import { SOUL, expertTask, readExpert } from '../src/expert.js';
 import * as memory from './memory.mjs';
+import { REVIEW_SOUL, REVIEWS, reviewTask, readReview } from '../src/reviewer.js';
 import { LEAD_SOUL } from '../src/soul.js';
 import { lookup } from 'node:dns/promises';
 
@@ -266,6 +267,27 @@ async function expert({ cards, name, what, strict, model, provider }) {
   return { ok: true, text: got.text, sources, missing: got.missing, checked: !!strict, tokens: r.tokens };
 }
 
+// The outside reviewer: always a new process with no conversation behind it and no tools. It can only read what it is handed.
+async function review({ cards, kind, model, provider }) {
+  if (!REVIEWS[kind]) return { ok: false, error: 'unknown kind of review' };
+  const task = reviewTask(cards, kind);
+  let r;
+  if (provider?.kind === 'openai') r = await askOther({ message: task, context: '', history: [], provider, soul: REVIEW_SOUL });
+  else r = await new Promise((resolve) => {
+    const args = ['-p', task, '--output-format', 'json', '--tools', '', '--append-system-prompt', REVIEW_SOUL, '--setting-sources', '', '--strict-mcp-config', ...(model ? ['--model', model] : [])];
+    const child = spawn(CLAUDE, args, { cwd: process.env.CHAT_CWD || process.cwd(), env: process.env });
+    let out = ''; child.stdout.on('data', (d) => (out += d)); child.stderr.on('data', () => {});
+    const stop = setTimeout(() => { try { child.kill(); } catch {} }, 5 * 60 * 1000);
+    child.on('error', (e) => { clearTimeout(stop); resolve({ ok: false, error: `Could not start the reviewer: ${e.message}` }); });
+    child.on('close', () => { clearTimeout(stop); try { const j = JSON.parse(out); const u = j.usage || {}; resolve({ ok: !j.is_error, text: j.result || '', error: j.is_error ? (j.result || 'The reviewer reported a problem.') : undefined, by: Object.entries(j.modelUsage || {}).sort((x, y) => (y[1]?.outputTokens || 0) - (x[1]?.outputTokens || 0))[0]?.[0] || '', tokens: { fresh: u.input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, out: u.output_tokens || 0 } }); } catch { resolve({ ok: false, error: 'The reviewer did not answer.' }); } });
+  });
+  if (!r?.ok) return { ok: false, error: r?.error || 'The reviewer did not answer.' };
+  const got = readReview(r.text);
+  if (!got.ok) return { ok: false, error: 'The reviewer answered, but not in a form that can be checked.', tokens: r.tokens };
+  // fresh: this call started its own agent with no earlier conversation. The page records it, so a review can be told from the planner talking.
+  return { ok: true, fresh: true, kind, issues: got.issues, verdict: got.verdict, why: got.why, by: r.by || provider?.model || model || '', tokens: r.tokens };
+}
+
 async function ask({ message, context, sessionId, model, settings, connections, picture, bare, plan, step, memory: memOn }) {
   const known = bare ? '' : await remembered({ plan, step, sessionId, memory: memOn });
   return new Promise((resolve) => {
@@ -358,6 +380,12 @@ const route = async (req, res, send) => {
     const t0 = Date.now(); const ex = await expert({ cards: String(j.cards || ''), name: String(j.name || '').slice(0, 120), what: String(j.what || '').slice(0, 400), strict: j.strict !== false, model: typeof j.model === 'string' ? j.model.slice(0, 80) : '', provider: j.provider });
     await note('expert', t0, ex, { sources: ex.sources?.length || 0, bad: (ex.sources || []).filter((x) => x.state === 'bad' || x.state === 'noquote').length });
     return send(200, JSON.stringify(ex));
+  }
+  if (req.url === '/api/review' && req.method === 'POST') {
+    let j; try { j = JSON.parse(await read(req, 256 * 1024)); } catch { return send(400, JSON.stringify({ ok: false, error: 'Bad request' })); }
+    const t0 = Date.now(); const rv = await review({ cards: String(j.cards || ''), kind: String(j.kind || ''), model: typeof j.model === 'string' ? j.model.slice(0, 80) : '', provider: j.provider });
+    await note('review', t0, rv, { kind: String(j.kind || ''), ...(rv.ok ? { verdict: rv.verdict, issues: rv.issues.length } : {}) });
+    return send(200, JSON.stringify(rv));
   }
   if (req.url === '/api/voice' && req.method === 'GET') return send(200, JSON.stringify(await voiceAbout()));
   if (req.url === '/api/voice' && req.method === 'POST') {

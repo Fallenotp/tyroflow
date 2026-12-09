@@ -37,7 +37,7 @@ try:
     T("chat-file").set_input_files(D+"/long.txt"); pg.wait_for_timeout(700); chip=T("chat-doc").inner_text()
     ok("a long file is cut, and the chip says so", "first 20,000 of" in chip and "token" not in chip)
     T("chat-send").click(); pg.wait_for_timeout(2500)
-    ok("only the first part of a long file is sent", "TAIL-MARKER-99" not in args() and "cut to its first 20000 characters" in args() and len(args())<26000)
+    ok("only the first part of a long file is sent", "TAIL-MARKER-99" not in args() and "cut to its first 20000 characters" in args() and len(args())<27500)
     T("chat-file").set_input_files(D+"/thing.zip"); pg.wait_for_timeout(600)
     ok("a file it cannot read is refused in plain words", T("chat-doc").count()==0 and "pictures, PDFs and text files" in T("chat-file-note").inner_text())
     T("chat-file").set_input_files(D+"/scan.pdf"); pg.wait_for_timeout(4000)

@@ -1,3 +1,4 @@
+import { REVIEWS, reviewKindsAt } from './reviewer.js';
 // The planning path. Five words the person sees (Understand, Find, Design, Plan, Check) over the nineteen steps the AI
 // walks through with them. Only the step the person is on is told to the AI each turn, in a line or two, so the path
 // costs a few dozen words per message instead of the whole method every time.
@@ -22,14 +23,14 @@ export const STEPS: Step[] = [
   { n: 8, stage: 'Design', name: 'Draw the design', what: 'The AI lays out how the whole thing works, step by step, on the chart.', tell: 'Lay the design out on the chart: each part as a step, each handoff as a line saying what is passed along. Keep it as simple as will work.' },
   { n: 9, stage: 'Design', name: 'Extra looks', what: 'Optional extra checks on the design. You choose which.', tell: 'Run each extra check that is switched on (listed below) against the design, one at a time, and say what each one changes. If none are on, say so in one line and move on.', light: true },
   { n: 10, stage: 'Design', name: 'Head off design mistakes', what: 'Think through how this design could go wrong, and fix that now.', tell: 'Imagine the design has failed. Name the three most likely reasons, and change the chart so each is prevented or caught early.' },
-  { n: 11, stage: 'Design', name: 'A second opinion', what: 'A fresh look at the design by a reviewer who has not seen the reasoning.', tell: 'Review the design as someone seeing it for the first time, with no memory of why choices were made. Say what is unclear, missing or over-built. Fix what the person agrees with.', light: true },
+  { n: 11, stage: 'Design', name: 'A second opinion', what: 'A fresh look at the design by a reviewer who has not seen the reasoning.', tell: 'An outside reviewer who has not seen this conversation checks the design. Do not review it yourself. If their review is in "Outside review" below, go through its issues with the person one at a time, most serious first, in plain words, and change the chart where the person agrees. If it is not there yet, tell the person the reviewer is still looking and wait.', light: true },
   { n: 12, stage: 'Plan', name: 'Split into phases', what: 'Cut the work into phases, each one useful on its own.', tell: 'Group the steps into phases that each end in something the person can see working. Mark the phases on the chart.' },
   { n: 13, stage: 'Plan', name: 'Head off build mistakes', what: 'Think through how carrying it out could go wrong.', tell: 'For each phase, name what is most likely to go wrong while building it and add a check or a fallback to the plan for it.' },
   { n: 14, stage: 'Plan', name: 'Break into tasks', what: 'Turn each phase into small tasks an agent can pick up.', tell: 'Open each step that is too big and break it into its own smaller steps, each small enough to do and check in one sitting. Give every handoff a passing grade.' },
   { n: 15, stage: 'Plan', name: 'Look for contradictions', what: 'Check that no two parts of the plan disagree.', tell: 'Read the whole plan for parts that contradict each other, steps nobody owns, and handoffs with no passing grade. List them and fix them.', light: true },
   { n: 16, stage: 'Check', name: 'Safety net', what: 'The extra safety checks you switched on are run over the plan.', tell: 'Run each safety check that is switched on (listed below) over the whole plan. If none are on, say so in one line and move on.', light: true },
   { n: 17, stage: 'Check', name: 'How deep to go', what: 'A small, cheap AI decides how much checking this project needs and suggests extra checks.', tell: 'Say in one line whether this project needs the full path or the short one, and why.' },
-  { n: 18, stage: 'Check', name: 'Independent check', what: 'The finished plan is checked by a reviewer with fresh eyes.', tell: 'Check the finished plan as a reviewer with fresh eyes: could someone who was not in this conversation carry it out from the chart alone? List every gap.', light: true },
+  { n: 18, stage: 'Check', name: 'Independent check', what: 'The finished plan is checked by a reviewer with fresh eyes.', tell: 'An outside reviewer who has not seen this conversation checks the finished plan. Do not review it yourself. If their review is in "Outside review" below, go through its issues with the person one at a time, most serious first, in plain words, and fix what the person agrees to. If it is not there yet, tell the person the reviewer is still looking and wait.', light: true },
   { n: 19, stage: 'Check', name: 'Ready to run', what: 'The plan is written out for an agent to carry out.', tell: 'Tell the person the plan is ready, say where the written plan is (the Plan panel), and stop planning.' },
 ];
 // Extra checks. All off to start. The small AI may suggest some; the person says yes or not now, or flips them in the strip.
@@ -46,7 +47,7 @@ export const CHECKS: Check[] = [
   { id: 'rounds', at: 16, name: 'Go round again', what: 'Improve the plan in a second pass.', tell: 'go over the plan a second time and improve the weakest part' },
   { id: 'attack', at: 16, name: 'Try to break it', what: 'A reviewer whose only job is to find holes.', tell: 'attack the plan as a reviewer whose only job is to find holes, then fix what holds up' },
 ];
-export type Planning = { hold?: string; step: number; short: boolean; offered: Record<string, 'asked' | 'yes' | 'no'>; gated: boolean; expert: Record<number, { yes: boolean; why: string }> };
+export type Planning = { hold?: string; step: number; short: boolean; offered: Record<string, 'asked' | 'yes' | 'no'>; gated: boolean; expert: Record<number, { yes: boolean; why: string }>; review?: Record<string, { yes: boolean; verdict: string; why: string; by: string }> };
 export const startPlanning = (): Planning => ({ step: 1, short: false, offered: {}, gated: false, expert: {} });
 // the steps a plan actually goes through: the short path leaves the optional ones out
 // (a step whose extra checks you switched on is never left out)
@@ -58,12 +59,14 @@ export const stageOf = (n: number) => stepAt(n).stage;
 export const after = (n: number, short: boolean, on: Record<string, boolean> = {}) => { let m = n + 1; while (m < 19 && skipped(stepAt(m), short, on)) m++; return Math.min(19, m); };
 // The line or two the AI is given each turn.
 export function guide(p: Planning, on: Record<string, boolean>): string {
-  const s = stepAt(p.step); const checks = CHECKS.filter((c) => c.at === s.n && on[c.id]);
+  const s = stepAt(p.step); const checks = CHECKS.filter((c) => c.at === s.n && on[c.id] && !REVIEWS[c.id]);
   const free = CHECKS.filter((c) => !on[c.id] && !p.offered[c.id]);
   if (on.no_path) return '';
   return [
     `Planning path: step ${s.n} of 19, "${s.name}" (part: ${s.stage}${p.short ? ', short path' : ''}). At this step: ${s.tell}`,
     on.expert && p.expert?.[s.n]?.yes ? 'An expert has researched this step. Their findings are in "Expert findings" below: work to that standard, and when you repeat one of their findings keep its source number in square brackets.' : '',
+    // what happened to this step's outside reviews, said plainly so the planner never fills the gap itself
+    ...reviewKindsAt(s.n, on).map((k) => { const r = p.review?.[`${s.n}:${k}`]; return !r ? '' : r.yes ? `The outside review "${REVIEWS[k].name}" is done (verdict: ${r.verdict}). It is in "Outside review" below.` : `The outside review "${REVIEWS[k].name}" could not be run (${r.why}). Tell the person plainly that this check has NOT been done. Do not do it yourself in its place.`; }),
     checks.length ? `Switched on for this step: ${checks.map((c) => c.tell).join('; ')}.` : '',
     s.n >= 18 ? 'Before the plan is called ready, check three things yourself and fix or ask about any that fail: every step is connected to another step; no loose ideas are left on the scratch pad; every handoff has a passing grade.' : '',
     s.n === 19 ? '' : `When this step is done, say so in a few words and put {"op":"plan_step","to":${after(s.n, p.short, on)}} in the CHART list. Do not skip ahead unless the person asks.`,

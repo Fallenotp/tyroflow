@@ -447,3 +447,34 @@ If a file named `plans-extra.json` sits next to the app's page, the plans in it 
 - A step's panel shows its kind and area under its name.
 - The **i** button explains every colour.
 - A ready-made plan can arrive already laid out: its steps are placed by Archify's layout script, and each line leaves and arrives on the sides that face each other.
+
+## Memory: what the AI remembers between plans
+
+The AI keeps a few short notes so you do not have to repeat yourself.
+
+- **About you.** Who you are and how you like to work.
+- **Corrections you made.** So it does not make the same mistake twice.
+- **What each plan settled.** What was decided and ruled out, with the reason.
+
+Only things you typed yourself are kept. The AI can ask for a line to be kept, but code checks that the words really came from you and refuses anything else. A new line that corrects an old one replaces it. Each list has a size limit, so it stays short.
+
+The notes about you and your corrections are read with every message. What a plan settled is read only when you come back to that plan, or at the step "What you already have" in a new one.
+
+To see it: Settings, then Memory. Every line is listed in plain words. Press the x beside a line to remove it. Switch "Remember me between plans" off and nothing is read or kept.
+
+The notes are plain files on your own computer, beside the app's saved plans. To check them by hand: `node app/helper/memory.mjs check <the memory folder>`. It changes nothing and lists anything that is wrong.
+
+## Outside reviews
+
+At two steps, "A second opinion" and "Independent check", a separate reviewer looks at your plan. It has not seen your conversation. It only reads what is written, changes nothing, and hands back a short list of issues and one verdict: accept, accept with notes, or revise.
+
+- It starts by itself when you reach the step. The chat tells you when it is done.
+- Its findings go on your scratch pad. Each one says how serious it is and what could be done.
+- The AI you are talking to then goes through them with you. It does not review its own work.
+- If the reviewer cannot be run, the chat says the check has not been done. Nothing is done in its place.
+
+Two extra checks work the same way when you switch them on: "Specialist views" and "Try to break it".
+
+## Back-end notes
+
+The helper keeps one line for every call to an AI: when, how long it took, how many tokens, and the error if it failed. Memory saves are noted too, kept or refused. None of what was said is written there. The file is `backend.ndjson`, beside the saved plans.

@@ -233,9 +233,24 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
     return () => { ro.disconnect(); clearTimeout(t); };
   }, [ctx, box]);
 
+  const waitingRef = useRef<any[]>([]);
   // one place that changes the chart: add a box, add a line. Used by the + button, the AI's reply, and replay on reopening.
   useEffect(() => {
-    const apply = (op: any): boolean => { let done = false; quietly(() => { done = apply0(op); }); return done; };
+    // A line can arrive before one of the steps it joins (the AI sometimes lists them in that order). Such a line waits here
+    // and is drawn as soon as both its steps exist, so it is there whether the plan is being made or opened again later.
+    const waiting: any[] = waitingRef.current;
+    const apply = (op: any): boolean => {
+      let done = false; quietly(() => { done = apply0(op); });
+      if (op?.op === 'add_line' && !done && op.from && op.to && op.from !== op.to && (!ctx.document.getNode(op.from) || !ctx.document.getNode(op.to))) {
+        const id = op.id || `${op.from}_to_${op.to}`; if (!waiting.some((w) => (w.id || `${w.from}_to_${w.to}`) === id)) waiting.push(op);
+      }
+      if (op?.op === 'remove_line') { const i = waiting.findIndex((w) => (w.id || `${w.from}_to_${w.to}`) === op.id); if (i >= 0) waiting.splice(i, 1); }
+      if (op?.op === 'remove_box') { for (let i = waiting.length - 1; i >= 0; i--) if (waiting[i].from === op.id || waiting[i].to === op.id) waiting.splice(i, 1); }
+      if (op?.op === 'add_box' && done && waiting.length) {
+        for (let i = 0; i < waiting.length; ) { const w = waiting[i]; if (ctx.document.getNode(w.from) && ctx.document.getNode(w.to)) { waiting.splice(i, 1); quietly(() => { apply0(w); }); } else i++; }
+      }
+      return done;
+    };
     const apply0 = (op: any) => {
       const doc = ctx.document;
       const json = doc.toJSON() as any;
@@ -317,7 +332,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
       ops.slice(Math.max(0, done.length - 1)).forEach(apply); doneRef.current = sig;
     };
     const doc0 = () => {
-      busy++; setTimeout(() => busy--, 200);
+      busy++; setTimeout(() => busy--, 200); waitingRef.current.length = 0;
       ctx.document.linesManager.getAllLines().forEach((l: any) => l.dispose());
       ctx.document.getAllNodes().filter((n: any) => n.id !== 'root').forEach((n: any) => n.dispose());
       // the first plan is the sample; every other plan starts empty

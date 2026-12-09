@@ -1,0 +1,16 @@
+import { readReview, reviewKindsAt, reviewTask, REVIEWS } from '../app/src/reviewer.js';
+let pass = 0, fail = 0; const ok = (c, n) => { c ? pass++ : (fail++, console.log('FAIL', n)); };
+let r = readReview('ISSUES\n1. [serious] Step A has no way in. | Connect it, or drop it.\n2. [worth fixing] Proof is vague.\n\nVERDICT\nrevise\nOne step is cut off.');
+ok(r.ok && r.issues.length === 2 && r.issues[0].bad === 'serious' && r.issues[0].options === 'Connect it, or drop it.' && r.verdict === 'revise' && r.why === 'One step is cut off.', 'reads issues, options, verdict and reason');
+r = readReview('ISSUES\nnone\n\nVERDICT\naccept\nIt holds up.'); ok(r.ok && r.issues.length === 0 && r.verdict === 'accept', 'a clean plan is a valid review');
+r = readReview('ISSUES\n1. [small] x | y\nVERDICT\naccept with notes. Minor.'); ok(r.ok && r.verdict === 'accept with notes', 'reads the three-word verdict whole');
+ok(!readReview('I think the plan looks great overall!').ok, 'a ramble with no verdict is not a review');
+ok(!readReview('ISSUES\n1. [serious] x | y').ok, 'issues with no verdict are not a review');
+ok(!readReview('VERDICT\naccept').ok, 'a verdict with neither issues nor "none" is not a review');
+ok(!readReview('').ok, 'nothing is not a review');
+r = readReview('ISSUES\n' + Array.from({ length: 12 }, (_, i) => `${i + 1}. [small] thing ${i} | fix`).join('\n') + '\nVERDICT\nrevise'); ok(r.issues.length === 8, 'at most eight issues are kept');
+ok(reviewKindsAt(11).join() === 'second' && reviewKindsAt(18).join() === 'final', 'the two review steps always get an outside review');
+ok(reviewKindsAt(9).length === 0 && reviewKindsAt(9, { specialists: true }).join() === 'specialists' && reviewKindsAt(16, { attack: true }).join() === 'attack', 'the two optional reviews run only when switched on');
+ok(reviewKindsAt(5).length === 0, 'no review at other steps');
+ok(reviewTask('1. A', 'final').includes(REVIEWS.final.standard) && reviewTask('x'.repeat(9000), 'second').length < 6600, 'the task carries the standard and a bounded plan');
+console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
