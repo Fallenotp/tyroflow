@@ -498,3 +498,9 @@ A field expert is a separate agent that knows one trade or field, such as dog gr
 - **Experts already put together.** Each one with how many rules held up, how many were thrown out, and whether it passed its trap questions.
 
 Expert files, your notebook choice and the memory notes are kept beside your saved plans on your own computer. They are never part of what is published.
+
+## What the AI can change on the chart
+
+Besides adding steps and lines, the AI can take a line or a step off, and can remove items from a checklist or replace the list. It is shown every line and every checklist as they stand, so when it says it tidied something, the chart shows it.
+
+Each message you send starts the AI fresh, with the plan as it is at that moment and the last few things said. It no longer carries on from what the plan looked like when the conversation began.

@@ -69,6 +69,8 @@ function packet(rec: any, surface0: any) {
   const name = (id: string) => nodes.find((n: any) => n.id === id)?.data?.label ?? id;
   const lines: string[] = ['The plan so far, as short cards:'];
   nodes.forEach((n: any, i: number) => lines.push(`${i + 1}. [id ${n.id}] ${n.data?.label}${n.data?.owner ? ` (owner: ${n.data.owner})` : ''} (${kindName(n.data?.kind).toLowerCase()}${n.data?.lane ? `, area "${n.data.lane}"` : ', no area'}): ${n.data?.sublabel || ''}${n.data?.madeBy === 'human' ? ' (the person added this by hand; not worked out yet)' : ''}`));
+  // every line between steps, with its id, so the AI can see how the plan is joined up and can take a line off
+  if (edges.length) lines.push('', 'Lines between steps:', ...edges.slice(0, 80).map((e: any) => `[id ${e.data?.id}] ${name(e.sourceNodeID)} -> ${name(e.targetNodeID)}${e.data?.label ? `: "${String(e.data.label).slice(0, 50)}"` : ''}${e.data?.role === 'error' ? ' (goes back after a failure)' : ''}`));
   const p = rec.pointer;
   if (!p) lines.push('', 'The person is talking about the whole plan.');
   else if (p.kind === 'box') {
@@ -598,7 +600,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
       <div className="sidepane-foot">
         {p ? (
           <div className="pointer" data-testid="pointer">
-            <span>Talking about {p.kind === 'box' ? 'the step' : p.kind === 'text' ? 'the words' : 'the handoff'} <strong>{p.kind === 'text' && p.label.length > 70 ? p.label.slice(0, 70) + '…' : p.label}</strong></span>
+            <span>Talking about {p.kind === 'box' ? 'the step' : p.kind === 'text' ? 'the words' : 'the handoff'} <strong>{p.kind === 'text' && p.label.length > 70 ? p.label.slice(0, 70) + '…' : p.kind === 'box' ? (rec.edits[p.id]?.name || p.label) : p.label}</strong></span>
             <button aria-label="Stop pointing at this" onClick={() => log('point', { id: null })}><X size={14} strokeWidth={1.5} /></button>
           </div>
         ) : (

@@ -33,7 +33,8 @@ export function PlanPanel() {
     );
     const md = toMarkdown(title, toSteps({ nodes, edges: (withEdits(surface, {}, rec.words).edges || []).map((x: any) => ({ ...x, data: { ...x.data, ...(rec.contracts[x.data?.id] ?? {}) } })), pins: rec.pins, fields: rec.fields, checks: rec.checks }), { simple, papers: KIT_PATH.filter((k) => papersOf(rec)[k.paper]).map((k) => k.file) });
     // step names and write-ups come from the person or their AI; any HTML in them is shown as plain words, never run
-    const safe = md.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    // ...and a backslash the person typed is shown as a backslash, so the written plan reads the same as the chart
+    const safe = md.replace(/\\/g, '\\\\').replace(/&/g, '&amp;').replace(/</g, '&lt;');
     const html = (marked.parse(safe, { gfm: true }) as string).replace(/(href|src)="(?!https?:|mailto:|#)[^"]*"/gi, '$1="#"');
     return { html, md };
   }, [surface, rec, simple]);
