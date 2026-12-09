@@ -70,7 +70,7 @@ function packet(rec: any, surface0: any) {
   const lines: string[] = ['The plan so far, as short cards:'];
   nodes.forEach((n: any, i: number) => lines.push(`${i + 1}. [id ${n.id}] ${n.data?.label}${n.data?.owner ? ` (owner: ${n.data.owner})` : ''} (${kindName(n.data?.kind).toLowerCase()}${n.data?.lane ? `, area "${n.data.lane}"` : ', no area'}): ${n.data?.sublabel || ''}${n.data?.madeBy === 'human' ? ' (the person added this by hand; not worked out yet)' : ''}`));
   // every line between steps, with its id, so the AI can see how the plan is joined up and can take a line off
-  if (edges.length) lines.push('', 'Lines between steps:', ...edges.slice(0, 80).map((e: any) => `[id ${e.data?.id}] ${name(e.sourceNodeID)} -> ${name(e.targetNodeID)}${e.data?.label ? `: "${String(e.data.label).slice(0, 50)}"` : ''}${e.data?.role === 'error' ? ' (goes back after a failure)' : ''}`));
+  if (edges.length) lines.push('', 'Lines between steps:', ...edges.slice(0, 600).map((e: any) => `[id ${e.data?.id}] ${name(e.sourceNodeID)} -> ${name(e.targetNodeID)}${e.data?.label ? `: "${String(e.data.label).slice(0, 50)}"` : ''}${e.data?.role === 'error' ? ' (goes back after a failure)' : ''}`));
   const p = rec.pointer;
   if (!p) lines.push('', 'The person is talking about the whole plan.');
   else if (p.kind === 'box') {
@@ -104,7 +104,7 @@ function packet(rec: any, surface0: any) {
   if (fields.length) lines.push('', 'Field expert findings (an outside expert raised these; go through them with the person, and say plainly which are the expert\'s own view):', ...fields.map((n: any) => `${n.title}\n${(n.items || []).map((i: any) => `${i.n}. ${i.inference ? '[the expert\'s own view, not from its sources]' : `[from its sources: ${i.ruleText}]`} ${i.what}${i.ask ? ` Ask: ${i.ask}` : ''}`).join('\n') || 'Nothing to raise.'}`));
   if (found.length && step >= 5 && step <= 11 && !rec.switches?.no_path) lines.push('', 'Expert findings:', ...found.map((n: any) => `${n.title}\n${String(n.text).slice(0, 1500)}${(n.sources || []).length ? `\nSources: ${n.sources.map((x: any) => `[${x.n}] ${x.url}${x.state === 'bad' ? ' (did not open: do not rely on it)' : x.state === 'noquote' ? ' (opens, but the quoted words were not found there)' : ''}`).join('; ')}` : ''}`));
   const page = (rec.panelText?.extra2 || '').trim();
-  lines.push('', `The spare page is named "${rec.panelNames?.extra2 || 'Panel'}". ${page ? `It says:\n${page.length > 1500 ? page.slice(0, 1500) + ' …' : page}` : 'It is empty.'}`);
+  lines.push('', `The spare page is named "${rec.panelNames?.extra2 || 'Panel'}". ${page ? `It says:\n${page.length > 8000 ? page.slice(0, 8000) + ' …' : page}` : 'It is empty.'}`);
   return lines.join('\n');
 }
 

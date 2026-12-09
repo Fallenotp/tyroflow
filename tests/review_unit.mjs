@@ -12,5 +12,5 @@ r = readReview('ISSUES\n' + Array.from({ length: 12 }, (_, i) => `${i + 1}. [sma
 ok(reviewKindsAt(11).join() === 'second' && reviewKindsAt(18).join() === 'final', 'the two review steps always get an outside review');
 ok(reviewKindsAt(9).length === 0 && reviewKindsAt(9, { specialists: true }).join() === 'specialists' && reviewKindsAt(16, { attack: true }).join() === 'attack', 'the two optional reviews run only when switched on');
 ok(reviewKindsAt(5).length === 0, 'no review at other steps');
-ok(reviewTask('1. A', 'final').includes(REVIEWS.final.standard) && reviewTask('x'.repeat(9000), 'second').length < 6600, 'the task carries the standard and a bounded plan');
+ok(reviewTask('1. A', 'final').includes(REVIEWS.final.standard) && reviewTask('x'.repeat(9000), 'second').includes('x'.repeat(9000)) && reviewTask('x'.repeat(200000), 'second').length < 151000, 'the task carries the standard and the whole plan, up to a far limit');
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

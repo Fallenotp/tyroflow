@@ -32,7 +32,7 @@ export const REVIEWS = {
 };
 export const reviewKindsAt = (n, on = {}) => Object.entries(REVIEWS).filter(([k, r]) => r.at === n && (k === 'second' || k === 'final' || on[k])).map(([k]) => k);
 
-export const reviewTask = (cards, kind) => `The plan (the steps on the beginner's chart, with what each hands to the next):\n${String(cards).slice(0, 6000)}\n\nWhat to check it against: ${(REVIEWS[kind] || REVIEWS.final).standard}`;
+export const reviewTask = (cards, kind) => `The plan (the steps on the beginner's chart, with what each hands to the next):\n${String(cards).slice(0, 150000)}\n\nWhat to check it against: ${(REVIEWS[kind] || REVIEWS.final).standard}`;
 
 // Reads what the reviewer handed back. Anything that does not fit the form is dropped, so a rambling answer cannot pass as a review.
 export function readReview(raw) {

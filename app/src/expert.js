@@ -25,7 +25,7 @@ One line per source, numbered to match, in exactly this form:
 [1] Title of the page | https://the.exact.address | "a short exact quote from that page that supports what you said"
 Only list pages you actually opened in this session. The address must be the exact page, not a search page. If you had no way to open pages, write the single line: none (worked from what I already know).`;
 
-export const expertTask = (cards, name, what) => `The project so far (the steps on the beginner's chart):\n${String(cards).slice(0, 2500)}\n\nThe step you have been called in for: "${name}" (${what})`;
+export const expertTask = (cards, name, what) => `The project so far (the steps on the beginner's chart):\n${String(cards).slice(0, 60000)}\n\nThe step you have been called in for: "${name}" (${what})`;
 
 // Reads what the expert handed back into findings and a list of sources.
 export function readExpert(raw) {
