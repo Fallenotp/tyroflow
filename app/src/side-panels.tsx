@@ -92,6 +92,9 @@ function packet(rec: any, surface0: any) {
   const due = kitDue(planningOf(rec), rec.switches || {}, papersOf(rec));
   if (due) lines.push(kitGuide(due));
   else if (!rec.switches?.no_kit && !rec.switches?.no_path && Object.keys(papersOf(rec)).length) lines.push(`Spec Kit documents written so far: ${Object.keys(papersOf(rec)).join(', ')}. Keep to the house rules in the document named rules.`);
+  // the checklists as they stand, so the AI can see what is already on them before adding or tidying
+  const lists = Object.entries(rec.checks || {}).filter(([, l]: any) => Array.isArray(l) && l.length).slice(0, 30);
+  if (lists.length) lines.push('', 'Checklists on the steps:', ...lists.map(([id, l]: any) => `[id ${id}] ${l.slice(0, 20).map((c: any) => `${c.done ? '(done) ' : ''}${String(c.text).slice(0, 80)}`).join('; ')}`));
   const step = planningOf(rec).step; const found = (rec.notes || []).filter((n: any) => n.kind === 'expert').slice(-2);
   const revs = (rec.notes || []).filter((n: any) => n.kind === 'review' && n.step === step).slice(-2);
   if (revs.length && !rec.switches?.no_path) lines.push('', 'Outside review:', ...revs.map((n: any) => `${n.title} (verdict: ${n.verdict}${n.why ? `, ${n.why}` : ''})\n${(n.issues || []).map((i: any) => `${i.n}. [${i.bad}] ${i.what}${i.options ? ` Options: ${i.options}` : ''}`).join('\n') || 'No issues found.'}`));
@@ -366,7 +369,16 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
             if (op?.op === 'field_expert') { if (op.field) fieldRef.current(String(op.field).slice(0, 120), String(op.why || '').slice(0, 300)); return; }
             if (op?.op === 'offer_check') { const st = currentState(); if (CHECKS.some((c) => c.id === op.id) && !st.switches[op.id] && !planningOf(st).offered[op.id]) log('planning.offer', { plan: topOf(st), id: op.id }); return; }
             if (op?.op === 'explain') { const f: any = {}; (['about', 'how', 'watch', 'proof', 'short', 'detail'] as const).forEach((k) => { if (op[k]) f[k] = String(op[k]); }); if (kindOf(op.kind)) f.kind = kindOf(op.kind); if (op.area !== undefined) f.area = areaOf(op.area); if (op.id && Object.keys(f).length) log('box.edit', { box: op.id, fields: f }); if (f.detail) { setPageView(false); showPanel('extra2'); } return; }
-            if (op?.op === 'checklist') { (Array.isArray(op.items) ? op.items : []).slice(0, 20).forEach((x: any, i: number) => x && log('check.add', { box: op.id, id: `c${Date.now().toString(36)}${i}`, text: String(x) })); return; }
+            // a checklist the AI sends: items already there are not added twice; "replace" swaps the whole list, and "remove" takes named items off
+            if (op?.op === 'checklist') {
+              const same = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g, ' ') === b.trim().toLowerCase().replace(/\s+/g, ' ');
+              let have = (currentState().checks[op.id] || []).slice();
+              if (op.replace) { have.forEach((c: any) => log('check.remove', { id: c.id })); have = []; }
+              (Array.isArray(op.remove) ? op.remove : []).slice(0, 40).forEach((x: any) => have.filter((c: any) => same(c.text, String(x))).forEach((c: any) => { log('check.remove', { id: c.id }); have = have.filter((h: any) => h.id !== c.id); }));
+              const seen: string[] = have.map((c: any) => c.text);
+              (Array.isArray(op.items) ? op.items : []).slice(0, 20).forEach((x: any, i: number) => { const t = String(x || '').trim(); if (!t || seen.some((y) => same(y, t))) return; seen.push(t); log('check.add', { box: op.id, id: `c${Date.now().toString(36)}${i}`, text: t }); });
+              return;
+            }
             if (op?.op === 'write_page') {
               const old = currentState().panelText.extra2 || ''; const text = String(op.text ?? '');
               log('panel.text', { id: 'extra2', text: op.add && old.trim() ? `${old.replace(/\s+$/, '')}\n\n${text}` : text });

@@ -28,6 +28,12 @@ await appendFile(join(dir, 'person.md'), '- Slipped in by hand\n'); let p = awai
 await writeFile(join(dir, 'lessons.md'), '- a\n- a\nstray words\n' + '- ' + 'q'.repeat(1300) + '\n'); p = await m.check(dir);
 ok(p.some((x) => /same thing twice/.test(x)) && p.some((x) => /over its cap/.test(x)) && p.some((x) => /not a saved line/.test(x)), 'check catches doubles, stray lines and an over-full file');
 r = await m.forget(dir, { about: 'plan', plan: 'p1', line: 'Ruled out card payments: too much hassle' }); ok(r.ok && (await m.records(dir, { plan: 'p1', own: true })) === '', 'forget removes a line');
+// several saves at the same moment (the AI often asks for two or three in one reply): every one must land
+{ const d2 = await mkdtemp(join(tmpdir(), 'mem-')); const said2 = ['alpha beta gamma delta epsilon'];
+  const rs = await Promise.all(Array.from({ length: 6 }, (_, i) => m.save(d2, { about: i % 2 ? 'person' : 'plan', plan: 'p9', line: `Fact number ${i}`, quote: 'alpha beta gamma' }, said2)));
+  ok(rs.every((x) => x.ok && x.saved), 'six saves at the same moment are all kept');
+  const all = (await readFile(join(d2, 'person.md'), 'utf8')) + (await readFile(join(d2, 'plans', 'p9.md'), 'utf8'));
+  ok([0, 1, 2, 3, 4, 5].every((i) => all.includes(`Fact number ${i}`)) && (await m.check(d2)).length === 0, '...every line is in its file, each with its record, and the folder is sound'); }
 const ev = [JSON.stringify({ type: 'chat.msg', who: 'you', text: 'hello there' }), JSON.stringify({ type: 'chat.msg', who: 'ai', text: 'the AI said this' }), 'garbage'];
 ok(m.saidBy(ev).length === 1 && m.saidBy(ev)[0] === 'hello there', 'only the person\'s own messages count as said');
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

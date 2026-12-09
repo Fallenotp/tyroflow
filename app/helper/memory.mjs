@@ -34,8 +34,12 @@ async function reindex(dir) {
   await put(join(dir, 'index.md'), ['# Memory', '', ...have.map((f) => `- [${f.replace('.md', '')}](${f})`), ...plans.map((f) => `- [plan ${f.replace('.md', '')}](plans/${f})`), ''].join('\n'));
 }
 
+// Saves and removals go one at a time. Two at once would each read the file, and the second to write would wipe out the first.
+let turn = Promise.resolve();
+const oneAtATime = (job) => { const next = turn.then(job, job); turn = next.catch(() => {}); return next; };
 // Save one line. `said` is the list of things the person typed. Nothing is written unless every check passes.
-export async function save(dir, { about, plan, line, quote, replaces }, said) {
+export const save = (dir, what, said) => oneAtATime(() => save1(dir, what, said));
+async function save1(dir, { about, plan, line, quote, replaces }, said) {
   if (!['person', 'lessons', 'plan'].includes(about)) return { ok: false, why: 'unknown file' };
   if (about === 'plan' && !safePlan(plan)) return { ok: false, why: 'no plan named' };
   const text = String(line || '').replace(/\s+/g, ' ').trim().replace(/^- /, '');
@@ -69,7 +73,8 @@ export async function save(dir, { about, plan, line, quote, replaces }, said) {
 }
 
 // Take one line out (the person asked to forget it, or the clean-up pass dropped it).
-export async function forget(dir, { about, plan, line }) {
+export const forget = (dir, what) => oneAtATime(() => forget1(dir, what));
+async function forget1(dir, { about, plan, line }) {
   if (!['person', 'lessons', 'plan'].includes(about)) return { ok: false, why: 'unknown file' };
   const file = fileOf(dir, about, plan); const lines = await readLines(file);
   const at = lines.findIndex((l) => norm(l) === norm(line)); if (at < 0) return { ok: false, why: 'not there' };
