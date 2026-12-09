@@ -43,8 +43,10 @@ try:
     T("chat-set-btn").click(); 
     ok("the Claude Code-only switches are hidden inside Claude", T("set-settings").count()==0 and T("set-connections").count()==0 and T("set-model").count()==1)
     T("set-model").select_option("claude-opus-5-5"); T("settings-close").click()
-    T("chat-send").click(); pg.wait_for_timeout(120)
-    ok("the answer appears as it is written", "Good idea." in (T("streaming").inner_text() if T("streaming").count() else ""))
+    # read the half-written answer in one look, many times over: asking twice (is it there? what does it say?) loses the race when it finishes in between
+    pg.evaluate("""() => { window.__seen = ''; const look = () => { const e = document.querySelector('[data-testid="streaming"]'); if (e && e.innerText.includes('Good idea.')) window.__seen = e.innerText; }; window.__look = setInterval(look, 10); look(); }""")
+    T("chat-send").click(); pg.wait_for_timeout(400); pg.evaluate("clearInterval(window.__look)")
+    ok("the answer appears as it is written", "Good idea." in pg.evaluate("window.__seen"))
     pg.wait_for_timeout(1500)
     asked=pg.evaluate("window.__asked")[0]
     ok("Claude is asked directly, with the rules and the packet", "plain English" in asked["input"] and "[id done] Working app" in asked["input"] and "The person now says: add a sharing step" in asked["input"])

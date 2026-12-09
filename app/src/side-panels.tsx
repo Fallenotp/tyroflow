@@ -177,10 +177,19 @@ function ChatTitle({ p, name }: { p: { kind: 'box' | 'line' | 'text'; id: string
       {!p ? <strong data-testid="chat-name">Whole plan</strong>
         : p.kind !== 'box' ? <span className="chat-about"><em>{p.kind === 'text' ? 'Words' : 'Handoff'}</em><strong data-testid="chat-name">{p.label.length > 70 ? p.label.slice(0, 70) + '…' : p.label}</strong></span>
         : editing ? <input className="chat-name-edit" data-testid="chat-name-edit" autoFocus defaultValue={name} aria-label="Name of this step" onFocus={(e) => e.target.select()}
-            onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { cancel.current = true; (e.target as HTMLInputElement).blur(); } }} onBlur={(e) => commit(e.target.value)} />
+            onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { cancel.current = true; (e.target as HTMLInputElement).blur(); } }} onKeyDownCapture={(e) => { if (e.key === 'Escape') cancel.current = true; }} onBlur={(e) => { const v = e.target.value; setTimeout(() => commit(v), 0); }} />
         : <button type="button" className="chat-name" data-testid="chat-name" aria-label={`Rename this step: ${name || 'New step'}`} onClick={() => setEditing(true)}><strong>{name || 'New step'}</strong><Pencil size={13} strokeWidth={1.75} /></button>}
     </div>
   );
+}
+
+// What shows while the AI is working: the word with a light passing through it, a phrase that keeps changing, and how long it has been.
+export const WAIT_PHRASES = ['Hold on, bro', 'Hold my beer', 'Cooking', 'Let me cook', 'One sec, locking in', 'Brewing something', 'Doing the math', 'Connecting the dots', 'On it like a bonnet', 'Putting my thinking cap on', 'Give me a minute here', 'Working my magic', 'Loading the good stuff', 'Almost got it', 'Chewing on that', 'Rolling up my sleeves', 'Trust the process', 'Big brain time', 'Stirring the pot', 'Hang tight'];
+function Waiting() {
+  const pick = (not = -1) => { let i = Math.floor(Math.random() * WAIT_PHRASES.length); if (i === not) i = (i + 1) % WAIT_PHRASES.length; return i; };
+  const [i, setI] = useState(() => pick()); const [secs, setSecs] = useState(0);
+  useEffect(() => { const t0 = Date.now(); const tick = setInterval(() => setSecs(Math.floor((Date.now() - t0) / 1000)), 500); const turn = setInterval(() => setI((x) => pick(x)), 4000); return () => { clearInterval(tick); clearInterval(turn); }; }, []);
+  return (<span className="waiting"><span className="wait-word" data-testid="wait-word">Thinking....</span><span className="wait-line" data-testid="wait-line">{WAIT_PHRASES[i]} · <span data-testid="wait-time">{secs}s</span></span></span>);
 }
 
 // Who does the checking: a smaller model of the same AI, or a different AI found on this computer ("tool:codex").
@@ -620,7 +629,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
             {!m.tokens && (m as any).by && <div className="cost">Answered by {String((m as any).by)}</div>}
           </div>
         ))}
-        {busy && <div className="msg ai"><div className={`bubble${stream ? '' : ' dim'}`} data-testid="streaming">{stream || 'Thinking…'}</div></div>}
+        {busy && <div className="msg ai"><div className={`bubble${stream ? '' : ' dim'}`} data-testid="streaming">{stream || <Waiting />}</div></div>}
         <div ref={end} />
       </div>
       <div className="sidepane-foot">
