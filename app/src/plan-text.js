@@ -36,6 +36,10 @@ export function toSteps(surface) {
 
 const lower = (t) => (/^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t);
 const list = (xs) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1]);
+const endSentence = (text) => {
+  const trimmed = text.trimEnd();
+  return /[.!?]$/.test(trimmed) ? trimmed : trimmed + '.';
+};
 
 // The plan as one written document, laid out the way a plan is normally written:
 // title, context, overview, one section per stage with its steps as short written paragraphs, then a checklist.
@@ -96,10 +100,10 @@ export function toMarkdown(title, steps, opts = {}) {
       if (s.ifItFails.length) lines.push(`If it does not pass, the work goes back to ${list(s.ifItFails.map((f) => `"${f.backTo}"`))} to be done again.`);
       if (!s.handsOn.length && !s.ifItFails.length && s.receives.length) lines.push('This is the last step.');
       for (const h of s.handsOn) {
-        if (h.goal) lines.push(`The point of handing over ${h.what} is: ${h.goal}.`);
-        if (h.grade) lines.push(`It only moves on to "${h.to}" when: ${h.grade}.`);
-        if (h.onFail) lines.push(`If that fails: ${h.onFail}.`);
-        (h.more || []).forEach((m) => lines.push(`${m.label}: ${m.value}.`));
+        if (h.goal) lines.push(endSentence(`The point of handing over ${h.what} is: ${h.goal}`));
+        if (h.grade) lines.push(endSentence(`It only moves on to "${h.to}" when: ${h.grade}`));
+        if (h.onFail) lines.push(endSentence(`If that fails: ${h.onFail}`));
+        (h.more || []).forEach((m) => lines.push(endSentence(`${m.label}: ${m.value}`)));
       }
       if (lines.length) out.push(lines.join(' '), '');
       if (s.uses.length) out.push(`Uses: ${list(s.uses)}.`, '');

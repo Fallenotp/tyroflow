@@ -14,8 +14,8 @@ We have a paper tally and a rough sketch. Use the tally to set the stock for the
 | --- | --- |
 | Set the stock | Staff can start Saturday with twenty loaves. |
 | Choose a loaf | A customer can pick a loaf and see the pickup day on a phone. |
-| A loaf left? | Simultaneous requests for the last loaf produce one yes and one sold-out message. |
-| Save the reservation | A saved reservation reduces the stock by one and shows the pickup day and a pickup code. |
+| A loaf left? | The stock check sends a sold-out loaf down the next-day path. |
+| Save the reservation | Two requests for the last loaf produce one reservation and one sold-out message. The saved order reduces stock by one and shows the pickup day and code. |
 | Offer the next day | A sold-out request makes no reservation and offers Sunday. |
 | Pack for pickup | Only staff can open the packing list. They can match a pickup code to the right loaf. |
 
@@ -25,43 +25,59 @@ The first outside check catches the last-loaf race. The independent check catche
 
 ## Narration and shot list
 
-Target **3:56**. Read only the block quotes in this section. Say **AI** as one spoken word, **“eye”**. Keep **AI** in captions. The demo uses prepared AI replies so each take shows the same example. Label those replies on screen during the demo. Hold on the result of each action long enough to read it.
+Target **3:58**. Read the block quotes in this section. Say **AI** as one word, like **eye**, and spell it **AI** in captions. Keep the recorder's **Demo · Prepared replies** label in frame, including when you crop a shot. Hold the screen on each result while the voice explains it.
 
-### 01 · Tour · 0:00–0:26
+### 01 · Tour · 0:00–0:21
 
-> Say you run a bakery and want people to reserve bread for Saturday. Tyroflow helps you talk that idea through, see each step, and give someone a plan they can build. The tour shows you where to start. Pick how the chart moves, how big the chat box gets, and what the plan pages are called.
+> Let's turn a bakery idea into a plan someone can build. The tour shows the chat, chart, panels, and tidy button. Choose playful or calm motion, a typing box that grows or stays small, and whether page names show file names. Replay the tour from Settings.
 
-Show the first-open offer and the tour stops on chat, chart, panels, and broom. Show the motion, chat-box size, and page-name choices. Show **Take the tour** in Settings later. Include the first-open usage notice and tour choice on the finished build.
+Show the first-open offer, the tour stops, and the three choices. Show **Take the tour** when **Look and text** opens in chapter 05.
 
-### 02 · Idea and design · 0:26–1:02
+### 02 · Idea and design · 0:21–0:48
 
-> Start a new plan and say what you want in your own words. We have twenty loaves. People pay when they pick up. What happens when the last loaf goes? That question gives us a second path on the chart. You can add a sketch or notes, speak, or type. The green dots show where you are. The guide takes you through what you need, what you already have, and how the pieces fit.
+> Start a plan with your own words. Type, dictate, or attach notes or a sketch. We have twenty loaves. People pay at pickup. When we sell out, we offer Sunday. The green dots track our progress. While the AI thinks, you can see the wait. With playful motion, a little character can appear. These replies are prepared for the demo.
 
-Create the plan, send the brief, and show the interview, an attachment, the waiting line, and the chart drawing itself. Show the proof for making two requests for the last loaf. Cut across the early guide steps. Pick up a stick-figure wait once that branch lands. Capture dictation with a disposable voice setup and use narration over the clip.
+Create **Saturday bread pickup**, send the brief, and show the interview. Show dictated text in the writing box and the sketch ready to send. Cut across the early guide steps, pause on **Thinking**, and show the six-step chart draw both paths. Use a pickup from the finished build for the character line.
 
-### 03 · Chart and steps · 1:02–1:44
+### 03 · Chart and steps · 0:48–1:34
 
-> Tap a box to see what that step does. Open its details to see the checklist, the proof, and what comes in and goes out. Ask about that step, or go back to the whole chat. Split a big step into smaller ones. Tap an arrow to see what must reach the next step and what to do if it falls short. Drag things around, use the broom to space them out, or undo a change. You can read the same steps in a list.
+> A box gives you a quick explanation. Play it aloud or open Details for the owner, priority, status, checklist, and proof. Ask about one step, then return to the whole chat. Pin the stock tally where stock is set. Split a big step into smaller ones and follow the trail back. An arrow shows what to pass on, what must be true, and what to do if it fails. Fill that in yourself or ask the AI.
 
-Show a box's quick read and speaker, Details, checklist and status, owner and importance, proof, deeper explanation, and step chat title. Return to **Whole chat**. Enter a step's chart and return by the trail. Open an arrow and edit its words, purpose, passing check, and rework choice. Show the handoff questions and AI fill option. In quick cuts show add, move, edit, connect, remove, undo, redo, direction, zoom, fit, key, and tidy. Pick up pinning a tool, moving a group, and the deliberate delete, grapple, and place flicks on the finished build.
+Show the quick read and speaker, then the **Choose a loaf** details and step chat. Open editing on **Set the stock** and pin the tally. Enter **Choose a loaf** and add an idea inside it. Follow the trail back. Open the handoff, show its answers and extra questions, change a passing check, and ask for help filling it in.
 
-### 04 · Checks and planning settings · 1:44–2:22
+> Add, move, rename, connect, or remove boxes. Use the broom to tidy, flip direction, zoom, or fit everything. Undo and redo changes. The key explains the shapes. The list lets you read the steps in order. Flicks can place, link, or remove a box.
 
-> Keep loose ideas on the scratch pad. An expert can look at bread pickup, and Tyroflow can check the quotes it brings back. Choose a different AI to read your plan with fresh eyes. The first review spots two people trying to reserve the same loaf. The last one asks who can see the packing list. We fix both. Settings lets you choose who answers, what they can use, what to remember, and how much checking this plan needs.
+Show the chart tools and list. Use a pickup for dragging, renaming, connecting, and removing a spare box. Use the finished gestures build for the flicks. Show the deliberate throw off the chart, the line flick attaching to another box, and a newly placed box settling.
 
-Show an expert finding and the review that leads to the last-loaf rule. In Settings, show AI provider, model, address and key fields, skills and notes, and connected tools. Show guided planning, expert, documents, stricter source checks, short path, the six design checks, the four safety-net checks, and the small AI's suggestion. Show outside checker, why a different checker helps, expert source, notebook field, expert list, and memory. Capture the finished checker choices and notebook research and review flow after integration. Use fictional data or prepared findings throughout.
+### 04 · Checks and planning settings · 1:34–2:32
 
-### 05 · Plans, devices, and reading controls · 2:22–2:59
+> Choose the AI and model that answer. For another service, enter its address, model name, and key if needed. Choose whether to load your skills and notes or allow connected tools. Memory keeps your notes between plans.
 
-> You can keep several plans. Make a copy to try a change, or look in History to see what changed and go back. You can start from writing or from a project folder. On a phone you see one panel at a time. In Settings you can change the voice, make the writing easier to read, and choose how to read a PDF. Other devices can join with an address and a passcode.
+Show **Your AI** with both provider choices, the model, optional connection fields, skills and notes, and connected tools. Show **Memory** and its switch. Leave key fields blank.
 
-Show the scratch pad with a note, picture, and link. Show plan copy, rename, removal and restore, History comparison and rewind, and chart picture download. Show **Start from writing** and **Start from a folder** with the public demo notes. Pick up project progress with evidence if that design has shipped. Open the step on a phone-sized screen. Show the panel controls for opening, closing, moving, renaming, resizing, and limiting panels. In Settings show voice choices, speed, preview and server fields, motion, theme, text size, font, spacing and reset, PDF service and key field, plus the other-device address, new passcode control, and version. Show only a made-up address and passcode. Include the usage switch on the finished build.
+> Turn on the planning guide, expert help, written pages, and source checks. A short path skips optional steps. Ask the small AI to suggest checks. Get advice from the right trades or separate specialists. Check the numbers, cost, safety and legal risks, or other designs. List risks and backup plans, take another pass, or try to break the plan.
 
-### 06 · Plan and handoff · 2:59–3:56
+Show **Planning**, both sets of checks, and the suggestion button. Cut back to the suggested checks on the rail to show yes and **Not now**.
 
-> After we split the work into jobs, Tyroflow checks for loose ends. Here is the final review. We add the staff-only rule and check that the plan agrees with the chart. Open Plan to read it in order. You can also open the rules, what you want, the gaps you closed, how to build it, the wording check, the jobs, and the cross-check. Show details if you want the file names or need to edit a page. Highlight a line to ask about it. When the plan is ready, copy it or save it and give it to the agent that will build it. The agent gets the jobs, the checks, and what to do when something fails.
+> A different AI can catch mistakes. See the experts already set up and choose research files or a notebook as their source. The notebook can use what you gathered to check the plan. Expert quotes go on the scratch pad. Our first review spots the last-loaf problem. We save the order and reduce the count together.
 
-Show the independent review and the staff-only fix, then the green rail at **Ready to run**. Open the Plan panel, switch the shorter and fuller views, and open each of the seven page buttons. Open **Show details**, edit a page, and ask about a highlighted line. End on a handoff check and **Copy the plan** or **Save as a file**. Use the stronger of the two closing takes and hold on the exported plan.
+Show **Outside checks**, the reason for a different checker, the expert source choices and list, and the example notebook ID. Show a source quote in the scratch pad and the first review card. On the integrated build, also show the new checker choices, research feeding the notebook, and the notebook checking the plan.
+
+### 05 · Plans, devices, and reading controls · 2:32–3:26
+
+> Keep notes, pictures, and links on the scratch pad. Copy, rename, remove, or restore a plan. History compares changes and lets you go back. Save a chart picture, or start from writing or a folder. A project folder can show what's done and why. Open, close, move, rename, resize, or limit panels. On a phone, see one panel at a time.
+
+Show the scratch pad, plan menu, History, chart picture, and the two ways to start. Pick up a picture and link in the scratch pad and the desktop panel controls. Show **Choose a loaf** on a phone with the checklist clear of the floating mic. On the integrated build, show how a project folder can supply evidence of what's done.
+
+> Choose the kind of voice, the voice itself, and its speed. Hear a sample. For your own voice service, enter its address, speaking and listening models, voice name, and key. Choose a theme, text size, font, and spacing, or reset them. For PDFs, choose a service and key to keep tables and read scans, or read on your device. Find the app version, device address, and passcode. Make a new code here. Choose whether to share usage numbers.
+
+Show voice, look and text, files, and other-device settings. Use the demo address and code. Show the usage switch, notice, and tour choice on the integrated build.
+
+### 06 · Plan and handoff · 3:26–3:58
+
+> The final review asks who can see the packing list. We make it staff-only and reach Ready to run. Read the short plan or the full handoffs. The seven pages cover rules, what you want, settled questions, the design, wording, jobs, and whether they match. Show details for file names or to edit a page. Highlight words to ask about them. Copy or save the plan so the next agent knows what to build and how to check it.
+
+Show the last review and staff-only fix, then **Ready to run**. Switch plan lengths and open all seven pages. Use **Show details**, edit a page, and ask about a highlighted line. End on the full exported plan with the stock tally on **Set the stock**, the last-loaf check, and the staff-only rule. **Gaps closed**, **Wording check**, and **Cross-check** are draft labels. Treat shots with those labels as rehearsal material until the owner confirms the wording. The narration describes what the pages do.
 
 ## Rehearsal and capture
 
@@ -73,6 +89,6 @@ python docs/record_walkthrough.py --output ../walkthrough-check
 
 The recorder starts the built Tyroflow helper on loopback, uses a new record and browser profile, and drives the real controls. Prepared replies stand in for external services. The check saves one or more stills per chapter and verifies that the bakery plan can be downloaded. Use `--port` to choose a free port from 4400 to 4409. Use `--chrome` if you want to run the rehearsal with installed Google Chrome.
 
-After the owner approves the script and the finished screens pass rehearsal, add `--record` and give the recorder a new output directory. It captures `walkthrough.webm` and a chapter cue sheet for the voice edit. Use `--record --pickup 02` (or another chapter number) to start a headed take with a fresh demo. To hold on the waiting animation, send “Show the waiting animation.” Press Enter in the terminal to save the pickup. Cut the takes to the times above. [Playwright video capture](https://playwright.dev/python/docs/videos)
+After the owner approves the script and the finished screens pass rehearsal, add `--record` and give the recorder a new output directory. It captures `walkthrough.webm` and a chapter cue sheet for the voice edit. Use `--record --pickup 02` (or another chapter number) to start a headed take with a fresh demo. Follow the brief and the scripted exchange to reach the shot you need. To hold on the waiting animation, send “Show the waiting animation.” Press Enter in the terminal to save the pickup. Cut the takes to the times above. [Playwright video capture](https://playwright.dev/python/docs/videos)
 
-The automatic take covers the controls on the current base. Pick up the finished motion, flick, outside-check, notebook, project-reading, and usage screens on the integrated build. Use the on-screen labels on that build. Record the approved narration separately and cut the screen footage to it before making the downloadable file and YouTube copy.
+Use the automatic take and the pickups listed in the shot directions. Confirm the provisional page labels first. On the integrated build, check the wording and availability of the character, flicks, checker choices, notebook flow, project reading, and usage controls before filming their shots. Record the approved narration separately and cut the screen footage to it before making the downloadable file and YouTube copy.

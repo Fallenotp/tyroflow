@@ -78,6 +78,18 @@ def main() -> None:
         assert "Saturday bread pickup" in export and "Offer the next day" in export
         assert "Only staff can open the packing list" in export
         assert "one yes" in export.lower()
+        sections = dict(
+            re.findall(
+                r"^### \d+\. ([^\n]+)\n(.*?)(?=^#{2,3} |\Z)", export, re.M | re.S
+            )
+        )
+        stock = sections["Set the stock"]
+        assert "Uses: Saturday stock tally." in stock, "Stock step is missing its tally"
+        assert "Uses: Saturday stock tally." not in sections["Choose a loaf"], (
+            "Tally is on the loaf choice"
+        )
+        assert "Check what's left. It only moves on" in stock, stock
+        assert ".." not in export, "A handoff ends with two periods"
         events = [
             json.loads(line)
             for line in (output / "app-data" / "record.ndjson").read_text().splitlines()

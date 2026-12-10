@@ -96,8 +96,10 @@ def serve(port: int, output: Path, scratch: Path) -> Iterator[str]:
 
 
 class DemoServices:
-    def __init__(self, origin: str, scratch: Path) -> None:
+    def __init__(self, origin: str, scratch: Path, *, hold_draw: bool) -> None:
         self.origin = origin
+        self.hold_draw = hold_draw
+        self.pending_draw: tuple[Route, str] | None = None
         self.fixture = scratch / "Bakery notes"
         self.fixture.mkdir()
         (self.fixture / "README.md").write_text("Saturday stock starts at twenty.\n")
@@ -135,8 +137,10 @@ class DemoServices:
                 sleep(6)
                 reply = "The bakery plan is ready to read."
             else:
-                sleep(0.9 if body.get("step") == 8 else 0.12)
                 reply = chat_reply(body["message"], body.get("step", 1))
+                if self.hold_draw and body.get("step") == 8:
+                    self.pending_draw = (route, reply)
+                    return
             route.fulfill(json={"ok": True, "text": reply})
         elif path == "/api/review":
             issue, fix = REVIEW.get(request.post_data_json["kind"], ("", ""))
@@ -223,18 +227,29 @@ class DemoServices:
         else:
             route.continue_()
 
+    def release_draw(self) -> None:
+        if self.pending_draw is None:
+            raise RuntimeError("No prepared drawing reply is waiting.")
+        route, reply = self.pending_draw
+        self.pending_draw = None
+        route.fulfill(json={"ok": True, "text": reply})
+
 
 class Walkthrough:
-    def __init__(self, page: Page, output: Path, record: bool) -> None:
+    def __init__(
+        self, page: Page, output: Path, record: bool, services: DemoServices
+    ) -> None:
         self.page = page
         self.t = page.get_by_test_id
         self.output = output
         self.record = record
+        self.services = services
         self.start = monotonic()
         self.chapter = ""
         self.cues: list[dict[str, str | float]] = []
 
     def shot(self, name: str) -> None:
+        expect(self.t("demo-label")).to_be_visible()
         self.page.wait_for_timeout(1550 if self.record else 350)
         if not self.record:
             self.page.screenshot(path=self.output / f"{self.chapter}-{name}.png")
@@ -244,20 +259,46 @@ class Walkthrough:
             self.t(f"btn-{name}").click()
         expect(self.t(f"pane-{name}")).to_be_visible(visible=show)
 
+    def settle_chart(self) -> None:
+        expect(self.page.locator("body")).not_to_have_class(
+            re.compile(r"\bbuild-skip\b")
+        )
+        self.t("chart").evaluate("""chart => Promise.allSettled(
+            chart.getAnimations({subtree: true})
+                .filter(animation => animation.animationName?.startsWith('enter-'))
+                .map(animation => animation.finished)
+        )""")
+
     def turn(self, step: int, message: str = "") -> None:
         prompt, reply = TURNS[step - 1]
         self.t("chat-input").fill(message or prompt)
-        self.t("chat-send").click()
+        if step == 8:
+            with self.page.expect_request(
+                lambda req: (
+                    urlsplit(req.url).path == "/api/chat"
+                    and req.post_data_json.get("step") == step
+                )
+            ):
+                self.t("chat-send").click()
+            expect(self.t("wait-word")).to_be_visible()
+            self.shot("waiting")
+            expect(self.t("wait-word")).to_be_visible()
+            self.services.release_draw()
+        else:
+            self.t("chat-send").click()
         expect(self.t("msg-ai").filter(has_text=reply)).to_be_visible()
         expect(self.t(f"pdot-{step + 1}")).to_have_attribute("aria-current", "step")
 
     def tour(self) -> None:
+        self.shot("tour-offer")
         self.t("tour-yes").click()
         next_stop = self.page.locator(".driver-popover-next-btn")
         expect(self.page.locator(".driver-popover-title")).to_have_text("Talk here")
         self.shot("talk-here")
-        for _ in range(4):
+        for stop in ("chart", "panels", "broom"):
             next_stop.click()
+            self.shot(stop)
+        next_stop.click()
         for setting, choice in (
             ("playful", "Playful"),
             ("box", "Grow as I type"),
@@ -266,6 +307,7 @@ class Walkthrough:
             self.t(f"tour-choice-{setting}").get_by_role("button", name=choice).click()
             self.shot(setting)
             next_stop.click()
+        self.shot("settings")
         next_stop.click()
 
     def idea(self) -> None:
@@ -282,6 +324,13 @@ class Walkthrough:
         self.turn(2)
         self.turn(3)
         self.shot("interview")
+        mic = self.t("chat-mic")
+        mic.click()
+        expect(mic).to_have_attribute("aria-pressed", "true")
+        self.page.wait_for_timeout(600)
+        mic.click()
+        expect(self.t("chat-input")).to_have_value("Check the bread before pickup.")
+        self.shot("dictation")
         sketch = Image.new("RGB", (460, 260), "#fff4d9")
         draw = ImageDraw.Draw(sketch)
         draw.text((25, 20), "SATURDAY BREAD PICKUP", fill="black", font_size=23)
@@ -310,6 +359,7 @@ class Walkthrough:
         self.t("offer-yes-fallbacks").click()
         self.t("offer-no-risk").click()
         self.t("fit").click()
+        self.settle_chart()
         self.shot("drawn-chart")
 
     def chart(self) -> None:
@@ -318,13 +368,15 @@ class Walkthrough:
         self.t("fit").click()
         self.t("more-Choose a loaf").click()
         expect(self.t("read-proof")).to_contain_text("Saturday")
-        self.t("drop-Choose a loaf").get_by_test_id("speak").click()
+        self.settle_chart()
         self.shot("step-explanation")
+        self.t("drop-Choose a loaf").get_by_test_id("speak").click()
         self.t("explain-Choose a loaf").click()
         expect(
             self.t("msg-ai").filter(has_text="I added the explanation")
         ).to_be_visible()
         expect(self.t("pointer")).to_contain_text("Choose a loaf")
+        self.settle_chart()
         self.shot("step-chat")
         self.t("chat-back").click()
         self.panel("chat", False)
@@ -337,13 +389,22 @@ class Walkthrough:
         self.shot("checklist")
         self.t("details-close").click()
         self.t("fit").click()
+        self.t("edit-Set the stock").click()
+        stock_pin = self.t("pin-input-Set the stock")
+        stock_pin.fill("Saturday stock tally")
+        stock_pin.press("Enter")
+        self.t("drop-close").click()
+        self.t("more-Set the stock").click()
+        expect(self.t("drop-Set the stock")).to_contain_text("Saturday stock tally")
+        self.settle_chart()
+        self.shot("stock-tally")
+        self.t("drop-close").click()
         self.t("edit-Choose a loaf").click()
-        self.t("pin-input-Choose a loaf").fill("Saturday stock tally")
-        self.t("pin-input-Choose a loaf").press("Enter")
-        self.shot("edit-step")
         self.t("drill-Choose a loaf").click()
         expect(self.t("empty-chart")).to_be_visible()
         self.t("add-box").click()
+        expect(self.t("box-New idea")).to_be_visible()
+        self.settle_chart()
         self.shot("steps-inside")
         self.t("trail").get_by_role("button", name=TITLE).click()
         self.t("fit").click()
@@ -371,11 +432,16 @@ class Walkthrough:
             "redo",
             "undo",
             "tidy",
-            "flow",
-            "zoom-in",
-            "fit",
         ):
             self.t(button).click()
+        self.t("flow").click()
+        expect(self.t("flow")).to_have_attribute("data-flow", "down")
+        self.t("fit").click()
+        self.shot("top-to-bottom")
+        self.t("flow").click()
+        expect(self.t("flow")).to_have_attribute("data-flow", "across")
+        self.t("zoom-in").click()
+        self.t("fit").click()
         self.t("key").click()
         self.shot("chart-key")
         self.t("key").click()
@@ -401,6 +467,8 @@ class Walkthrough:
         self.t("check-risk").scroll_into_view_if_needed()
         self.shot("extra-checks")
         self.t("check-attack").check()
+        self.t("gate-run").scroll_into_view_if_needed()
+        self.shot("safety-net")
         self.t("gate-run").click()
         self.t("toc-outside").click()
         self.t("set-outside-model").select_option("tool:codex")
@@ -505,6 +573,11 @@ class Walkthrough:
         self.t("fit").click()
         self.t("box-Choose a loaf").click()
         expect(self.t("details")).to_be_visible()
+        phone_check = self.page.get_by_role("checkbox", name="Try it on a phone")
+        phone_check.evaluate(
+            "(element) => element.scrollIntoView({block: 'center', behavior: 'instant'})"
+        )
+        phone_check.click(trial=True)
         self.shot("phone-step")
         self.page.set_viewport_size(SCREEN)
         expect(self.t("max-panels")).to_be_visible()
@@ -517,9 +590,14 @@ class Walkthrough:
         expect(self.t("msg-ai").filter(has_text="Independent check")).to_be_visible()
         self.shot("independent-review")
         self.turn(18)
+        self.t("fit").click()
+        self.t("pdot-19").click()
+        expect(self.t("pbar-tip")).to_contain_text("Ready to run")
+        self.shot("ready-to-run")
         self.panel("extra1")
         expect(self.t("plan")).to_contain_text("Only staff can open the packing list")
         self.t("plan-simple").click()
+        self.shot("short-plan")
         self.t("plan-simple").click()
         for paper in PAPERS:
             self.t(f"paper-{paper}").click()
@@ -549,6 +627,17 @@ class Walkthrough:
             self.t("plan-save").click()
         download.value.save_as(self.output / "plan.md")
         self.shot("download-plan")
+        for name, heading in (
+            ("plan-stock", "Set the stock"),
+            ("plan-last-loaf", "Save the reservation"),
+            ("plan-staff", "Pack for pickup"),
+        ):
+            self.t("plan").get_by_role(
+                "heading", name=re.compile(rf"^\d+\. {re.escape(heading)}$")
+            ).evaluate(
+                "(element) => element.scrollIntoView({block: 'start', behavior: 'instant'})"
+            )
+            self.shot(name)
 
     def run(self) -> None:
         scenes = (
@@ -584,13 +673,37 @@ def film(
         viewport=SCREEN, color_scheme="dark", service_workers="block", **options
     )
     context.grant_permissions(["clipboard-read", "clipboard-write"], origin=origin)
-    context.route("**/*", DemoServices(origin, scratch).handle)
+    context.add_init_script("""
+        document.addEventListener('DOMContentLoaded', () => {
+            document.body.insertAdjacentHTML('beforeend', `
+                <style>
+                    .walkthrough-demo {
+                        position: fixed; top: 15px; right: 54px; z-index: 10000;
+                        padding: 5px 10px; border-radius: 6px;
+                        background: #222; color: white; pointer-events: none;
+                        font: 600 13px/1.3 system-ui, sans-serif;
+                    }
+                    @media (max-width: 699px) {
+                        .walkthrough-demo {
+                            top: auto; right: 12px; bottom: 71px;
+                            font-size: 11px;
+                        }
+                    }
+                </style>
+                <aside class="walkthrough-demo" data-testid="demo-label">
+                    Demo · Prepared replies
+                </aside>
+            `);
+        });
+    """)
+    services = DemoServices(origin, scratch, hold_draw=not args.pickup)
+    context.route("**/*", services.handle)
     page = context.new_page()
     page.set_default_timeout(12_000)
     expect.set_options(timeout=15_000)
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
-    walkthrough = Walkthrough(page, output, args.record)
+    walkthrough = Walkthrough(page, output, args.record, services)
     video = page.video
     try:
         page.goto(origin, timeout=60_000)
