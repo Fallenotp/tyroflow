@@ -29,6 +29,9 @@ export function entrance(): { delay: number; style: string } | null {
   return { delay: Math.min(n++ * STEP, LONGEST), style };
 }
 
+// asked once by a line's words as they are first drawn: how long to wait so they arrive with their line
+export const lineWait = (): number | null => (active() ? Math.min(n * STEP, LONGEST) + 380 : null);
+
 // lines drawn while building: each one is traced from its start to its end
 function draw(path: SVGPathElement, wait: number) {
   let len = 0; try { len = path.getTotalLength(); } catch {}

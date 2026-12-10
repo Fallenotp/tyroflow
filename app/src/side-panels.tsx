@@ -25,6 +25,7 @@ import { RULES } from './rules';
 import { HOW } from './how';
 import { kindOf, kindName, areaOf } from './kinds';
 import { building, playful, setPlayful } from './buildup';
+import { startTour, tourSeen, skipTour } from './tour';
 import { log, useRecord, withEdits, currentState, topOf, planningOf, papersOf } from './record';
 import { useSurface, applyOp } from './live';
 
@@ -190,13 +191,20 @@ function Waiting() {
   const pick = (not = -1) => { let i = Math.floor(Math.random() * WAIT_PHRASES.length); if (i === not) i = (i + 1) % WAIT_PHRASES.length; return i; };
   const [i, setI] = useState(() => pick()); const [secs, setSecs] = useState(0);
   useEffect(() => { const t0 = Date.now(); const tick = setInterval(() => setSecs(Math.floor((Date.now() - t0) / 1000)), 500); const turn = setInterval(() => setI((x) => pick(x)), 4000); return () => { clearInterval(tick); clearInterval(turn); }; }, []);
-  return (<span className="waiting"><span className="wait-word" data-testid="wait-word">Thinking....</span><span className="wait-line" data-testid="wait-line">{WAIT_PHRASES[i]} · <span data-testid="wait-time">{secs}s</span></span></span>);
+  return (<span className="waiting"><span className={`wait-word${playful() ? ' ball' : ''}`} data-testid="wait-word" aria-label="Thinking">{'Thinking....'.split('').map((c, k) => <i key={k} style={{ ['--i' as any]: k }}>{c}</i>)}</span><span className="wait-line" data-testid="wait-line">{WAIT_PHRASES[i]} · <span data-testid="wait-time">{secs}s</span></span></span>);
 }
 
 // Steps always come in one at a time as the plan is drawn. This switch adds the playful part: a different entrance for each.
 function PlayfulSwitch() {
   const [on, setOn] = useState(() => playful());
   return <Toggle testid="set-playful" on={on} set={(v) => { setPlayful(v); setOn(v); }} name="Playful motion" note="On: each new step arrives its own way (drops in, slides, grows, flips). Off: steps still appear one at a time with their names written out and their lines drawn, just calmly." />;
+}
+
+// Shown once, in the empty chat, to someone who has not taken or skipped the tour yet.
+function TourOffer() {
+  const [gone, setGone] = useState(() => tourSeen());
+  if (gone) return null;
+  return (<p className="tour-offer" data-testid="tour-offer">First time here? <button type="button" data-testid="tour-yes" onClick={() => { setGone(true); startTour(); }}>Show me around</button><button type="button" className="quiet" data-testid="tour-skip" onClick={() => { skipTour(); setGone(true); }}>Skip</button></p>);
 }
 
 // Who does the checking: a smaller model of the same AI, or a different AI found on this computer ("tool:codex").
@@ -629,7 +637,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
         )}
         {ready && shown.length === 0 && (p
           ? <p className="dim">{`Nothing said about ${p.kind === 'box' ? 'this step' : p.kind === 'text' ? 'these words' : 'this handoff'} yet.`}</p>
-          : <div className="hello" data-testid="hello"><h2>What do you want to make?</h2><p>Say it however it comes out. I will ask questions and draw it as we go.</p></div>)}
+          : <div className="hello" data-testid="hello"><h2>What do you want to make?</h2><p>Say it however it comes out. I will ask questions and draw it as we go.</p><TourOffer /></div>)}
         {shown.map((m, i) => (
           <div key={i} className={`msg ${m.who}`} data-testid={`msg-${m.who}`}>
             <div className="bubble">{(m as any).pic && <img className="sent" data-testid="msg-pic" src={(m as any).pic} alt="A picture you sent" />}{(m as any).doc && <span className="sent-doc" data-testid="msg-doc"><FileText size={12} strokeWidth={1.75} />{(m as any).doc.name}</span>}{m.text}</div>
@@ -723,6 +731,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
                 </div></section>}
                 <section id="set-look"><h3>Look and text</h3><div className="set-card">
                   <PlayfulSwitch />
+                  <label><span>The tour<em>A one-minute walk round the screen, with a few choices to make on the way.</em></span><button type="button" className="set-btn" data-testid="set-tour" onClick={() => { setShowSet(false); setTimeout(() => startTour(), 250); }}>Take the tour</button></label>
                   <label><span>Theme</span><span className="seg" role="group" aria-label="Theme">{(['system', 'light', 'dark'] as const).map((t) => <button key={t} type="button" data-testid={`theme-${t}`} aria-pressed={themeNow === t} className={themeNow === t ? 'on' : ''} onClick={() => setThemeChoice(t)}>{t === 'system' ? 'Device' : t === 'light' ? 'Light' : 'Dark'}</button>)}</span></label>
                   <label><span>Text size</span><span className="size-row"><i>A</i><input type="range" min="0.8" max="1.5" step="0.05" value={look.size} data-testid="text-size" aria-label="Text size" onChange={(e) => setTextLook({ size: Number(e.target.value) })} /><b>A</b></span></label>
                   <label><span>Font</span><select data-testid="text-font" value={look.font} onChange={(e) => setTextLook({ font: e.target.value as any })}>{Object.entries(FONTS).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}</select></label>

@@ -27,7 +27,7 @@ import { tidyPlaces } from './tidy';
 import { KINDS, kindOf, areaOf } from './kinds';
 import { PlanningStrip } from './planning-strip';
 import { setSurface, registerApplier, applyOp, setOpen, useOpen, useSurface, setFileNote, useFileNote, registerFit, registerPan, sizeHeld, closeStep, onRemoveSteps } from './live';
-import { skipBuild, building } from './buildup';
+import { skipBuild, building, playful } from './buildup';
 import { log, currentState, subscribe } from './record';
 
 const SIDES = ['left', 'right', 'top', 'bottom'] as const;
@@ -360,13 +360,38 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
   }, [ctx]);
 
   // Tidy up: every step back to an even, readable spacing for the direction the chart is in. One Undo puts it back.
+  const tidying = useRef(false);
   const tidy = () => {
     setOpen(null);
     const j = ctx.document.toJSON() as any; const narrow = mode.current === 'narrow';
     const moves = tidyPlaces(j.nodes, j.edges, narrow); if (!moves.length) return;
     const op = { op: 'move', moves, narrow, tidy: true };
-    log('chart.op', { op }); applyOp(op);
-    setTimeout(() => fit(), 80);
+    const land = () => { tidying.current = false; log('chart.op', { op }); applyOp(op); setTimeout(() => fit(), 80); };
+    // The steps do not jump: each is tugged a little away from where it is going, like a stretched rubber band, then
+    // springs into place, the far ones a touch later. With playful motion off they glide. The saved result is the same.
+    if (tidying.current) return;
+    let calm = false; try { calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch {}
+    if (calm) return land();
+    const from = new Map<string, any>(j.nodes.map((x: any) => [x.id, { ...x.meta.position }])); const lively = playful();
+    const far = Math.max(1, ...moves.map((m: any) => { const a = from.get(m.id); return a ? Math.hypot(m.x - a.x, m.y - a.y) : 0; }));
+    const t0 = performance.now(), length = lively ? 760 : 380; tidying.current = true;
+    const frame = (now: number) => {
+      const t = Math.min(1, (now - t0) / length);
+      moves.forEach((m: any) => {
+        const a = from.get(m.id), node = ctx.document.getNode(m.id); if (!a || !node) return;
+        const dx = m.x - a.x, dy = m.y - a.y, dist = Math.hypot(dx, dy); if (dist < 1) return;
+        let k: number;
+        if (!lively) k = 1 - Math.pow(1 - t, 3);
+        else {
+          const late = 0.16 * (dist / far), u = Math.max(0, (t - late) / (1 - late)), tug = Math.min(0.07, 16 / dist);
+          if (u < 0.2) k = -tug * Math.sin((u / 0.2) * Math.PI / 2);
+          else { const v = (u - 0.2) / 0.8; k = -tug + (1 + tug) * (1 - Math.exp(-7 * v) * Math.cos(8 * v)); }
+        }
+        node.getData(TransformData).update({ position: { x: a.x + dx * k, y: a.y + dy * k } });
+      });
+      if (t < 1 && tidying.current) requestAnimationFrame(frame); else land();
+    };
+    requestAnimationFrame(frame);
   };
   const addBox = () => {
     const op = { op: 'add_box', id: `mine_${Date.now()}`, name: 'New idea', by: 'human' }; building();

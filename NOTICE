@@ -37,6 +37,7 @@ carries its own licence inside its package:
 
 - FlowGram (@flowgram.ai/*), MIT, Copyright (c) 2025 Bytedance Ltd. and/or its affiliates
 - React and React DOM, MIT, Copyright (c) Facebook, Inc. and its affiliates
+- driver.js (the pointing and dimming in the tour), MIT, Copyright (c) Kamran Ahmed
 - react-resizable-panels, MIT, Copyright (c) Brian Vaughn
 - lucide-react, ISC, Copyright (c) Lucide Icons and Contributors
 - marked, MIT, Copyright (c) 2018+, MarkedJS

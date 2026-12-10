@@ -1,0 +1,48 @@
+# The tour: offered once to a newcomer, walks round the screen, and lets them make a few choices on the spot.
+import subprocess, time, os, json
+from playwright.sync_api import sync_playwright
+os.environ.setdefault("SEED_SWITCHES","no_kit")
+R=[]
+def ok(n,c): R.append(bool(c)); print(("PASS " if c else "FAIL ")+n)
+LOGF="/tmp/hmh-4357.ndjson"
+if os.path.exists(LOGF): os.remove(LOGF)
+env=dict(os.environ, CLAUDE_BIN=os.path.abspath("tests/fake_claude.sh"), PORT="4357", LOG_FILE=LOGF, MEMORY_DIR="/tmp/tf-mem-4357")
+srv=subprocess.Popen(["node","app/helper/server.mjs"],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1.5)
+try:
+  with sync_playwright() as p:
+    b=p.chromium.launch(); cx=b.new_context(viewport={"width":1500,"height":900},color_scheme="dark"); pg=cx.new_page(); errs=[]; pg.on("pageerror", lambda e: errs.append(str(e)))
+    pg.goto("http://127.0.0.1:4357/"); pg.wait_for_timeout(2500)
+    T=lambda s: pg.locator(f'[data-testid="{s}"]'); pop=pg.locator(".driver-popover")
+    title=lambda: pg.locator(".driver-popover-title").inner_text()
+    nxt=lambda: (pg.locator(".driver-popover-next-btn").click(), pg.wait_for_timeout(500))
+    ok("a newcomer is offered the tour in the empty chat, with a way to skip", T("tour-offer").is_visible() and T("tour-yes").is_visible() and T("tour-skip").is_visible())
+    ok("nothing covers the screen until they say yes", pop.count()==0)
+    T("tour-yes").click(); pg.wait_for_timeout(700)
+    ok("it starts at the box you talk in", pop.is_visible() and title()=="Talk here" and "1 of 8" in pop.inner_text())
+    seen=[title()]
+    for _ in range(3): nxt(); seen.append(title())
+    ok("then the chart, the panels and the broom", seen==["Talk here","Your plan is drawn here","What is on screen","The broom"])
+    nxt(); ok("the motion choice is offered on the spot, playful marked to start", title()=="How should it move?" and T("tour-choice-playful").locator('button[aria-pressed="true"]').inner_text()=="Playful")
+    os.makedirs("/home/claude/out",exist_ok=True); pg.screenshot(path="/home/claude/out/tour-choice.png")
+    T("tour-choice-playful").get_by_text("Calm").click(); pg.wait_for_timeout(200)
+    ok("picking Calm switches playful motion off at once", pg.evaluate("localStorage.getItem('tyroflow.playful')")=="0" and T("tour-choice-playful").locator('button[aria-pressed="true"]').inner_text()=="Calm")
+    nxt(); T("tour-choice-box").get_by_text("Keep it small").click(); pg.wait_for_timeout(200)
+    ok("the typing box choice is kept", title()=="The box you type in" and pg.evaluate("localStorage.getItem('tyroflow.smallBox')")=="1")
+    nxt(); T("tour-choice-names").get_by_text("Show the file names too").click(); pg.wait_for_timeout(200)
+    ok("the page names choice is kept", pg.evaluate("localStorage.getItem('tyroflow.paperDetails')")=="1")
+    nxt(); ok("it ends by pointing at Settings", title()=="Everything can be changed later" and "8 of 8" in pop.inner_text())
+    nxt(); pg.wait_for_timeout(400)
+    ok("Done closes it and it is not offered again", pop.count()==0 and T("tour-offer").count()==0 and pg.evaluate("localStorage.getItem('tyroflow.tour')")=="done")
+    pg.reload(); pg.wait_for_timeout(2500); ok("still not offered after a reload", T("tour-offer").count()==0)
+    T("chat-set-btn").click(); pg.wait_for_timeout(700)
+    ok("Settings shows the choice made in the tour", not T("set-playful").is_checked())
+    T("set-tour").click(); pg.wait_for_timeout(900)
+    ok("the tour can be taken again from Settings", pop.is_visible() and title()=="Talk here")
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(400); ok("Escape closes it", pop.count()==0)
+    pg2=cx.new_page(); pg2.goto("http://127.0.0.1:4357/"); pg2.wait_for_timeout(400); pg2.evaluate("localStorage.removeItem('tyroflow.tour')"); pg2.reload(); pg2.wait_for_timeout(2500)
+    pg2.locator('[data-testid="tour-skip"]').click(); pg2.wait_for_timeout(300)
+    ok("Skip hides the offer for good", pg2.locator('[data-testid="tour-offer"]').count()==0 and pg2.evaluate("localStorage.getItem('tyroflow.tour')")=="skipped")
+    ok("no page errors", not errs)
+    b.close()
+finally: srv.terminate()
+print(f"{sum(R)}/{len(R)} passed")

@@ -658,12 +658,32 @@ body.has-rail .shell { padding-left: 20px; box-sizing: border-box; }
 .chat-about em { font-style: normal; font-size: 12px; color: var(--muted); flex: none; }
 @container (max-width: 300px) { .chat-back span { display: none; } .chat-back { padding: 7px 9px; } }
 
-/* waiting for the AI: a light sweeps through the word, a phrase turns over, a timer counts */
+/* waiting for the AI: a light passes through the word letter by letter, a phrase turns over, a timer counts.
+   With playful motion on, every few seconds the letters squeeze into a ball, bounce, and spring back out. */
 .waiting { display: inline-flex; flex-direction: column; gap: 3px; }
-.wait-word { font-weight: 600; letter-spacing: 0.01em; color: var(--muted); background: linear-gradient(100deg, var(--muted) 0%, var(--muted) 38%, var(--text) 50%, var(--muted) 62%, var(--muted) 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: wait-sweep 1.8s linear infinite; }
+.wait-word { display: inline-block; font-weight: 600; letter-spacing: 0.01em; color: var(--muted); transform-origin: 50% 60%; }
+.wait-word i { display: inline-block; font-style: normal; animation: wait-sweep 1.8s linear calc(var(--i) * 70ms) infinite; }
+.wait-word.ball { animation: wait-bounce 7s ease-in-out infinite; }
+.wait-word.ball i { animation: wait-sweep 1.8s linear calc(var(--i) * 70ms) infinite, wait-ball 7s cubic-bezier(.3,1.5,.5,1) infinite; }
 .wait-line { font-size: 12px; color: var(--faint); }
-@keyframes wait-sweep { from { background-position: 125% 0; } to { background-position: -125% 0; } }
-@media (prefers-reduced-motion: reduce) { .wait-word { animation: none; -webkit-text-fill-color: currentColor; background: none; } }
+@keyframes wait-sweep { 0%, 55%, 100% { color: var(--muted); } 20% { color: var(--text); } }
+@keyframes wait-ball {
+  0%, 62% { transform: none; }
+  70%, 86% { transform: translate(calc((5.5 - var(--i)) * 0.56em + cos(var(--i) * 30deg) * 0.42em), calc(sin(var(--i) * 30deg) * 0.42em)) scale(.55) rotate(calc(var(--i) * 30deg)); }
+  94% { transform: translate(calc((var(--i) - 5.5) * 0.05em), 0) scale(1.06); }
+  100% { transform: none; }
+}
+@keyframes wait-bounce {
+  0%, 68% { transform: none; }
+  73% { transform: translateY(-11px) rotate(120deg); } 77% { transform: translateY(0) rotate(200deg) scale(1.08, .9); }
+  81% { transform: translateY(-6px) rotate(290deg); } 85% { transform: translateY(0) rotate(360deg) scale(1.05, .94); }
+  86%, 100% { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) { .wait-word, .wait-word i { animation: none !important; } }
+
+.line-anchor.enter-line { animation: enter-fade 320ms ease-out var(--enter-wait, 0ms) both; }
+body.build-skip .line-anchor.enter-line { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .line-anchor.enter-line { animation: none !important; } }
 
 /* the plan's pages: plain names, with the file names and hand-editing behind "Show details" */
 .plan-papers .paper-details { margin-left: auto; background: none; color: var(--faint); text-decoration: underline; text-underline-offset: 3px; padding: 0 6px; }
@@ -692,3 +712,24 @@ body.has-rail .shell { padding-left: 20px; box-sizing: border-box; }
 @keyframes enter-fade { from { opacity: 0; } to { opacity: 1; } }
 body.build-skip .box-holder.enter, body.build-skip .box-holder.enter * { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .box-holder.enter, .box-holder.enter * { animation: none !important; } }
+
+/* the tour */
+.tour-offer { margin: 18px 0 0; font-size: 14px; color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tour-offer button { border: 0; border-radius: 999px; padding: 8px 14px; font: 600 13px/1 inherit; cursor: pointer; background: var(--accent); color: #fff; }
+.tour-offer button.quiet { background: none; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; padding: 8px 6px; }
+.set-btn { border: 0; border-radius: 999px; padding: 9px 16px; font: 600 13px/1 inherit; cursor: pointer; background: var(--chip); color: var(--text); justify-self: end; }
+.driver-popover.tour-pop { background: var(--raise); color: var(--text); border-radius: 16px; padding: 18px; max-width: 340px; box-shadow: 0 18px 50px rgba(0,0,0,.45); font-family: inherit; }
+.driver-popover.tour-pop .driver-popover-title { font: 700 16px/1.3 inherit; color: var(--text); }
+.driver-popover.tour-pop .driver-popover-description { font: 14px/1.5 inherit; color: var(--muted); margin-top: 6px; }
+.driver-popover.tour-pop .driver-popover-progress-text { color: var(--faint); font-size: 12px; }
+.driver-popover.tour-pop button { border: 0; border-radius: 999px; padding: 8px 14px; font: 600 13px/1 inherit; text-shadow: none; background: var(--chip); color: var(--text); cursor: pointer; }
+.driver-popover.tour-pop .driver-popover-next-btn { background: var(--accent); color: #fff; }
+.driver-popover.tour-pop .driver-popover-close-btn { background: none; color: var(--faint); padding: 0; width: 28px; height: 28px; }
+.driver-popover.tour-pop .driver-popover-arrow { border-color: var(--raise); }
+.driver-popover.tour-pop .driver-popover-arrow-side-left { border-right-color: transparent; border-top-color: transparent; border-bottom-color: transparent; }
+.driver-popover.tour-pop .driver-popover-arrow-side-right { border-left-color: transparent; border-top-color: transparent; border-bottom-color: transparent; }
+.driver-popover.tour-pop .driver-popover-arrow-side-top { border-left-color: transparent; border-right-color: transparent; border-bottom-color: transparent; }
+.driver-popover.tour-pop .driver-popover-arrow-side-bottom { border-left-color: transparent; border-right-color: transparent; border-top-color: transparent; }
+.tour-choice { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.driver-popover.tour-pop .tour-choice button { background: var(--chip); color: var(--text); border: 1.5px solid transparent; }
+.driver-popover.tour-pop .tour-choice button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }

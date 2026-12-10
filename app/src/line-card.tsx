@@ -9,6 +9,7 @@ import { BUILT_IN, DEFAULT_FIELDS, type Field } from './record';
 import { Settings2, Plus, Eye, EyeOff, RotateCcw } from 'lucide-react';
 import { Speak } from './speak';
 import { log, useRecord } from './record';
+import { lineWait } from './buildup';
 import { useOpen, setOpen, isPhone, applyOp, showPanel, askChat, useKeepInView, useSurface , askAI } from './live';
 
 const quiet = { onMouseDown: (e: any) => e.stopPropagation(), onKeyDown: (e: any) => e.stopPropagation() };
@@ -21,6 +22,7 @@ export function LineLabel({ line }: LineRenderProps) {
   const cctx = useClientContext();
   const hold = useRef<any>(null);
   const [setup, setSetup] = useState(false);
+  const [wait] = useState(() => lineWait());   // while the plan is being drawn, a line's words arrive with the line
   const fields: Field[] = rec.fields?.length ? rec.fields : DEFAULT_FIELDS;
   const shown = fields.filter((f) => !f.off && !f.gone);
   const has = (id: string) => shown.some((f) => f.id === id);
@@ -62,7 +64,7 @@ export function LineLabel({ line }: LineRenderProps) {
   const edit = () => { setOpen(`lineedit:${d.id}`); pointAt(); };
   const aiFill = () => { log('point', { kind: 'line', id: d.id, label: `${fromName} to ${toName}` }); setOpen(null); askAI('Fill in this handoff for me: what it is for, how to tell it is good enough, and what should happen if it is not. Then tell me in one or two sentences what you put.'); };
   return (
-    <div className="line-anchor" style={{ transform: `translate(-50%, -50%) translate(${center.labelX}px, ${center.labelY}px)` }}>
+    <div className={`line-anchor${wait != null ? ' enter-line' : ''}`} style={{ transform: `translate(-50%, -50%) translate(${center.labelX}px, ${center.labelY}px)`, ...(wait != null ? { ['--enter-wait' as any]: `${wait}ms` } : {}) }}>
       <button
         className={`line-label role-${d.role}${pointed ? ' pointed' : ''}${c.grade ? ' graded' : ''}`} data-testid={`line-${d.id}`} aria-expanded={open}
         onMouseDown={(e) => e.stopPropagation()}
