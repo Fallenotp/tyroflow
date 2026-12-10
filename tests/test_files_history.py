@@ -25,7 +25,7 @@ try:
     ok("the chip says how big it is, with no token count", "characters" in T("chat-doc").inner_text() and "token" not in T("chat-doc").inner_text())
     T("chat-doc-remove").click(); pg.wait_for_timeout(200); ok("the file can be taken off before sending", T("chat-doc").count()==0)
     T("chat-file").set_input_files(D+"/notes.md"); pg.wait_for_timeout(600); T("chat-input").fill("Make a plan from this"); T("chat-send").click(); pg.wait_for_timeout(2500)
-    ok("the file's words reach the AI with the message", "ZEBRA-MARKER-41" in args() and "Make a plan from this" in args() and 'attached the file "notes.md"' in args())
+    ok("the file's words reach the AI as source material", "ZEBRA-MARKER-41" in args() and "Make a plan from this" in args() and '"name":"notes.md"' in args())
     ok("the sent message shows the file's name, not its whole text", T("msg-doc").count()==1 and "notes.md" in T("msg-doc").inner_text() and "ZEBRA" not in pg.locator(".bubble").first.inner_text())
     ev=[json.loads(x) for x in open(D+"/record.ndjson") if x.strip()]; m=[e for e in ev if e["type"]=="chat.msg" and e.get("doc")]
     ok("the record keeps the file's name and size only", len(m)==1 and m[0]["doc"]["name"]=="notes.md" and "ZEBRA" not in json.dumps(m[0]))

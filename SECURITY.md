@@ -1,22 +1,26 @@
 # Safety
 
-## What Tyroflow can reach
+## Opening Tyroflow
 
-- **This computer only, by default.** The helper listens on `127.0.0.1`. Nothing else on your network can open it.
-- **Your other devices, if you turn it on.** The start file asks your own Tailscale to give the helper a private address. Only devices signed in to your Tailscale can reach it.
-- **The passcode.** Every device other than the computer itself must send the passcode. It is made on first run and kept in `app/data/passcode.txt`. Eight wrong tries from one device and that device waits five minutes. You can make a new one in the chat settings, on the computer only.
+- The helper listens on `127.0.0.1` by default. Only the computer running Tyroflow can reach it directly. A custom `HOST` can bind it to other interfaces.
+- The launcher can share Tyroflow over your private Tailscale network. Use **Chat settings → Other devices** on the computer running Tyroflow to see or replace the passcode. The launcher shows where to find it.
+- The helper checks the request's host and browser origin. A device that connects through Tailscale or a separate network interface needs the passcode. Eight wrong attempts from one address cause a five-minute wait. A replacement passcode ends existing paired browser sessions.
+- The paired browser keeps a sign-in cookie that page scripts cannot read. A paired device can read and edit the shared plan. Picking a folder on the computer and changing the chosen notebook require the browser on that computer.
+
+## What the AI can do
+
+- The planner gets chat text, recent conversation, the relevant plan context, and material you attach or choose to import. The helper starts Claude Code with its command, file, and connected tools disabled. Pictures go to the model as image data.
+- Attached material, pasted writing, project folder contents, and notebook excerpts are source material. They cannot grant permissions. They can still affect the AI's suggestions and the chart changes it proposes.
+- The separate research agent can search and open web pages. Tyroflow's own source checker checks public addresses at each redirect. The optional Codex checker starts in an empty folder with its shell, hooks, and connectors disabled and uses the Codex read-only sandbox.
+- **Start from a folder** reads the names and the top-level README from the folder you choose. It skips README links. Tyroflow keeps its record, chart exports, settings, and memory in its data folders.
 
 ## What leaves your computer
 
-- The messages you send, to the AI you chose. Nothing else.
-- Once a day, a request for one small public file to see whether a newer version is out. It carries no information about you.
-
-## What the AI is allowed to do
-
-In the chat, the AI can change the chart, the write-ups and the spare page. It cannot run commands or read your files. The one exception is a picture you attach: it is saved to a file for the AI to look at, then removed.
-
-"Start from a folder" sends the names of the files in the folder you picked, and its read-me, to your AI. It does not send the files themselves.
+- Tyroflow sends the prompt and relevant context to the AI you chose. Your AI provider has its own data and retention terms.
+- If you choose a notebook, Tyroflow sends questions through the NotebookLM tool that you signed in to. If you set up speech or PDF conversion, Tyroflow sends the corresponding audio, text, or PDF to that service.
+- Tyroflow checks a small public file for a newer version once a day. It sends no usage reports. The local backend log keeps operational counts and timings and omits raw provider errors.
+- Keys you save for an AI or PDF service stay on the helper computer and are used for that service. The helper does not return a saved key to the page. Tyroflow uses your existing CLI sign-in without reading or displaying the sign-in credentials itself. Local files containing secrets use owner-only permissions on macOS and Linux.
 
 ## Reporting a problem
 
-Please open an issue at https://github.com/Fallenotp/tyroflow/issues. If it is something that should not be public, say so in the issue without the details and we will arrange a private way to share them.
+Open an issue on the [Tyroflow issue tracker](https://github.com/Fallenotp/tyroflow/issues). If the details are sensitive, ask for a private way to share them.

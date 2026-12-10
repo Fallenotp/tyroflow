@@ -3,12 +3,13 @@
 import subprocess, time, os, json, shutil, socket, http.client
 D="/tmp/tyro-attack"; shutil.rmtree(D, ignore_errors=True); os.makedirs(D+"/home/private"); open(D+"/secret.txt","w").write("TOP-SECRET")
 PORT=4470
-env=dict(os.environ, CLAUDE_BIN=os.path.abspath("tests/fake_claude.sh"), PORT=str(PORT), LOG_FILE=D+"/data/record.ndjson", CHAT_CWD=D, HOME=D+"/home")
+env=dict(os.environ, CLAUDE_BIN=os.path.abspath("tests/fake_claude.sh"), PORT=str(PORT), LOG_FILE=D+"/data/record.ndjson", CHAT_CWD=D, HOME=D+"/home", PUBLIC_URL="https://tyroflow.example.invalid")
 srv=subprocess.Popen(["node","app/helper/server.mjs"],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1.5); R=[]
 def ok(n,c): R.append(bool(c)); print(("PASS " if c else "FAIL ")+n)
 FAR={"x-forwarded-for":"203.0.113.7"}   # marks the request as coming from another device
 def call(method, path, body=None, headers=None, raw=False):
     c=http.client.HTTPConnection("127.0.0.1",PORT,timeout=20); h={"content-type":"application/json"}; h.update(headers or {})
+    if "x-forwarded-for" in h: h.update({"x-forwarded-host":"tyroflow.example.invalid", "x-forwarded-proto":"https"})
     try:
         c.putrequest(method, path, skip_accept_encoding=True)
         data=body if isinstance(body,(bytes,type(None))) else body.encode()

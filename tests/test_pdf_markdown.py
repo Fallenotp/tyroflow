@@ -34,7 +34,7 @@ try:
     ok("the chip says who turned it into Markdown", "Turned into Markdown by Datalab" in T("chat-doc").inner_text())
     T("chat-input").fill("Plan from this"); T("chat-send").click(); pg.wait_for_timeout(2500)
     ok("the AI gets the Markdown, table and all", "DATALAB-MARK" in args() and "| Month | Goal |" in args() and "OWN-READER-MARK" not in args())
-    P("pdf-md-via").select_option("mistral"); pg.wait_for_timeout(200); attach()
+    P("pdf-md-via").select_option("mistral"); P("pdf-md-key").fill("good-key"); P("pdf-md-key").blur(); pg.wait_for_timeout(200); attach()
     s=seen(); ok("choosing Mistral sends it there instead", s[-1]["service"]=="mistral" and s[-1]["key"]=="Bearer good-key" and s[-1]["model"]=="mistral-ocr-latest" and s[-1]["pdf"])
     ok("every page comes back joined", "Turned into Markdown by Mistral OCR" in T("chat-doc").inner_text())
     T("chat-send").click(); pg.wait_for_timeout(2500); ok("Mistral's Markdown reaches the AI", "MISTRAL-MARK" in args() and "# Mistral page one" in args())

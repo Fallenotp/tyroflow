@@ -49,8 +49,6 @@ Answer each numbered question on its own line, in exactly this form:
 1. BASIS: rule 4 | your answer in one sentence
 or, when the file does not cover it, or it belongs to someone else:
 1. BASIS: none | say that the file does not cover it, or who it should go to
-
-<the expert file>
 ```
 
 ## The expert, word for word (the file follows it)
@@ -71,8 +69,6 @@ One line each, most important first, at most 6, in exactly this form:
 1. [rule 3] What in the plan goes against this or leaves it out, naming the step. | The one question to ask the person.
 Use [inference] in place of [rule n] when no rule covers it.
 If nothing is wrong write the single line: none
-
-<the expert file>
 ```
 
 ## The question-writer, word for word

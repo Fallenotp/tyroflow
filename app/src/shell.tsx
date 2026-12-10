@@ -189,7 +189,7 @@ function Plans({ onClose }: { onClose: () => void }) {
     const w = writing.trim(); if (!w) return;
     log('plan.new', { id: nid(), name: name.trim() || w.split('\n')[0].replace(/^#+\s*/, '').slice(0, 40) || 'New plan' });
     setWriting(''); setName(''); setOpen(null); onClose(); showPanel('chat');
-    askChat(`Turn this writing into a flowchart for me: the steps in order, each with a short line and a plain-English explanation, and the lines between them with what is passed along.\n\n${w.slice(0, 12000)}`);
+    askChat('Turn this writing into a flowchart for me: the steps in order, each with a short line and a plain-English explanation, and the lines between them with what is passed along.', '', { name: 'Pasted writing', text: w.slice(0, 12000) });
   };
   const fromFolder = async (path: string) => {
     setNote('Reading the folder…'); setView('plans');
@@ -197,7 +197,9 @@ function Plans({ onClose }: { onClose: () => void }) {
       const j = await api('/api/folder/read', { method: 'POST', body: JSON.stringify({ path }) }).then((r) => r.json());
       if (!j.ok) return setNote(j.error || 'That folder cannot be read.');
       log('plan.new', { id: nid(), name: j.name || 'New plan' }); setOpen(null); onClose(); showPanel('chat');
-      askChat(`Make a flowchart of what this folder holds and how its parts work together, in plain English, for someone who is not an engineer. The folder is called "${j.name}".\n\nIts files and folders:\n${j.files.join('\n')}${j.readme ? `\n\nIts own read-me says:\n${j.readme}` : ''}`);
+      askChat('Make a flowchart of what this folder holds and how its parts work together, in plain English, for someone who is not an engineer.', '', {
+        name: j.name, text: `Its files and folders:\n${j.files.join('\n')}${j.readme ? `\n\nIts own read-me says:\n${j.readme}` : ''}`,
+      });
     } catch { setNote('That folder cannot be read.'); }
   };
   if (view === 'history') return <div className="plans" data-testid="plans"><HistoryList onBack={() => setView('plans')} /></div>;
