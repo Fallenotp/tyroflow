@@ -733,3 +733,7 @@ body.build-skip .box-holder.enter, body.build-skip .box-holder.enter * { animati
 .tour-choice { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 .driver-popover.tour-pop .tour-choice button { background: var(--chip); color: var(--text); border: 1.5px solid transparent; }
 .driver-popover.tour-pop .tour-choice button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+
+/* the stick figure's stage: laid over the chat, never in the way of a tap */
+.sidepane { position: relative; }
+.stick-stage { position: absolute; pointer-events: none; z-index: 3; }
