@@ -26,6 +26,7 @@ import { HOW } from './how';
 import { kindOf, kindName, areaOf } from './kinds';
 import { building, playful, setPlayful } from './buildup';
 import { startTour, tourSeen, skipTour } from './tour';
+import { changeUsage, readUsage, usageDescription } from './usage';
 import { log, useRecord, withEdits, currentState, topOf, planningOf, papersOf } from './record';
 import { useSurface, applyOp } from './live';
 
@@ -112,7 +113,7 @@ function packet(rec: any, surface0: any) {
 
 const MODEL_NAMES: Record<string, string> = { 'claude-fable-5-2': 'Claude Fable 5.2', 'claude-opus-5-5': 'Claude Opus 5.5', 'claude-sonnet-5-5': 'Claude Sonnet 5.5', 'claude-haiku-5-5': 'Claude Haiku 5.5' };
 const expertsOut = new Set<string>(); const reviewsOut = new Set<string>(); const fieldsOut = new Set<string>();   // experts at work, so the same one is never called twice
-const SECTIONS = [{ id: 'ai', name: 'Your AI' }, { id: 'plan', name: 'Planning' }, { id: 'outside', name: 'Outside checks', helper: true }, { id: 'memory', name: 'Memory', helper: true }, { id: 'voice', name: 'Voice', helper: true }, { id: 'look', name: 'Look and text' }, { id: 'files', name: 'Files', helper: true }, { id: 'devices', name: 'Other devices', helper: true }];
+const SECTIONS = [{ id: 'ai', name: 'Your AI' }, { id: 'plan', name: 'Planning' }, { id: 'outside', name: 'Outside checks', helper: true }, { id: 'memory', name: 'Memory', helper: true }, { id: 'voice', name: 'Voice', helper: true }, { id: 'look', name: 'Look and text' }, { id: 'files', name: 'Files', helper: true }, { id: 'usage', name: 'Usage sharing', helper: true }, { id: 'devices', name: 'Other devices', helper: true }];
 // An expert's findings on the scratch pad: what it found, then each source as a link with what the check made of it.
 const SOURCE_STATE: Record<string, [string, string]> = { quote: ['good', 'Opens, and the quoted words are on the page'], opens: ['good', 'Opens'], noquote: ['warn', 'Opens, but the quoted words were not found on the page'], bad: ['bad', 'Did not open'], unchecked: ['none', 'Not checked'] };
 // An outside review on the scratch pad: the verdict, then each issue with how serious it is and what could be done.
@@ -161,10 +162,10 @@ function ExpertNote({ n }: { n: any }) {
   );
 }
 // One switch with its name and a line saying what it does.
-function Toggle({ testid, on, set, name, note }: { testid: string; on: boolean; set: (v: boolean) => void; name: string; note?: string }) {
+function Toggle({ testid, on, set, name, note, disabled }: { testid: string; on: boolean; set: (v: boolean) => void; name: string; note?: string; disabled?: boolean }) {
   return (
     <label className="toggle-row"><span className="toggle-words"><b>{name}</b>{note && <em>{note}</em>}</span>
-      <input type="checkbox" role="switch" className="switch" data-testid={testid} checked={on} onChange={(e) => set(e.target.checked)} /></label>
+      <input type="checkbox" role="switch" className="switch" data-testid={testid} checked={on} disabled={disabled} onChange={(e) => set(e.target.checked)} /></label>
   );
 }
 // The line at the top of the chat: what this chat is about. For a step it is the step's name, and the name can be changed
@@ -198,6 +199,31 @@ function Waiting() {
 function PlayfulSwitch() {
   const [on, setOn] = useState(() => playful());
   return <Toggle testid="set-playful" on={on} set={(v) => { setPlayful(v); setOn(v); }} name="Playful motion" note="On: each new step arrives its own way (drops in, slides, grows, flips). Off: steps still appear one at a time with their names written out and their lines drawn, just calmly." />;
+}
+
+function UsageSettings() {
+  const [usage, setUsage] = useState<Awaited<ReturnType<typeof readUsage>>>();
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { void readUsage().then(setUsage); }, []);
+
+  const save = async (enabled: boolean) => {
+    setSaving(true);
+    const next = await changeUsage(enabled);
+    if (next) setUsage(next);
+    setFailed(!next);
+    setSaving(false);
+  };
+  return (
+    <section id="set-usage"><h3>Usage sharing</h3><div className="set-card">
+      {usage ? <>
+        <Toggle testid="set-usage" on={usage.enabled} disabled={saving} set={save}
+          name="Share usage numbers" note={usageDescription} />
+        {!usage.configured && <p className="set-note">No receiver is set up.</p>}
+        {failed && <p className="set-note" role="alert">Could not save your choice. Try again.</p>}
+      </> : <p className="set-note">{usage === undefined ? 'Loading…' : 'Could not load usage sharing.'}</p>}
+    </div></section>
+  );
 }
 
 // Shown once, in the empty chat, to someone who has not taken or skipped the tour yet.
@@ -750,6 +776,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
               <p className="set-note" data-testid="pdf-md-note">Keeps headings and tables, and reads scanned pages. {(conv.via || 'datalab') === 'datalab' ? 'On olmOCR-Bench, an independent test, Datalab reports its model scores about 86 out of 100. ' : ''}Each PDF you attach is sent to {CONVERTERS[conv.via || 'datalab']} to be converted. Turned off, Tyroflow reads the words itself on your device and sends nothing out.</p>
             </>)}
                 </div></section>}
+                {!ask && <UsageSettings />}
                 {!ask && <section id="set-devices"><h3>Other devices</h3><div className="set-card">
             {!ask && info.address && <label><span>Address for your phone or tablet</span><input readOnly value={info.address} data-testid="share-address" onFocus={(e) => e.target.select()} /></label>}
             {!ask && shareCode && <label><span>Passcode for your other devices</span><input readOnly value={shareCode} data-testid="share-code" onFocus={(e) => e.target.select()} /></label>}

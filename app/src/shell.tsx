@@ -16,6 +16,7 @@ import { History as HistoryIcon, Image as ImageIcon, ArrowLeft } from 'lucide-re
 import { setOpen, onShow } from './live';
 import { cap } from './claude-runtime';
 import { useTheme } from './theme';
+import { UsageNotice } from './usage';
 import './shell.css';
 
 export type PanelId = 'chat' | 'canvas' | 'scratch' | 'extra1' | 'extra2';
@@ -425,6 +426,7 @@ export function Shell({ panels, talk }: { panels: Record<PanelId, ReactNode>; ta
   if (phone) {
     return (
       <div className="shell phone">
+        <UsageNotice />
         <div className="shell-body">
           {(Object.keys(LABELS) as PanelId[]).map((id) => (
             <div key={id} className="shell-pane" data-testid={`pane-${id}`} hidden={phoneTab !== id}>
@@ -441,6 +443,7 @@ export function Shell({ panels, talk }: { panels: Record<PanelId, ReactNode>; ta
   return (
     <div className="shell">
       {bar}
+      <UsageNotice />
       <Group className="shell-body" orientation="horizontal" key={order.join()} groupRef={groupRef}>
         {shown.flatMap((id, i) => {
           const els = [
