@@ -43,6 +43,46 @@ export function chartList(after: string): { json: string; rest: string } | null 
   }
   return null;
 }
+
+const chatStreamType = 'application/x-ndjson';
+const chatCommands = /CHART:|^PAPER /m;
+
+function chatPreview(text: string): string {
+  let visible = text.split(chatCommands, 1)[0];
+  const lastLine = visible.lastIndexOf('\n') + 1;
+  if ('PAPER '.startsWith(visible.slice(lastLine))) visible = visible.slice(0, lastLine);
+  for (let n = 1; n < 'CHART:'.length; n++) {
+    if (visible.endsWith('CHART:'.slice(0, n))) return visible.slice(0, -n).trim();
+  }
+  return visible.trim();
+}
+
+async function readChat(response: Response, onText: (text: string) => void) {
+  if (response.headers.get('content-type') !== chatStreamType || !response.body) return response.json();
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = '', text = '', commandsStarted = false;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error('The reply ended early.');
+      const lines = (pending + decoder.decode(value, { stream: true })).split('\n');
+      pending = lines.pop() ?? '';
+      for (const line of lines) {
+        const event = JSON.parse(line);
+        if (event.type === 'result') return event.answer;
+        if (event.type === 'text' && !commandsStarted) text += event.text;
+      }
+      if (!commandsStarted) {
+        commandsStarted = chatCommands.test(text);
+        onText(chatPreview(text));
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 // remembering between plans is on unless the person switched it off in settings
 export const memoryOn = () => !currentState().switches?.no_memory;
 const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
@@ -355,8 +395,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
     })();
     return () => { live = false; };
   }, []);
-  const cut = (s: string) => { const at = s.lastIndexOf('CHART:'); return (at >= 0 ? s.slice(0, at) : s).trim(); };
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [shown.length, busy]);
+  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [shown.length, busy, stream]);
 
   const send = async (given?: string, skill = '') => {
     const extra = (skill === 'how' ? `${HOW}\n\n` : '') + (skill ? '' : kitText(rec));
@@ -381,17 +420,16 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
         try {
           let images: Blob[] | undefined;
           if (sending) { let can = false; try { can = !!(await ask.limits?.())?.images; } catch {} if (can) images = [sending.blob]; else throw { code: 'no_images' }; }
-          const out = await ask(sending ? `${input}\n\n(The person attached a picture with this message. Look at it.)` : input, { ...(images ? { images } : {}), cache: false, modelTier: tier, ...(model ? { model } : {}), onText: ({ text: t }: any) => setStream(cut(String(t || ''))) });
+          const out = await ask(sending ? `${input}\n\n(The person attached a picture with this message. Look at it.)` : input, { ...(images ? { images } : {}), cache: false, modelTier: tier, ...(model ? { model } : {}), onText: ({ text: t }: any) => setStream(chatPreview(String(t || ''))) });
           r = { ok: true, text: out.text, by: out.modelApplied };
         } catch (e: any) {
           r = { ok: false, error: e?.code === 'not_granted' ? 'Claude was not allowed to answer for this app.' : e?.code === 'rate_limited' ? 'Too many messages just now. Try again in a moment.' : e?.code === 'no_images' ? 'Pictures cannot be sent to Claude from here yet.' : '' };
         }
-        setStream('');
       } else {
         const provider = who === 'other' && other.baseUrl && other.model ? { kind: 'openai', baseUrl: other.baseUrl, model: other.model, key: other.key || '' } : undefined;
         const history = shown.slice(-8).map((m) => ({ role: m.who === 'you' ? 'user' : 'assistant', content: m.text }));
-        r = await api('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ message: message + attach, context: extra + packet(rec, surface), returning: !warm, model: model || undefined, settings, connections: connections === 'yes', provider, history, image: sending?.data, plan: topOf(currentState()), step: planningOf(currentState()).step, memory: memoryOn() }) }).then((x) => x.json());
+        r = await api('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json', accept: chatStreamType },
+          body: JSON.stringify({ message: message + attach, context: extra + packet(rec, surface), returning: !warm, model: model || undefined, settings, connections: connections === 'yes', provider, history, image: sending?.data, plan: topOf(currentState()), step: planningOf(currentState()).step, memory: memoryOn() }) }).then((x) => readChat(x, setStream));
       }
       if (r.ok) {
         // the AI flags chart changes on a last line; code applies them, so nothing is written twice
@@ -455,7 +493,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
       }
       else log('chat.msg', { who: 'problem', text: `That did not go through. ${r.error || ''}`.trim(), about });
     } catch { log('chat.msg', { who: 'problem', text: 'That did not go through. The helper on this computer did not answer.', about }); }
-    setBusy(false);
+    setStream(''); setBusy(false);
   };
 
   const sendRef = useRef(send); sendRef.current = send;

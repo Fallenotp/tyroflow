@@ -8,6 +8,7 @@ import { homedir, tmpdir } from 'node:os';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { extname, join, normalize, dirname, basename, sep, resolve as full } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createInterface } from 'node:readline';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'dist');
 const PORT = Number(process.env.PORT || 4317);
@@ -391,26 +392,36 @@ async function pokeExpert({ field, cards, plan, model, provider }) {
 
 // What was said most recently, for an AI that starts fresh with every message. Kept short: the plan itself is in the context.
 const lately = (history) => { const h = (Array.isArray(history) ? history : []).filter((m) => m && typeof m.content === 'string' && m.content.trim()).slice(-8); return h.length ? `The conversation so far, oldest first (the person's newest message comes after this):\n${h.map((m) => `${m.role === 'user' ? 'Person' : 'You'}: ${m.content.replace(/\s+/g, ' ').slice(0, 1200)}`).join('\n')}` : ''; };
-async function ask({ message, context, sessionId, model, settings, connections, picture, bare, plan, step, memory: memOn, history, returning }) {
+async function ask({ message, context, sessionId, model, settings, connections, picture, bare, plan, step, memory: memOn, history, returning }, onText, signal) {
   const known = bare ? '' : await remembered({ plan, step, sessionId: returning === undefined ? sessionId : (returning ? '' : 'warm'), memory: memOn });
   const said = bare || sessionId ? '' : lately(history);
   return new Promise((resolve) => {
     // with a picture, the AI is allowed one tool: reading that file
-    const args = ['-p', picture ? `${message}\n\n(The person attached a picture. Look at it first with the Read tool: ${picture})` : message, '--output-format', 'json', '--tools', picture ? 'Read' : '', ...(picture ? ['--allowedTools', 'Read'] : []), ...(bare ? [] : ['--append-system-prompt', `${RULES}\n\n${LEAD_SOUL}${known ? `\n\n${known}` : ''}\n\n${context || ''}${said ? `\n\n${said}` : ''}`])];
+    const args = ['-p', picture ? `${message}\n\n(The person attached a picture. Look at it first with the Read tool: ${picture})` : message, '--output-format', onText ? 'stream-json' : 'json', '--tools', picture ? 'Read' : '', ...(picture ? ['--allowedTools', 'Read'] : []), ...(bare ? [] : ['--append-system-prompt', `${RULES}\n\n${LEAD_SOUL}${known ? `\n\n${known}` : ''}\n\n${context || ''}${said ? `\n\n${said}` : ''}`])];
     // which of the person's own settings load: '' = none (cheapest), 'user' = their skills and CLAUDE.md
     args.push('--setting-sources', settings || '');
     // the person's connected tool servers are the biggest startup cost (measured: about 209,000 tokens with, about 3,500 without)
     if (!connections) args.push('--strict-mcp-config');
     if (model) args.push('--model', model);
     if (sessionId) args.push('--resume', sessionId);
-    const child = spawn(CLAUDE, args, { cwd: process.env.CHAT_CWD || process.cwd(), env: process.env });
+    if (onText) args.push('--verbose', '--include-partial-messages');
+    const child = spawn(CLAUDE, args, { cwd: process.env.CHAT_CWD || process.cwd(), env: process.env, stdio: ['ignore', 'pipe', 'pipe'], signal });
     let out = '', err = '';
-    child.stdout.on('data', (d) => (out += d));
+    let result;
+    if (onText) {
+      createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', (line) => {
+        let event;
+        try { event = JSON.parse(line); } catch { if (!out) out = line.slice(0, 400); return; }
+        if (event?.type === 'result') result = event;
+        const delta = event?.event?.delta;
+        if (!result && event?.type === 'stream_event' && !event.parent_tool_use_id && delta?.type === 'text_delta') onText(delta.text);
+      });
+    } else child.stdout.on('data', (d) => (out += d));
     child.stderr.on('data', (d) => (err += d));
     child.on('error', (e) => resolve({ ok: false, error: `Could not start Claude Code: ${e.message}` }));
     child.on('close', () => {
       try {
-        const r = JSON.parse(out);
+        const r = result || JSON.parse(out);
         const u = r.usage || {};
         resolve({
           ok: !r.is_error, text: r.result || '', sessionId: r.session_id,
@@ -440,7 +451,7 @@ const MAX_BODY = 12 * 1024 * 1024;
 class TooBig extends Error {}
 const read = async (req, max = MAX_BODY) => { let body = '', n = 0; for await (const c of req) { n += c.length; if (n > max) throw new TooBig(); body += c; } return body; };
 const handle = async (req, res) => {
-  const send = (code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'SAMEORIGIN', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp', 'cross-origin-opener-policy': 'same-origin', 'permissions-policy': 'camera=(), geolocation=(), microphone=(self)', ...(type === 'text/html' ? { 'content-security-policy': CSP } : {}) }); res.end(body); };
+  const send = (code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'SAMEORIGIN', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp', 'cross-origin-opener-policy': 'same-origin', 'permissions-policy': 'camera=(), geolocation=(), microphone=(self)', ...(type === 'text/html' ? { 'content-security-policy': CSP } : {}) }); if (body === null) res.flushHeaders(); else res.end(body); };
   try { return await route(req, res, send); }
   catch (e) { try { send(e instanceof TooBig ? 413 : 400, JSON.stringify({ ok: false, error: e instanceof TooBig ? 'That is too big to send.' : 'Bad request' })); } catch {} }
 };
@@ -541,6 +552,17 @@ const route = async (req, res, send) => {
     if (!j.message || typeof j.message !== 'string') return send(400, JSON.stringify({ ok: false, error: 'No message' }));
     const t0 = Date.now(), about = { step: Number(j.step) || 0, bare: !!j.bare };
     if (j.provider && j.provider.kind === 'openai' && j.provider.baseUrl && j.provider.model) { const o = await askOther(j); await note('chat.other', t0, o, about); return send(200, JSON.stringify(o)); }
+    const streamType = 'application/x-ndjson';
+    if (req.headers.accept === streamType && !j.image && !j.connections && !j.settings && !j.bare && !j.sessionId) {
+      const stop = new AbortController();
+      res.once('close', () => { if (!res.writableEnded) stop.abort(); });
+      const write = (event) => { if (!res.destroyed) res.write(JSON.stringify(event) + '\n'); };
+      send(200, null, streamType);
+      const answer = await ask({ ...j, picture: null }, (text) => write({ type: 'text', text }), stop.signal);
+      await note('chat', t0, answer, about);
+      write({ type: 'result', answer });
+      return res.end();
+    }
     const picture = j.image ? await withPicture(j.image).catch(() => null) : null;
     const answer = await ask({ ...j, picture }); await note('chat', t0, answer, about);
     if (picture) { try { await (await import('node:fs/promises')).unlink(picture); } catch {} }
