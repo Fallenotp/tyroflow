@@ -24,7 +24,7 @@ import { onAsk, takeAsk, showPanel, setPageView, onGate, setExpertBusy, panelCmd
 import { RULES } from './rules';
 import { HOW } from './how';
 import { kindOf, kindName, areaOf } from './kinds';
-import { building, playful, setPlayful } from './buildup';
+import { building, PLAYFUL_CHANGE, playful, setPlayful } from './buildup';
 import { startTour, tourSeen, skipTour } from './tour';
 import { startStick, type Stick } from './stick';
 import { log, useRecord, withEdits, currentState, topOf, planningOf, papersOf } from './record';
@@ -189,14 +189,32 @@ function ChatTitle({ p, name }: { p: { kind: 'box' | 'line' | 'text'; id: string
 // What shows while the AI is working: the word with a light passing through it, a phrase that keeps changing, and how long it has been.
 export const WAIT_PHRASES = ['Hold on, bro', 'Hold my beer', 'Cooking', 'Let me cook', 'One sec, locking in', 'Brewing something', 'Doing the math', 'Connecting the dots', 'On it like a bonnet', 'Putting my thinking cap on', 'Give me a minute here', 'Working my magic', 'Loading the good stuff', 'Almost got it', 'Chewing on that', 'Rolling up my sleeves', 'Trust the process', 'Big brain time', 'Stirring the pot', 'Hang tight'];
 function Waiting() {
-  // the stick figure: one routine for this wait, and it leaves in a hurry when the wait ends
   const here = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    let still = false; try { still = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch {}
-    const body = here.current?.closest('.chat-body') as HTMLElement | null; if (!body || still || !playful()) return;
-    let only = ''; try { only = localStorage.getItem('tyroflow.stick') || ''; } catch {}
-    let s: Stick | null = null; const t = setTimeout(() => { s = startStick(body, only || undefined); }, 700);
-    return () => { clearTimeout(t); s?.leave(); };
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const body = here.current?.closest<HTMLElement>('.chat-body');
+    const allowed = () => playful() && !reduced.matches;
+    if (!body || !allowed()) return;
+    let stage: Stick | null = null;
+    const timer = window.setTimeout(() => {
+      if (allowed()) stage = startStick(body, lsGet('tyroflow.stick', ''));
+    }, 700);
+    const stopIfCalm = () => {
+      if (allowed()) return;
+      clearTimeout(timer);
+      stage?.stop();
+      stage = null;
+    };
+    reduced.addEventListener('change', stopIfCalm);
+    window.addEventListener(PLAYFUL_CHANGE, stopIfCalm);
+    window.addEventListener('storage', stopIfCalm);
+    return () => {
+      clearTimeout(timer);
+      reduced.removeEventListener('change', stopIfCalm);
+      window.removeEventListener(PLAYFUL_CHANGE, stopIfCalm);
+      window.removeEventListener('storage', stopIfCalm);
+      if (allowed()) stage?.leave(); else stage?.stop();
+    };
   }, []);
   const pick = (not = -1) => { let i = Math.floor(Math.random() * WAIT_PHRASES.length); if (i === not) i = (i + 1) % WAIT_PHRASES.length; return i; };
   const [i, setI] = useState(() => pick()); const [secs, setSecs] = useState(0);

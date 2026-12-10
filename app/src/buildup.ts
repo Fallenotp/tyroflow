@@ -7,7 +7,11 @@ let until = 0, n = 0, lastStyle = '';
 let watching: MutationObserver | null = null;
 
 export const playful = () => { try { return localStorage.getItem('tyroflow.playful') !== '0'; } catch { return true; } };
-export const setPlayful = (on: boolean) => { try { localStorage.setItem('tyroflow.playful', on ? '1' : '0'); } catch {} };
+export const PLAYFUL_CHANGE = 'tyroflow.playful';
+export const setPlayful = (on: boolean) => {
+  try { localStorage.setItem(PLAYFUL_CHANGE, on ? '1' : '0'); } catch { return; }
+  window.dispatchEvent(new Event(PLAYFUL_CHANGE));
+};
 const still = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 const active = () => Date.now() < until;
 
