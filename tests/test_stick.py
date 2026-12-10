@@ -15,12 +15,17 @@ from playwright.sync_api import Page, expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 ROUTINES = (
     "rappel", "juggle", "moonwalk", "backflips", "bike", "basketball",
-    "parkour", "tag", "swords", "judo",
+    "parkour", "tag", "swords", "judo", "barrels", "bop", "swinging",
 )
+SCENE_MESSAGES = {
+    "barrels": "Open the little bakery\nPick a loaf for dinner\nFind another loaf for breakfast\nPlease take your time please, I can wait.",
+    "bop": "Our local bakery is open every day\nBakers Use a little extra flour\nPick a fresh loaf for dinner\nPlease take your time please, I can wait.",
+    "swinging": "Our local bakery is open\nStart picking the best bread\nFresh bread is ready soon\nPlease take your time please, I can wait.",
+}
 
 
 @contextmanager
-def helper(port: int) -> Iterator[str]:
+def helper(port: int, wait_seconds: int = 6) -> Iterator[str]:
     url = f"http://127.0.0.1:{port}"
     assert (ROOT / "app/dist/index.html").is_file(), "Build the app first."
     with TemporaryDirectory(prefix="stick-test-", dir=ROOT) as tmp:
@@ -30,6 +35,7 @@ def helper(port: int) -> Iterator[str]:
             LOG_FILE=str(folder / "record.ndjson"), MEMORY_DIR=str(folder / "memory"),
             CHAT_CWD=tmp, CLAUDE_BIN=str(ROOT / "tests/fake_claude.sh"),
             FAKE_CLAUDE_ARGS_FILE=str(folder / "fake-args.txt"),
+            FAKE_CLAUDE_WAIT_SECONDS=str(wait_seconds),
             UPDATE_URL="data:application/json,{}",
         )
         with (folder / "helper.log").open("w+") as log:
@@ -63,7 +69,7 @@ def helper(port: int) -> Iterator[str]:
 def send_wait(page: Page, routine: str | None = None) -> None:
     page.evaluate("""name => name === null ? localStorage.removeItem('tyroflow.stick')
         : localStorage.setItem('tyroflow.stick', name)""", routine)
-    page.get_by_test_id("chat-input").fill("take your time please")
+    page.get_by_test_id("chat-input").fill(SCENE_MESSAGES.get(routine, "take your time please"))
     page.get_by_test_id("chat-send").click()
     expect(page.get_by_test_id("wait-word")).to_be_visible()
 
@@ -130,14 +136,14 @@ def main() -> None:
         set_playful(page, False)
         expect(stage).to_have_count(0, timeout=1000)
         expect(page.get_by_test_id("wait-word")).to_be_visible()
-        check_reply(page, 12)
+        check_reply(page, len(ROUTINES) + 2)
         print("PASS valid routine fallback and disabling motion stops a running figure")
 
         send_wait(page, "rappel")
         page.wait_for_timeout(1200)
         expect(page.get_by_test_id("wait-word")).to_be_visible()
         expect(stage).to_have_count(0)
-        check_reply(page, 13)
+        check_reply(page, len(ROUTINES) + 3)
         print("PASS no figure with Playful motion off")
 
         set_playful(page, True)
@@ -146,7 +152,7 @@ def main() -> None:
         page.wait_for_timeout(1200)
         expect(page.get_by_test_id("wait-word")).to_be_visible()
         expect(stage).to_have_count(0)
-        check_reply(page, 14)
+        check_reply(page, len(ROUTINES) + 4)
         assert not errors, errors
         print("PASS no figure with system reduced motion")
         browser.close()

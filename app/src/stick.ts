@@ -1,10 +1,13 @@
 type Point = { x: number; y: number };
 type Plat = { x1: number; x2: number; y: number };
-type Words = { ledges: Plat[]; lettersO: Point[]; thinking?: Plat };
-type Pose = { hipL: number; hipR: number; kneeL: number; kneeR: number; shL: number; shR: number; elL: number; elR: number; lean: number; crouch: number };
-type Fig = { x: number; y: number; vx: number; vy: number; face: number; rot: number; pose: Pose; held: boolean; ground: boolean; hue: number; floor: boolean; rope?: boolean; sword?: number; bike?: number };
-type Ball = { x: number; y: number; vx: number; vy: number; r: number; free: boolean; color?: string };
-type World = { w: number; h: number; plats: Plat[]; floor: number; home: Plat; lettersO: Point[]; figs: Fig[]; balls: Ball[]; draw: ((c: CanvasRenderingContext2D) => void)[]; t: number };
+const MARKS = ['O', 'i', 'U'] as const;
+type Letters = Record<typeof MARKS[number], Point[]>;
+type Words = { ledges: Plat[]; letters: Letters; thinking?: Plat };
+type Pose = { hipL: number; hipR: number; kneeL: number; kneeR: number; shL: number; shR: number; elL: number; elR: number; lean: number; crouch: number; finger?: true };
+type Fig = { x: number; y: number; vx: number; vy: number; face: number; rot: number; pose: Pose; held: boolean; ground: boolean; hue: number; floor: boolean; rope?: boolean; sword?: number; bike?: number; scale?: number; color?: string };
+type Prop = Point & { vx: number; vy: number; r: number; free: boolean; color?: string;
+  kind?: 'barrel' | 'shell' | 'coin' | 'saw' | 'sword' | 'bowling' };
+type World = { w: number; h: number; plats: Plat[]; floor: number; home: Plat; letters: Letters; figs: Fig[]; balls: Prop[]; draw: ((c: CanvasRenderingContext2D) => void)[]; t: number };
 type Script = Generator<void, void, number>;
 
 const G = 900, P0: Pose = { hipL: 0.12, hipR: -0.12, kneeL: 0, kneeR: 0, shL: 0.25, shR: -0.25, elL: 0.2, elR: -0.2, lean: 0, crouch: 0 };
@@ -21,9 +24,17 @@ const armsUp = pose({ shL: 2.9, shR: -2.9, elL: 0.1, elR: -0.1 });
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const edge = (w: World) => Math.min(20, w.w / 2);
+const emptyLetters = (): Letters => ({ O: [], i: [], U: [] });
+const prop = (f: Point, r: number, kind?: Prop['kind'], color?: string): Prop => ({
+  x: f.x, y: f.y, vx: 0, vy: 0, r, free: false, kind, color,
+});
 
 function readWords(body: HTMLElement, box: DOMRect): Words {
-  const words: Plat[] = [], lettersO: Point[] = [];
+  const words: Plat[] = [], letters = emptyLetters();
+  const addLetter = (mark: typeof MARKS[number], rect: DOMRect) => {
+    const x = rect.left - box.left + rect.width / 2, y = rect.top - box.top + rect.height / 2;
+    if (x >= 0 && x <= box.width && y >= 0 && y <= box.height) letters[mark].push({ x, y });
+  };
   const bubbles = Array.from(body.querySelectorAll('.bubble'));
   for (const bubble of bubbles.reverse()) {
     const bounds = bubble.getBoundingClientRect();
@@ -45,12 +56,13 @@ function readWords(body: HTMLElement, box: DOMRect): Words {
           if (y < 0 || y > box.height || x2 - x1 < 3 || rect.height < 6) continue;
           words.push({ x1, x2, y });
         }
-        const o = match[0].indexOf('O');
-        if (o < 0) continue;
-        range.setStart(node, match.index + o);
-        range.setEnd(node, match.index + o + 1);
-        const letter = range.getBoundingClientRect();
-        lettersO.push({ x: letter.left - box.left + letter.width / 2, y: letter.top - box.top + letter.height / 2 });
+        for (const mark of MARKS) {
+          const index = match[0].indexOf(mark);
+          if (index < 0) continue;
+          range.setStart(node, match.index + index);
+          range.setEnd(node, match.index + index + 1);
+          addLetter(mark, range.getBoundingClientRect());
+        }
       }
     }
   }
@@ -68,7 +80,12 @@ function readWords(body: HTMLElement, box: DOMRect): Words {
       if (x2 > x1) {
         const platform = { x1, x2, y };
         words.push(platform);
-        if (y >= 45 && x2 > Math.min(20, box.width / 2)) thinking = platform;
+        if (y >= 45 && x2 > Math.min(20, box.width / 2)) {
+          thinking = platform;
+          for (const letter of word.children) {
+            if (letter.textContent === 'i') addLetter('i', letter.getBoundingClientRect());
+          }
+        }
       }
     }
   }
@@ -84,7 +101,7 @@ function readWords(body: HTMLElement, box: DOMRect): Words {
       ledges.push(word);
     }
   }
-  return { ledges, lettersO, thinking };
+  return { ledges, letters, thinking };
 }
 
 function under(w: World, x: number, y0: number, y1: number, floor: boolean): number | null {
@@ -115,7 +132,19 @@ function step(w: World, dt: number) {
   for (const b of w.balls) {
     if (!b.free) continue;
     const y0 = b.y + b.r; b.vy += G * dt; b.x += b.vx * dt; b.y += b.vy * dt;
-    if (b.vy > 0) { const top = under(w, b.x, y0, b.y + b.r, true); if (top != null) { b.y = top - b.r; b.vy *= -0.62; b.vx *= 0.86; if (Math.abs(b.vy) < 40) b.vy = 0; } }
+    if (b.vy > 0) {
+      const top = under(w, b.x, y0, b.y + b.r, true);
+      if (top != null) {
+        b.y = top - b.r;
+        if (b.kind === 'barrel') {
+          b.vy = 0;
+        } else {
+          b.vy *= -0.62;
+          b.vx *= 0.86;
+          if (Math.abs(b.vy) < 40) b.vy = 0;
+        }
+      }
+    }
     if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * 0.7; } if (b.x > w.w - b.r) { b.x = w.w - b.r; b.vx = -Math.abs(b.vx) * 0.7; }
   }
 }
@@ -131,7 +160,7 @@ function drawFig(c: CanvasRenderingContext2D, f: Fig, ink: string) {
   }
   const p = f.pose, L = 8.5, A = 6.5, B = 9.5, R = 3.3;
   c.save(); c.translate(f.x, f.y - (L * 1.9 + B) * 0.5 + p.crouch * 6); c.rotate(f.rot); c.translate(0, (L * 1.9 + B) * 0.5 - p.crouch * 6); c.scale(f.face, 1);
-  c.scale(1.16, 1.16);
+  c.scale(f.scale ?? 1.16, f.scale ?? 1.16);
   c.strokeStyle = ink; c.fillStyle = ink; c.lineWidth = 1.7; c.lineCap = 'round'; c.lineJoin = 'round';
   if (f.bike != null) {
     const wheels = [-8, 8];
@@ -154,6 +183,12 @@ function drawFig(c: CanvasRenderingContext2D, f: Fig, ink: string) {
   c.beginPath(); c.moveTo(0, hipY); c.lineTo(nx, ny); c.stroke();
   limb(nx, ny + 1.5, p.shL, p.elL, A); const hand = limb(nx, ny + 1.5, p.shR, p.elR, A);
   c.beginPath(); c.arc(nx + Math.sin(p.lean) * R, ny - R, R, 0, Math.PI * 2); c.stroke();
+  if (p.finger) {
+    c.beginPath();
+    c.moveTo(hand[0], hand[1]);
+    c.lineTo(hand[0], hand[1] - 3);
+    c.stroke();
+  }
   if (f.sword != null) {
     const [x, y] = hand, dx = Math.sin(f.sword), dy = -Math.cos(f.sword);
     c.beginPath();
@@ -162,6 +197,90 @@ function drawFig(c: CanvasRenderingContext2D, f: Fig, ink: string) {
     c.moveTo(x - dy * 3, y + dx * 3);
     c.lineTo(x + dy * 3, y - dx * 3);
     c.stroke();
+  }
+  c.restore();
+}
+
+function drawProp(c: CanvasRenderingContext2D, p: Prop, accent: string, time: number) {
+  const { x, y, r, kind } = p;
+  c.save();
+  c.translate(x, y);
+  c.fillStyle = c.strokeStyle = p.color ?? accent;
+  c.lineWidth = 1.4;
+  if (kind === 'barrel') c.rotate(x / r);
+  if (kind === 'sword' || kind === 'saw') c.rotate(time * 9 + (kind === 'saw' ? 1 : 0));
+  c.beginPath();
+  switch (kind) {
+    case 'barrel':
+      c.roundRect(-r, -r + 1, r * 2, r * 2 - 2, 3);
+      c.fill();
+      c.strokeStyle = '#603d2b';
+      c.beginPath();
+      for (const band of [-4, 0, 4]) {
+        c.moveTo(-r + 1, band);
+        c.lineTo(r - 1, band);
+      }
+      c.stroke();
+      break;
+    case 'shell':
+      c.arc(0, 1, r, Math.PI, 0);
+      c.closePath();
+      c.fill();
+      c.beginPath();
+      c.ellipse(0, 1, 3, r - 1, 0, Math.PI, 0);
+      c.strokeStyle = '#294c34';
+      c.stroke();
+      c.fillRect(-r + 1, 3, 4, 2);
+      c.fillRect(r - 4, 3, 3, 2);
+      break;
+    case 'coin':
+      c.ellipse(0, 0, 2 + 2 * Math.abs(Math.sin(time * 13)), r, 0, 0, Math.PI * 2);
+      c.stroke();
+      c.fillRect(-0.6, -2.5, 1.2, 5);
+      break;
+    case 'saw':
+      c.roundRect(-9, -3, 13, 6, 2);
+      c.fill();
+      c.fillRect(4, -4, 5, 8);
+      c.strokeStyle = '#664162';
+      c.beginPath();
+      for (let tooth = -7; tooth <= 3; tooth += 3) {
+        c.moveTo(tooth, -3);
+        c.lineTo(tooth + 1, 3);
+      }
+      c.stroke();
+      break;
+    case 'sword':
+      c.moveTo(0, -10);
+      c.lineTo(2, -6);
+      c.lineTo(0, 5);
+      c.lineTo(-2, -6);
+      c.fill();
+      c.fillRect(-4, 3, 8, 1.5);
+      c.fillRect(-0.8, 4, 1.6, 4);
+      break;
+    case 'bowling':
+      c.fillStyle = '#f7a340';
+      c.moveTo(-5, -1);
+      c.quadraticCurveTo(-9, -7, -4, -12);
+      c.lineTo(-3, -7);
+      c.quadraticCurveTo(0, -9, 1, -15);
+      c.quadraticCurveTo(7, -7, 5, 0);
+      c.fill();
+      c.fillStyle = p.color ?? accent;
+      c.beginPath();
+      c.arc(0, 0, r, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = '#571b29';
+      for (const [dx, dy] of [[-1.5, -1.5], [1.5, -1], [0, 1.4]]) {
+        c.beginPath();
+        c.arc(dx, dy, 0.9, 0, Math.PI * 2);
+        c.fill();
+      }
+      break;
+    default:
+      c.arc(0, 0, r, 0, Math.PI * 2);
+      c.fill();
   }
   c.restore();
 }
@@ -258,23 +377,76 @@ function* rappel(w: World): Script {
 function* juggle(w: World): Script {
   const f = fig(0, 0);
   w.figs.push(f);
-  yield* rope(w, f, homeX(w), w.home.y);
-  const balls: Ball[] = Array.from({ length: 3 }, () => ({
-    x: f.x, y: f.y - 20, vx: 0, vy: 0, r: 2.9, free: false,
-  }));
-  w.balls.push(...balls);
+  const ledge = w.home;
+  const left = clamp(ledge.x1 + 14, edge(w), w.w - edge(w));
+  const right = clamp(ledge.x2 - 14, left, w.w - edge(w));
+  const letter = w.letters.i.find(({ x, y }) => x >= left && x <= right && Math.abs(y - ledge.y) < 12);
+  const trip = letter?.x ?? right;
+  const start = trip - left < right - trip ? right : left;
+  yield* rope(w, f, start, ledge.y);
+  f.held = true;
+  const colors = ['#ec9a3b', '#77bd78', '#ec727f', '#54b8d2'];
+  const balls = colors.map((color) => prop(f, 3.2, undefined, color));
   let t = 0;
-  for (;;) {
-    t += yield;
-    balls.forEach((b, i) => {
-      const turn = t * 1.65 + i * 2 / 3;
-      const phase = turn % 1, side = Math.floor(turn) % 2 ? 1 : -1;
-      b.x = f.x + side * mix(12, -12, phase);
-      b.y = f.y - 21 - 31 * Math.sin(Math.PI * phase);
+  function* toss(items: Prop[], seconds: number, target = f.x): Script {
+    w.balls.splice(0, w.balls.length, ...items);
+    const from = f.x;
+    yield* animate(seconds, (k) => {
+      t = k * seconds;
+      f.x = mix(from, target, k);
+      const beat = Math.sin(t * 8);
+      f.pose = pose({ ...(from === target ? P0 : walkPose(t * 12)),
+        shL: 0.9, shR: -0.9, elL: -1.3 - beat * 0.65, elR: 1.3 - beat * 0.65 });
+      items.forEach((b, i) => {
+        const turn = t * 1.35 + i * 2 / items.length;
+        const phase = turn % 1, side = Math.floor(turn) % 2 ? 1 : -1;
+        b.x = f.x + side * mix(14, -14, phase);
+        b.y = f.y - 22 - Math.min(46, f.y - 31) * Math.sin(Math.PI * phase);
+      });
     });
-    const beat = Math.sin(t * 5.2);
-    f.pose = pose({ shL: 0.9, shR: -0.9, elL: -1.3 - beat * 0.65, elR: 1.3 - beat * 0.65 });
   }
+  function drop(items: Prop[]) {
+    items.forEach((b, i) => {
+      b.free = true;
+      b.vx = (i - 1.5) * 59;
+      b.vy = -42 + i * 65;
+    });
+  }
+  yield* toss(balls.slice(0, 1), 0.75);
+  yield* toss(balls.slice(0, 2), 0.85);
+  w.balls.length = 0;
+  f.pose = pose({ shR: -2.5, elR: 0.38, shL: 0.55, elL: -1.1, finger: true });
+  yield* sleep(460);
+  yield* toss(balls.slice(0, 3), 0.85);
+  yield* toss(balls, 1.1, trip);
+  drop(balls);
+  yield* animate(0.4, (k) => {
+    f.rot = f.face * k * 1.5;
+    f.pose = k < 0.6 ? armsUp : tuck;
+  });
+  yield* animate(0.48, (k) => {
+    f.rot = f.face * (1 - k) * 1.5;
+    f.pose = pose({ lean: 0.25, shR: 0.8, elR: -Math.sin(k * 12) - 0.5 });
+  });
+  const big = [prop(f, 4, 'saw', '#e8a04a'), prop(f, 4, 'sword', '#83bfd9'),
+    prop(f, 5.5, 'bowling', '#d94f48')];
+  yield* toss(big, 1.45);
+  drop(big);
+  const dir = f.x < w.w / 2 ? -1 : 1;
+  f.face = dir;
+  yield* animate(0.48, (k) => {
+    f.x = trip + dir * 32 * k;
+    f.y = ledge.y - 15 * Math.sin(Math.PI * k);
+    f.rot = dir * Math.PI * 2 * k;
+    f.pose = tuck;
+  });
+  const from = { x: f.x, y: f.y };
+  yield* animate(0.56, (k) => {
+    f.x = mix(from.x, dir < 0 ? -30 : w.w + 30, k);
+    f.y = mix(from.y, Math.min(w.floor, ledge.y + 58), k * k);
+    f.pose = walkPose(k * 17, true);
+  });
+  w.figs.length = w.balls.length = 0;
 }
 
 function* moonwalk(w: World): Script {
@@ -344,7 +516,7 @@ function* basketball(w: World): Script {
   const f = fig(0, 0);
   w.figs.push(f);
   yield* rope(w, f, homeX(w, 0.3), w.home.y);
-  const b: Ball = { x: f.x, y: f.y - 22, vx: 0, vy: 0, r: 3.6, free: false, color: '#f5a142' };
+  const b = prop({ x: f.x, y: f.y - 22 }, 3.6, undefined, '#f5a142');
   w.balls.push(b);
   let hoop: Point = { x: 0, y: 0 }, fallback = false, hit = false;
   w.draw.push((c) => {
@@ -373,7 +545,7 @@ function* basketball(w: World): Script {
     }
   });
   for (;;) {
-    const letter = w.lettersO.find(({ x, y }) =>
+    const letter = w.letters.O.find(({ x, y }) =>
       x > 22 && x < w.w - 22 && Math.abs(x - f.x) >= 32 && y > 35 && f.y - y >= 36 && f.y - y <= 105);
     fallback = !letter;
     hoop = letter ? { x: letter.x, y: letter.y + 7 } :
@@ -532,8 +704,237 @@ function* judo(w: World): Script {
   }
 }
 
-const ROUTINES: Record<string, (w: World) => Script> = {
+function sceneLedges(w: World, width: number, top: number) {
+  return w.plats.map((p) => ({ ...p, x1: Math.max(p.x1, edge(w)), x2: Math.min(p.x2, w.w - edge(w)) }))
+    .filter((p) => p.y >= top && p.y < Math.min(w.home.y, w.floor - 6) && p.x2 - p.x1 >= width);
+}
+
+function ladderCourse(w: World) {
+  const ledges = sceneLedges(w, 65, 56).reverse();
+  const above = (lower: Plat) => ledges.find((upper) =>
+    lower.y - upper.y >= 18 && lower.y - upper.y <= 100 &&
+    Math.min(lower.x2, upper.x2) - Math.max(lower.x1, upper.x1) >= 48);
+  for (const lower of ledges) {
+    const upper = above(lower);
+    if (!upper) continue;
+    const top = above(upper);
+    return top ? [lower, upper, top] : [lower, upper];
+  }
+  return null;
+}
+
+function* barrels(w: World, levels: Plat[]): Script {
+  const bottom = levels[0], top = levels[levels.length - 1];
+  const runner = fig(bottom.x1 + 12, bottom.y), thrower = fig(top.x1 + 14, top.y, 1);
+  runner.color = '#ffd486';
+  thrower.color = '#ffc0d1';
+  thrower.scale = 1.65;
+  thrower.held = true;
+  w.figs.push(runner, thrower);
+  const ladders = levels.slice(1).map((upper, i) => ({
+    x: Math.min(upper.x2, levels[i].x2) - 13, upper, lower: levels[i],
+  }));
+  w.draw.push((c) => {
+    c.save();
+    c.strokeStyle = '#ffd486';
+    c.beginPath();
+    for (const { x, upper, lower } of ladders) {
+      for (const side of [-5, 5]) {
+        c.moveTo(x + side, lower.y);
+        c.lineTo(x + side, upper.y);
+      }
+      for (let y = lower.y - 5; y > upper.y; y -= 7) {
+        c.moveTo(x - 5, y);
+        c.lineTo(x + 5, y);
+      }
+    }
+    c.stroke();
+    c.restore();
+  });
+  for (const { x, lower, upper } of ladders) {
+    yield* walk(w, runner, x, 135, true);
+    runner.held = true;
+    yield* animate((lower.y - upper.y) / 85, (k) => {
+      runner.y = mix(lower.y, upper.y, k);
+      const step = Math.sin(runner.y * 0.32);
+      runner.pose = pose({ shL: 2.4 + step * 0.45, shR: -2.4 + step * 0.45,
+        hipL: step * 0.35, hipR: -step * 0.35, kneeL: 0.7, kneeR: 0.7 });
+    });
+    runner.held = false;
+    runner.pose = pose();
+  }
+  runner.face = -1;
+  const barrel = prop(thrower, 7.5, 'barrel', '#e9a75a');
+  const dodges = Math.random() < 0.78;
+  for (let first = true; ; first = false) {
+    thrower.pose = pose({ shR: 2.45, elR: -0.35, lean: -0.19 });
+    Object.assign(barrel, { free: false, x: thrower.x + 10, y: thrower.y - 41, vx: 0, vy: 0 });
+    w.balls.splice(0, w.balls.length, barrel);
+    yield* sleep(240);
+    thrower.pose = pose({ shR: 1.24, elR: 0.15, lean: 0.46 });
+    barrel.free = true;
+    barrel.vx = 102;
+    barrel.vy = 15;
+    while (barrel.x < runner.x - 21) yield;
+    if (first && dodges || !first && !dodges) {
+      const y = runner.y;
+      runner.held = true;
+      yield* animate(0.54, (k) => {
+        runner.y = y - 31 * Math.sin(Math.PI * k);
+        runner.pose = tuck;
+      });
+    } else {
+      yield* animate(0.39, (k) => {
+        runner.rot = -k * 1.4;
+        runner.pose = armsUp;
+      });
+      yield* animate(0.27, (k) => { runner.rot = (k - 1) * 1.4; });
+    }
+    runner.pose = pose();
+    thrower.pose = pose();
+    yield* sleep(650);
+  }
+}
+
+function bopCourse(w: World) {
+  for (const ledge of sceneLedges(w, 100, 75).reverse()) {
+    const reachable = ({ x, y }: Point) =>
+      x >= ledge.x1 + 31 && x <= ledge.x2 - 14 && ledge.y - y >= 32 && ledge.y - y <= 61;
+    const door = w.letters.U.find(reachable);
+    for (const mark of MARKS) {
+      const letter = w.letters[mark].find(reachable);
+      if (letter) return { ledge, letter, mark, door };
+    }
+  }
+  return null;
+}
+
+function* bop(w: World, { ledge, letter, mark, door }: NonNullable<ReturnType<typeof bopCourse>>): Script {
+  const f = fig(ledge.x1 + 10, ledge.y);
+  f.held = true;
+  f.color = '#ffd486';
+  w.figs.push(f);
+  const shell = prop({ x: letter.x, y: letter.y }, 7, 'shell', '#77bd78');
+  const coin = prop(letter, 5, 'coin', '#f7c55c');
+  let copyY: number | null = null;
+  w.draw.push((c) => {
+    if (copyY === null) return;
+    c.save();
+    c.fillStyle = '#77bd78';
+    c.font = '700 14px sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(mark, letter.x, copyY);
+    c.restore();
+  });
+  for (;;) {
+    yield* animate(0.32, (k) => {
+      copyY = mix(letter.y, ledge.y - shell.r, k);
+      f.pose = walkPose(k * 7, true);
+      f.x = mix(ledge.x1 + 10, letter.x - 22, k);
+    });
+    copyY = null;
+    shell.x = letter.x;
+    shell.y = ledge.y - shell.r;
+    w.balls.push(shell);
+    yield* animate(0.52, (k) => {
+      f.x = mix(letter.x - 22, letter.x + 9, k);
+      f.y = ledge.y - 32 * Math.sin(Math.PI * k);
+      f.pose = tuck;
+      shell.x = mix(letter.x, ledge.x1 - 26, k);
+      shell.y = ledge.y - shell.r + Math.max(0, ledge.x1 - shell.x);
+    });
+    w.balls.length = 0;
+    f.x = letter.x;
+    for (let i = 0; i < 3; i++) {
+      yield* animate(0.22, (k) => {
+        f.y = mix(ledge.y, letter.y + 29, k);
+        f.pose = armsUp;
+      });
+      w.balls.push(coin);
+      yield* animate(0.46, (k) => {
+        f.y = mix(letter.y + 29, ledge.y, k);
+        f.pose = pose({ shR: 2.5 * (1 - k), crouch: k * 0.38 });
+        coin.x = letter.x + k * 22;
+        coin.y = letter.y - 9 - 24 * Math.sin(Math.PI * k);
+      });
+      w.balls.length = 0;
+    }
+    if (door) {
+      const from = f.x;
+      yield* animate(0.48, (k) => {
+        f.x = mix(from, door.x, k);
+        f.y = mix(ledge.y, door.y + 13, k);
+        f.pose = tuck;
+        f.scale = mix(1.16, 0, k);
+      });
+      w.figs.length = 0;
+      return;
+    }
+    f.face = -1;
+    yield* animate(0.48, (k) => {
+      f.x = mix(letter.x, ledge.x1 + 10, k);
+      f.pose = walkPose(k * 10, true);
+    });
+    f.face = 1;
+  }
+}
+
+function swingCourse(w: World) {
+  const ledges = sceneLedges(w, 48, 54).reverse();
+  for (const lower of ledges) {
+    for (const upper of ledges) {
+      if (lower.y - upper.y < 36 || lower.y - upper.y > 125) continue;
+      const left = { x: lower.x1 + 12, y: lower.y }, right = { x: upper.x2 - 12, y: upper.y };
+      if (right.x - left.x >= 70 && right.x - left.x <= 200) return { left, right };
+    }
+  }
+  return null;
+}
+
+function* swinging(w: World, { left, right }: { left: Point; right: Point }): Script {
+  const f = fig(left.x, left.y);
+  f.held = true;
+  f.color = '#ffd486';
+  w.figs.push(f);
+  const hand = 39, dx = right.x - left.x, dy = right.y - left.y;
+  const anchor = { x: (left.x + right.x) / 2 + dy * 0.65, y: (left.y + right.y) / 2 - hand - dx * 0.65 };
+  const angle = (p: Point) => Math.atan2(p.x - anchor.x, p.y - hand - anchor.y);
+  const span = Math.hypot(left.x - anchor.x, left.y - hand - anchor.y);
+  let holding = false;
+  w.draw.push((c) => {
+    if (!holding) return;
+    c.save();
+    c.strokeStyle = '#ffd486';
+    c.beginPath();
+    c.moveTo(anchor.x, anchor.y);
+    c.lineTo(f.x, f.y - hand);
+    c.stroke();
+    c.restore();
+  });
+  for (let from = left, to = right; ; [from, to] = [to, from]) {
+    f.face = from.x < to.x ? 1 : -1;
+    f.pose = pose({ shR: 2.65, elR: -0.33, hipL: 0.37, kneeL: 0.55 });
+    yield* sleep(220);
+    holding = true;
+    yield* animate(0.98, (k) => {
+      const a = mix(angle(from), angle(to), k);
+      f.x = anchor.x + span * Math.sin(a);
+      f.y = anchor.y + span * Math.cos(a) + hand;
+      f.pose = pose({ ...armsUp, lean: -f.face * Math.cos(k * Math.PI) * 0.4,
+        hipL: 0.61, hipR: -0.5, kneeL: 0.87, kneeR: 0.45 });
+    });
+    holding = false;
+    f.pose = pose({ crouch: 0.77, hipL: 0.5, hipR: 0.45, kneeL: 1.1, kneeR: 1.1 });
+    yield* sleep(260);
+  }
+}
+
+const ROUTINES: Record<string, (w: World) => Script | null> = {
   rappel, juggle, moonwalk, backflips, bike, basketball, parkour, tag, swords, judo,
+  barrels(w) { const course = ladderCourse(w); return course && barrels(w, course); },
+  bop(w) { const course = bopCourse(w); return course && bop(w, course); },
+  swinging(w) { const course = swingCourse(w); return course && swinging(w, course); },
 };
 
 const EXIT_MS = 580;
@@ -574,17 +975,13 @@ export function startStick(body: HTMLElement, only?: string): Stick | null {
   const c = canvas.getContext('2d');
   if (!c) return null;
 
-  const names = Object.keys(ROUTINES);
-  const name = only && names.includes(only) ? only : names[Math.floor(Math.random() * names.length)];
   canvas.className = 'stick-stage';
   canvas.dataset.testid = 'stick-stage';
-  canvas.dataset.routine = name;
   canvas.setAttribute('aria-hidden', 'true');
-  host.appendChild(canvas);
 
   const w: World = {
     w: 0, h: 0, plats: [], floor: 0, home: { x1: 0, x2: 0, y: 0 },
-    lettersO: [], figs: [], balls: [], draw: [], t: 0,
+    letters: emptyLetters(), figs: [], balls: [], draw: [], t: 0,
   };
   let ink = '', accent = '', raf = 0, last = 0, measured = 0;
   let dead = false, exitTimer: number | undefined;
@@ -613,7 +1010,7 @@ export function startStick(body: HTMLElement, only?: string): Stick | null {
       if (f.floor && Math.abs(f.y - floor) < 1) f.y = w.floor;
     }
     w.plats = words.ledges;
-    w.lettersO = words.lettersO;
+    w.letters = words.letters;
     const home = words.thinking ?? [...w.plats].reverse().find((p) =>
       p.y >= 45 && p.x2 - p.x1 >= 14);
     w.home = home ?? { x1: 0, x2: box.width, y: w.floor };
@@ -624,7 +1021,18 @@ export function startStick(body: HTMLElement, only?: string): Stick | null {
     measured = performance.now();
   };
 
-  let script = ROUTINES[name](w);
+  measure();
+  if (w.w < 40 || w.h < 42) return null;
+  const scenes = Object.entries(ROUTINES).flatMap(([name, make]) => {
+    const script = make(w);
+    return script ? [{ name, script }] : [];
+  });
+  const scene = scenes.find(({ name }) => name === only) ?? scenes[Math.floor(Math.random() * scenes.length)];
+  if (!scene) return null;
+  const { name } = scene;
+  let script = scene.script;
+  canvas.dataset.routine = name;
+  host.appendChild(canvas);
   const frame = (now: number) => {
     if (dead) return;
     const progress = exit ? (now - exit.at) / EXIT_MS : 0;
@@ -640,9 +1048,11 @@ export function startStick(body: HTMLElement, only?: string): Stick | null {
         if (w.figs.some((f) => f.y > w.h + 14)) {
           script.return(undefined);
           w.figs.length = w.balls.length = w.draw.length = 0;
-          script = ROUTINES[name](w);
+          const next = ROUTINES[name](w);
+          if (!next) return stop();
+          script = next;
         }
-        script.next(dt);
+        if (script.next(dt).done) return stop();
         step(w, dt);
       }
     }
@@ -655,14 +1065,9 @@ export function startStick(body: HTMLElement, only?: string): Stick | null {
     c.globalAlpha = 0.94 * (1 - progress ** 4);
     if (!exit) {
       for (const draw of w.draw) draw(c);
-      for (const ball of w.balls) {
-        c.fillStyle = ball.color ?? accent;
-        c.beginPath();
-        c.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
-        c.fill();
-      }
+      for (const ball of w.balls) drawProp(c, ball, accent, w.t);
     }
-    for (const f of w.figs) drawFig(c, f, f.hue ? accent : ink);
+    for (const f of w.figs) drawFig(c, f, f.color ?? (f.hue ? accent : ink));
     raf = requestAnimationFrame(frame);
   };
 
@@ -684,7 +1089,6 @@ export function startStick(body: HTMLElement, only?: string): Stick | null {
     exitTimer = window.setTimeout(stop, EXIT_MS);
   };
 
-  measure();
   observer.observe(body);
   body.addEventListener('scroll', measure, { passive: true });
   raf = requestAnimationFrame(frame);
