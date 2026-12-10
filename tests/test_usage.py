@@ -209,10 +209,48 @@ def exercise_controls() -> None:
         phone = browser.new_page(
             viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
         )
+        phone.on("pageerror", lambda e: errors.append(str(e)))
+        t = phone.get_by_test_id
         phone.goto(BASE)
-        expect(phone.get_by_test_id("pane-canvas")).to_be_visible()
-        expect(phone.get_by_test_id("usage-notice")).to_be_visible()
+        expect(t("pane-canvas")).to_be_visible()
+        expect(t("usage-notice")).to_be_visible()
         photograph(phone, "notice-phone.png")
+        t("usage-notice").get_by_role("button", name="Got it").tap()
+        phone.get_by_role("button", name="Chat", exact=True).tap()
+        t("tour-yes").tap()
+        for step in range(1, 8):
+            expect(phone.locator(".driver-popover-progress-text")).to_have_text(
+                f"{step} of 8"
+            )
+            phone.get_by_role("button", name="Next", exact=True).tap()
+
+        choice = t("tour-choice-usage")
+        on = choice.get_by_role("button", name="Share numbers")
+        off = choice.get_by_role("button", name="Don't share")
+        done = phone.get_by_role("button", name="Done", exact=True)
+        expect(off).to_have_attribute("aria-pressed", "true")
+        popover = phone.get_by_role("dialog", name="Everything can be changed later")
+        expect(popover).to_have_css("opacity", "1")
+        expect(popover).to_be_in_viewport(ratio=1, timeout=2000)
+        photograph(phone, "tour-phone.png")
+        footer = done.bounding_box()
+        composer = t("chat-input").bounding_box()
+        assert footer and composer and footer["y"] + footer["height"] <= composer["y"], (
+            footer, composer
+        )
+        for button in (on, off, done):
+            expect(button).to_be_in_viewport(ratio=1, timeout=2000)
+            button.tap(trial=True)
+
+        on.tap()
+        expect(on).to_have_attribute("aria-pressed", "true")
+        assert call("/api/usage")["enabled"] is True
+        off.tap()
+        expect(off).to_have_attribute("aria-pressed", "true")
+        assert call("/api/usage")["enabled"] is False
+        done.tap()
+        expect(phone.locator(".driver-popover")).to_have_count(0)
+        assert not errors, errors
         browser.close()
 
 
@@ -268,7 +306,7 @@ def main() -> None:
                 assert notes[-1]["error"] == "private error" and notes[-1]["what"] == "chat"
                 print("PASS only numbers leave the helper, with no wait or backfill")
                 exercise_controls()
-            print("PASS first-open notice, Settings, tour choices, and mobile notice")
+            print("PASS first-open notice, Settings, tour choices on desktop and phone")
 
             with helper(folder, SINK + "/usage"):
                 assert call("/api/usage") == {"enabled": False, "configured": True}

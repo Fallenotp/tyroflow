@@ -16,9 +16,12 @@ const usage = {
 function database() {
   const db = new DatabaseSync(':memory:');
   db.exec(readFileSync(new URL('../migrations/0001_usage.sql', import.meta.url), 'utf8'));
-  const env = { USAGE_DB: { prepare: (sql) => ({
-    bind: (...args) => ({ run: async () => db.prepare(sql).run(...args) }),
-  }) } };
+  const env = {
+    USAGE_RATE_LIMITER: { limit: async () => ({ success: true }) },
+    USAGE_DB: { prepare: (sql) => ({
+      bind: (...args) => ({ run: async () => db.prepare(sql).run(...args) }),
+    }) },
+  };
   return { db, env };
 }
 
@@ -75,6 +78,41 @@ test('offers only write access to the usage path', async () => {
   const res = await worker.fetch(request(undefined, { method: 'GET' }), {});
   assert.equal(res.status, 405);
   assert.equal(res.headers.get('allow'), 'POST');
+});
+
+test('writes only reports that fit the receiver allowance', async () => {
+  const { db, env } = database();
+  let remaining = 1;
+  env.USAGE_RATE_LIMITER.limit = async ({ key }) => {
+    assert.equal(key, '/usage');
+    return { success: remaining-- > 0 };
+  };
+  try {
+    const body = JSON.stringify(usage);
+    assert.equal((await worker.fetch(request(body), env)).status, 204);
+    const rejected = await worker.fetch(request(body), env);
+    assert.equal(rejected.status, 429);
+    assert.equal(await rejected.text(), '');
+    assert.equal(db.prepare('SELECT count(*) AS n FROM usage').get().n, 1);
+  } finally {
+    db.close();
+  }
+});
+
+test('writes nothing when the limiter is absent or unavailable', async () => {
+  const { db, env } = database();
+  try {
+    const body = JSON.stringify(usage);
+    delete env.USAGE_RATE_LIMITER;
+    assert.equal((await worker.fetch(request(body), env)).status, 503);
+    env.USAGE_RATE_LIMITER = { limit: async () => { throw new Error('internal details'); } };
+    const unavailable = await worker.fetch(request(body), env);
+    assert.equal(unavailable.status, 503);
+    assert.equal(await unavailable.text(), '');
+    assert.equal(db.prepare('SELECT count(*) AS n FROM usage').get().n, 0);
+  } finally {
+    db.close();
+  }
 });
 
 test('reports a storage failure without echoing internal details', async () => {

@@ -736,3 +736,14 @@ body.build-skip .box-holder.enter, body.build-skip .box-holder.enter * { animati
 .tour-choice { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 .driver-popover.tour-pop .tour-choice button { background: var(--chip); color: var(--text); border: 1.5px solid transparent; }
 .driver-popover.tour-pop .tour-choice button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+@media (max-width: 699px) {
+  .driver-popover.tour-pop-usage {
+    inset: 50% auto auto 50% !important;
+    transform: translate(-50%, -50%);
+    width: calc(100% - 32px);
+    min-width: 0;
+    max-height: calc(100dvh - 32px);
+    overflow: auto;
+  }
+  .tour-pop-usage .driver-popover-arrow { display: none; }
+}

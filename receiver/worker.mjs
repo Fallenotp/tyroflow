@@ -39,6 +39,8 @@ export default {
     }
 
     try {
+      const { success } = await env.USAGE_RATE_LIMITER.limit({ key: '/usage' });
+      if (!success) return new Response(null, { status: 429 });
       await env.USAGE_DB.prepare(
         'INSERT INTO usage (ms, errors, input_tokens, cache_write_tokens, cache_read_tokens, output_tokens) VALUES (?, ?, ?, ?, ?, ?)',
       ).bind(...values).run();
