@@ -93,6 +93,7 @@ Every hand has three fingers and a thumb, the classic cartoon hand. Hands are ro
 - A gesture aimed at the viewer (thumbs up, wave, wink, salute) is drawn with the figure turned to face the screen, standing straight.
 - Thumbs up: the fist is seen from the side. The three curled fingers are stacked rolls, the middle one sticking out furthest. They stick out on the palm side, toward the middle of the body. The thumb rises from the top of the fist, thick and round-tipped, about as long as the fist is tall.
 - Pointing: a small palm, the index finger straight out from its top in line with the arm, the other two fingers curled under it as small rolls, and the thumb tucked across them. The thumb never lies along the top pointing forward, which turns it into a finger gun.
+- Open hand (wave, stop): a rounded palm, three fingers spread up, the thumb out to the side toward the body. A small dark notch where each pair of fingers meets the palm, deepest at the last finger, so the fingers read as separate.
 - Flat white parts that overlap get a thin dark edge, so each finger reads on its own.
 - Elbows hang down by gravity unless the pose needs them elsewhere.
 
