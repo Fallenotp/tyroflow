@@ -18,7 +18,16 @@ try:
     pg.goto("http://127.0.0.1:4332/"); pg.wait_for_timeout(2200)
     T=lambda s: pg.locator(f'[data-testid="{s}"]')
     def say(t,wait=2600): T("chat-input").fill(t); T("chat-send").click(); pg.wait_for_timeout(wait)
+    def wait_for_review(step):
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            if any(e.get("type") == "planning.review" and e.get("step") == step for e in events()):
+                return
+            pg.wait_for_timeout(100)
+        raise AssertionError(f"No review recorded for step {step}")
     say("take me to second opinion", 3500)
+    wait_for_review(11)
+    T("msg-ai").filter(has_text="An outside reviewer checked the plan").last.wait_for()
     rv=[e for e in events() if e.get("type")=="planning.review"]
     ok("reaching the review step starts an outside review by itself", len(rv)==1 and rv[0]["step"]==11 and rv[0]["kind"]=="second")
     a=open("/tmp/fake_claude_review.txt").read()
@@ -36,14 +45,16 @@ try:
     ok("the planner is told not to review it itself", "Do not review it yourself" in a)
     ok("...and is handed the outside review to walk through", "Outside review:" in a and "has nothing leading into it" in a and "is done (verdict: revise)" in a)
     ok("the review step is not started twice", len([e for e in events() if e.get("type")=="planning.review"])==1)
-    T("tab-scratch").click() if T("tab-scratch").count() else None; pg.wait_for_timeout(600)
-    if T("review-note").count()==0:
-        say("open the scratch pad and close chat", 2200)
+    if not T("review-note").count():
+        T("btn-scratch").click()
+    T("review-note").wait_for()
     ok("the scratch pad shows the review with its verdict", T("review-note").count()==1 and "Verdict: revise" in T("review-note").inner_text() and "had not seen the conversation" in T("review-note").inner_text())
     # a reviewer that does not answer in a checkable form: the check is marked as not done, and nothing fills the gap
     open(BADF,"w").write('{"type":"result","is_error":false,"result":"Looks great to me, well done!","session_id":"s","usage":{"input_tokens":1,"output_tokens":5}}')
     pg.goto("http://127.0.0.1:4332/"); pg.wait_for_timeout(2200)
     say("take me to the last check", 3500)
+    wait_for_review(18)
+    T("msg-ai").filter(has_text="This check has not been done").last.wait_for()
     rv=[e for e in events() if e.get("type")=="planning.review" and e.get("step")==18]
     ok("a reviewer that rambles does not count as a review", len(rv)==1 and rv[0]["yes"] is False and "form that can be checked" in rv[0]["why"])
     msgs=" ".join(T("msg-ai").all_inner_texts())

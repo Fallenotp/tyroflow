@@ -122,9 +122,11 @@ def expect_report(path: str = "/usage", errors: int = 0) -> None:
     assert target == path
     ms = data.pop("ms")
     assert type(ms) is int and ms >= 0
+    # The helper discards untrusted usage numbers from a failed result.
     assert data == {
-        "errors": errors, "inputTokens": 12, "cacheWriteTokens": 34,
-        "cacheReadTokens": 56, "outputTokens": 7,
+        "errors": errors, "inputTokens": 0 if errors else 12,
+        "cacheWriteTokens": 0 if errors else 34, "cacheReadTokens": 0 if errors else 56,
+        "outputTokens": 0 if errors else 7,
     }, data
     assert all(type(value) is int for value in data.values())
 
@@ -263,7 +265,7 @@ def main() -> None:
         success = json.dumps(AI_RESULT)
         failure = json.dumps({**AI_RESULT, "is_error": True, "result": "private error"})
         fake.write_text(
-            "#!/bin/sh\ncase \"$2\" in\n"
+            "#!/bin/sh\ncase \"$(cat)\" in\n"
             f"  fail) printf '%s\\n' '{failure}' ;;\n"
             f"  *) printf '%s\\n' '{success}' ;;\nesac\n"
         )
@@ -297,13 +299,16 @@ def main() -> None:
                         assert answer.result(timeout=2)["ok"]
                     finally:
                         HOLD_REPLY.set()
-                assert ask("fail")["error"] == "private error"
+                failed = ask("fail")
+                assert failed["ok"] is False and failed["error"].startswith("Claude Code could not answer.")
+                assert "private error" not in json.dumps(failed)
                 expect_report(errors=1)
                 notes = [
                     json.loads(line)
                     for line in (folder / "backend.ndjson").read_text().splitlines()
                 ]
-                assert notes[-1]["error"] == "private error" and notes[-1]["what"] == "chat"
+                assert notes[-1]["ok"] is False and notes[-1]["what"] == "chat"
+                assert "error" not in notes[-1] and "private error" not in json.dumps(notes)
                 print("PASS only numbers leave the helper, with no wait or backfill")
                 exercise_controls()
             print("PASS first-open notice, Settings, tour choices on desktop and phone")
@@ -328,3 +333,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+    print("5/5 passed")

@@ -9,6 +9,7 @@ try:
     b=p.chromium.launch(); pg=b.new_page(viewport={"width":1400,"height":850})
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto("http://localhost:4173/"); pg.wait_for_timeout(2200)
+    pg.wait_for_function("""() => document.querySelectorAll('.line-label').length === 6""")
     bx=lambda n: pg.locator(f'[data-testid="box-{n}"]').bounding_box()
     cx=lambda n: round(bx(n)["x"]+bx(n)["width"]/2)
     mode=lambda: pg.locator('[data-testid="chart"]').get_attribute("data-mode")

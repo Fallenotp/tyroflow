@@ -18,7 +18,7 @@
 
 - Tyroflow sends the prompt and relevant context to the AI you chose. Your AI provider has its own data and retention terms.
 - If you choose a notebook, Tyroflow sends questions through the NotebookLM tool that you signed in to. If you set up speech or PDF conversion, Tyroflow sends the corresponding audio, text, or PDF to that service.
-- Tyroflow checks a small public file for a newer version once a day. It sends no usage reports. The local backend log keeps operational counts and timings and omits raw provider errors.
+- Tyroflow checks a small public file for a newer version once a day. With the default empty receiver address, it sends no usage reports. The local backend log keeps operational counts and timings and omits raw provider errors.
 - Keys you save for an AI or PDF service stay on the helper computer and are used for that service. The helper does not return a saved key to the page. Tyroflow uses your existing CLI sign-in without reading or displaying the sign-in credentials itself. Local files containing secrets use owner-only permissions on macOS and Linux.
 
 ## Usage sharing

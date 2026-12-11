@@ -77,7 +77,9 @@ def serve(port: int, output: Path, scratch: Path) -> Iterator[str]:
                 try:
                     with urlopen(f"{origin}/api/health", timeout=5) as response:
                         health = json.load(response)
-                        if health.get("code") != "demo-only-code":
+                        if not health.get("ok") or health.get("address") != env["PUBLIC_URL"]:
+                            raise RuntimeError("Port answered with a different app.")
+                        if server.poll() is not None or f"Tyroflow on {origin}" not in (output / "helper.log").read_text():
                             raise RuntimeError("Port answered with a different app.")
                         break
                 except (TimeoutError, URLError):
@@ -290,6 +292,7 @@ class Walkthrough:
         expect(self.t(f"pdot-{step + 1}")).to_have_attribute("aria-current", "step")
 
     def tour(self) -> None:
+        self.t("usage-notice").get_by_role("button", name="Got it").click()
         self.shot("tour-offer")
         self.t("tour-yes").click()
         next_stop = self.page.locator(".driver-popover-next-btn")
@@ -307,6 +310,7 @@ class Walkthrough:
             self.t(f"tour-choice-{setting}").get_by_role("button", name=choice).click()
             self.shot(setting)
             next_stop.click()
+        expect(self.t("tour-choice-usage")).to_be_visible()
         self.shot("settings")
         next_stop.click()
 

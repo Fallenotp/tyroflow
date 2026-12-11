@@ -161,3 +161,4 @@ def run(folder):
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory(prefix='.chat-stream-', dir=root) as temp:
         run(Path(temp))
+    print("2/2 passed")

@@ -516,11 +516,14 @@ function gym(s: ActFrame) {
   const shove = v === 2 ? arc(span(t, 4.66, 5.31)) : 0, leave = span(t, 5.85, 7.1);
   const laugh = v === 0 ? point : 0, panic = v === 1 ? span(t, 5.16, 6.78) : 0;
   const ax = lerp(x - 34, w + 32, panic || leave), bx = lerp(x + 20 - 5 * accident, w + 45, leave);
-  const cx = lerp(x + 8 - 14 * shove, w + 23, leave);
+  const cx = lerp(x - 5 - 14 * shove, w + 23, leave);
   for (const [i, yy] of [upper, middle, base].entries()) {
     glyph(s, ['Training', 'Thinking', 'Stretch'][i], x - 14, yy + 7, 13);
   }
-  const plate = span(t, 0, 0.62), bar = base - 20 - 5 * rep + 15 * accident;
+  const plate = span(t, 0, 0.62), bar = base - 18 - 3.6 * rep + 13 * accident;
+  // With the torso horizontal, the shoulder is 9.825 px above the bench baseline.
+  const dy = bar - base + 9.825, angle = Math.atan2(4, -dy);
+  const bend = Math.acos(Math.hypot(dy, 4) / 13);
   glyph(s, 'M', x + 4, base - 5, 22, plate * pi / 2, teal);
   line(s, honey, 2.4, x - 14, bar, x + 24, bar);
   for (const dx of [-13, 23]) line(s, honey, 5.5, x + dx, bar - 4, x + dx, bar + 4);
@@ -535,7 +538,8 @@ function gym(s: ActFrame) {
     climb ? 1 : -1, v === 0 ? -1.42 * accident * (1 - leave) : 0, 1, purple);
   actor(cx - 18 * point, lerp(base + 3 - point * 3, upper, climb) - 9 * arc(climb),
     point ? { ...strides(t, true), shR: 1.7 - fist * 0.56, elR: -0.9, expression: 'shock' } :
-      { shL: -1.6 + rep * 0.33, shR: -1.47 - rep * 0.33, hipR: 0.7, kneeR: 1.6 }, 1, pi / 2 * (1 - point), 1, teal);
+      { shL: -pi / 2 + angle + bend, shR: -pi / 2 - angle - bend,
+        elL: 2 * bend, elR: -2 * bend, hipR: 0.7, kneeR: 1.6 }, 1, pi / 2 * (1 - point), 1, teal);
   actor(ax, upper + laugh * (7 + 1.5 * fist), panic || leave ? strides(t, true) :
     { lean: 0.24, shL: -1.4, shR: 1.95 + 0.58 * fist, elR: -1.24, hipL: -0.45 + laugh * fist,
       kneeR: laugh * 1.55, finger: laugh ? true : undefined, expression: laugh ? 'laugh' : 'smile' }, 1, laugh * 1.54, 1);

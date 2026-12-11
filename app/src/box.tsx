@@ -59,7 +59,7 @@ export function Box({ data }: { data: any }) {
   const surface = useSurface();
   const ed = rec.edits[id] || {};
   data = { ...data, label: ed.name ?? data?.label, sublabel: ed.short ?? data?.sublabel, explanation: ed.about ?? data?.explanation, how: ed.how ?? data?.how, watch: ed.watch ?? data?.watch, proof: ed.proof ?? data?.proof, shape: ed.shape ?? data?.shape, status: ed.status ?? data?.status, kind: ed.kind ?? data?.kind, lane: ed.area !== undefined ? (ed.area || undefined) : data?.lane };
-  const areas = [...new Set((surface.nodes || []).map((n: any) => (rec.edits[n.id]?.area !== undefined ? rec.edits[n.id].area : n.data?.lane) as string).filter(Boolean))];
+  const areas = Array.from(new Set<string>((surface.nodes || []).map((n: any) => (rec.edits[n.id]?.area !== undefined ? rec.edits[n.id].area : n.data?.lane) as string).filter(Boolean)));
   const others = (surface.nodes || []).filter((n: any) => n.id !== id).map((n: any) => ({ id: n.id, name: rec.edits[n.id]?.name ?? n.data?.label }));
   const save = (field: string, v: string) => { const t = v.trim(); const key = field === 'name' ? 'label' : field === 'short' ? 'sublabel' : field === 'about' ? 'explanation' : field; if ((t || field === 'how' || field === 'watch' || field === 'proof') && t !== ((data as any)[key] || '')) log('box.edit', { box: id, fields: { [field]: t } }); };
   const connect = (to: string) => { if (!to) return; const op = { op: 'add_line', from: id, to, words: 'next' }; log('chart.op', { op }); applyOp(op); };

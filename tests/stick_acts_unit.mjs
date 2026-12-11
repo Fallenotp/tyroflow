@@ -58,7 +58,36 @@ for (const name of names) {
     assert.equal(takes.size, count, name + ' needs distinct choreography');
   }
 }
+const printed = (name, variant, t) => frame(name, variant, t).shapes.filter(s => s[0] === 'fillText').map(s => s[1]);
+assert.equal(printed('ape', 0, 2.5).filter(text => text === 'T').length, 2);
+assert.ok(printed('dynamite', 0, 3.7).includes(','));
+assert.ok(printed('vault', 0, 5.6).includes('A'));
+assert.ok(printed('broom', 0, 2.1).includes('Thinking'));
+assert.ok(frame('bow', 0, 4.4).actors[0].y > acts.bow.minHeight);
+assert.ok(frame('soccer', 0, 4.2).actors[0].pose.lean > 1);
+assert.ok(frame('paint', 0, 3.33).actors[0].pose.expression === 'shock');
+assert.equal(frame('peek', 0, 2.7).shapes.find(s => s[0] === 'actor').at(-1), Math.PI);
 assert.equal(frame('gym', 0, 2.4).actors.length, 3);
+// At each end of the press, the hands should meet the bar, including on the lowest lift.
+for (const time of [1.17, 1.64, 2.11]) {
+  const {actors, shapes} = frame('gym', 0, time);
+  const {x, y, pose} = actors[1];
+  const bar = shapes.find(a => a[0] === 'moveTo');
+  for (const side of ['L', 'R']) {
+    const shoulder = pose['sh' + side], elbow = pose['el' + side] ?? 0;
+    const gripY = y - 12.825 + 6.5 * (Math.sin(shoulder) + Math.sin(shoulder - elbow));
+    const gripX = x + 11.325 - 6.5 * (Math.cos(shoulder) + Math.cos(shoulder - elbow));
+    assert.ok(Math.abs(gripY - bar[2]) < 1 && gripX >= bar[1] && gripX < bar[1] + 38,
+      'the bench press should connect to the moving bar');
+  }
+}
+assert.equal(frame('gym', 0, 4.6).actors[2].pose.expression, 'laugh');
+assert.ok(new Set(frame('gym', 1, 2).actors.map(a => a.y)).size === 3);
+assert.ok(frame('gym', 1, 5.8).actors[0].y < frame('gym', 2, 5.8).actors[0].y);
+assert.equal(frame('boxing', 2, 4.38).actors[0].pose.expression, 'shock');
+assert.ok(frame('boxing', 2, 5.4).actors[1].y < frame('boxing', 2, 5.4).actors[0].y);
+assert.ok(frame('boxing', 3, 6.8).actors.every(a => a.y > acts.boxing.minHeight));
+assert.ok(frame('boxing', 4, 6.8).actors[0].x < 0);
 assert.equal(frame('twist', 1, 2).actors.length, 2);
 assert.equal(frame('boxing', 1, 5.2).actors.length, 4);
 assert.ok(frame('sit', 1, 4.2).actors.some(a => a.pose.expression === 'sleep'));
