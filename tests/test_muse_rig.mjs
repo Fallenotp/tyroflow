@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { head } from '../app/src/muses.ts';
+import { head, muses } from '../app/src/muses.ts';
 import { registerHooks } from 'node:module';
 
 registerHooks({ resolve(specifier, context, next) {
@@ -9,6 +9,11 @@ const { drawMuse, jumpPose, jumpPoseAt, neutralPose, rig } = await import('../ap
 
 const operations = [];
 const canvas = new Proxy({}, {
+  set(target, key, value) {
+    if (key === 'fillStyle' || key === 'strokeStyle') operations.push([key, value]);
+    target[key] = value;
+    return true;
+  },
   get(target, key) {
     return target[key] ?? ((...args) => operations.push([key, ...args]));
   },
@@ -18,6 +23,20 @@ const eyes = operations.filter(([kind]) => kind === 'ellipse').slice(1);
 assert.equal(eyes.length, 2);
 assert.equal(eyes[0][1], -eyes[1][1]);
 assert.equal(eyes[0][2], eyes[1][2]);
+
+const approvedColors = ['#e8e8ec', '#3498ff', '#c478ff', '#60d696', '#f06056', '#dee6f4',
+  '#3a4056', '#b08054', '#78c85a', '#f48c3c', '#7860dc'];
+for (const [i, muse] of Object.keys(muses).entries()) {
+  operations.length = 0;
+  drawMuse(canvas, neutralPose, false, muse);
+  const color = approvedColors[i];
+  assert.ok(operations.some(([key, value]) => key === 'strokeStyle' && value === color),
+    `${muse} body must match the approved mask color ${color}`);
+  operations.length = 0;
+  head(canvas, muse);
+  assert.ok(operations.some(([key, value]) => (key === 'fillStyle' || key === 'strokeStyle') && value === color),
+    `${muse} must have the approved mask color ${color}`);
+}
 
 const pose = {...neutralPose, lumbar: .22, thoracic: .16, cervical: -.35};
 const joints = rig(pose, false);
@@ -43,7 +62,7 @@ assert.equal(flight.kneeL, 0, 'ordinary flight keeps the knees below the hips');
 assert.ok(flight.toes > 0, 'ordinary flight points the toes down');
 assert.ok(touchdown.kneeL > flight.kneeL, 'a scene jump absorbs its landing');
 operations.length = 0;
-drawMuse(canvas, {...neutralPose, handR: 'open'}, true, '#f2f2f7', 'round');
+drawMuse(canvas, {...neutralPose, handR: 'open'}, true, 'round');
 assert.ok(operations.some(([kind]) => kind === 'bezierCurveTo'), 'bendy limbs');
 assert.ok(operations.some(([kind]) => kind === 'closePath'), 'finger notches');
 console.log('PASS round eyes, spine articulation, joint directions, phased jumps, and shaped wave');

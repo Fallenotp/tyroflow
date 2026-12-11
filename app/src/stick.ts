@@ -1,14 +1,14 @@
-import { muses, variantFor } from './muses';
+import { museColor, muses, variantFor } from './muses';
 import { drawMuse, jumpPose, jumpPoseAt, neutralPose, rotationPivot, type Pose } from './muse-rig';
 import { acts, durations, drawSlackExit, previewVariants, type ActFrame } from './stick-acts';
 import { wordActs } from './word-acts';
-import { roomFor } from './stick-layout';
+import { peekRows, roomFor, type TextRow } from './stick-layout';
 
 type Point = { x: number; y: number };
 type Plat = { x1: number; x2: number; y: number };
 const MARKS = ['O', 'i', 'U', 'T', 'l', 'H', 'L', 'A', 'o', 'N', 'M', '.', ','] as const;
 type Letters = Record<typeof MARKS[number], Point[]>;
-type Words = { ledges: Plat[]; letters: Letters; thinking?: Plat };
+type Words = { ledges: Plat[]; letters: Letters; rows: TextRow[]; thinking?: Plat };
 type Fig = { x: number; y: number; vx: number; vy: number; face: number; rot: number; pose: Pose; held: boolean; ground: boolean; hue: number; floor: boolean; rope?: boolean; sword?: number; bike?: number; scale?: number; color?: string };
 type Prop = Point & { vx: number; vy: number; r: number; free: boolean; color?: string;
   kind?: 'barrel' | 'shell' | 'coin' | 'saw' | 'sword' | 'bowling' };
@@ -43,6 +43,7 @@ const prop = (f: Point, r: number, kind?: Prop['kind'], color?: string): Prop =>
 
 function readWords(body: HTMLElement, box: DOMRect): Words {
   const words: Plat[] = [], letters = emptyLetters();
+  const rows = new Map<number, TextRow>();
   const addLetter = (mark: typeof MARKS[number], rect: DOMRect) => {
     const x = rect.left - box.left + rect.width / 2, y = rect.top - box.top + rect.height / 2;
     if (x >= 0 && x <= box.width && y >= 0 && y <= box.height) letters[mark].push({ x, y });
@@ -67,6 +68,15 @@ function readWords(body: HTMLElement, box: DOMRect): Words {
           const x1 = Math.max(0, rect.left - box.left), x2 = Math.min(box.width, rect.right - box.left);
           if (y < 0 || y > box.height || x2 - x1 < 3 || rect.height < 6) continue;
           words.push({ x1, x2, y });
+          const top = rect.top - box.top, bottom = rect.bottom - box.top;
+          if (top < 0 || bottom > box.height) continue;
+          const key = Math.round(top);
+          const row = rows.get(key);
+          if (row) {
+            row.left = Math.min(row.left, x1);
+            row.right = Math.max(row.right, x2);
+            row.bottom = Math.max(row.bottom, bottom);
+          } else rows.set(key, {left:x1, right:x2, top, bottom});
         }
         for (const mark of MARKS) {
           const index = match[0].indexOf(mark);
@@ -113,7 +123,7 @@ function readWords(body: HTMLElement, box: DOMRect): Words {
       ledges.push(word);
     }
   }
-  return { ledges, letters, thinking };
+  return { ledges, letters, thinking, rows: [...rows.values()].sort((a, b) => a.top - b.top) };
 }
 
 function under(w: World, x: number, y0: number, y1: number, floor: boolean): number | null {
@@ -195,7 +205,8 @@ function drawFig(c: CanvasRenderingContext2D, f: Fig, ink: string, muse: string)
     c.moveTo(6, -14); c.lineTo(9, -14);
     c.stroke();
   }
-  const {x, y} = drawMuse(c, p, front, f.hue ? ink : f.color ?? '#f2f2f7', muse);
+  const supportingMuse = muse === 'monster' ? 'block' : 'monster';
+  const {x, y} = drawMuse(c, p, front, f.hue ? supportingMuse : muse);
   if (f.sword != null) {
     const dx = Math.sin(f.sword), dy = -Math.cos(f.sword);
     c.strokeStyle = ink;
@@ -999,6 +1010,7 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
     letters: emptyLetters(), figs: [], balls: [], draw: [], t: 0,
   };
   let ink = '', accent = '', raf = 0, last = 0, measured = 0;
+  let rows: TextRow[] | undefined;
   let dead = false, exitTimer: number | undefined;
   let exit: { at: number; moves: Exit[] } | null = null;
 
@@ -1019,6 +1031,7 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
     }
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     const words = readWords(body, box);
+    rows = peekRows(words.rows, w.w, w.h);
     const floor = w.floor;
     w.floor = box.height - 7;
     for (const f of w.figs) {
@@ -1046,6 +1059,7 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
   const actRoom = (key: string) => {
     const act = Object.prototype.hasOwnProperty.call(allActs, key) ? allActs[key] : undefined;
     if (!act) return undefined;
+    if (key === 'peek') return rows ? {left:0, top:0, width:w.w, height:w.h} : undefined;
     if (key === 'gym' && w.plats.length < 3) return undefined;
     return roomFor(w.w, w.h, w.plats, act.minWidth, act.minHeight);
   };
@@ -1076,7 +1090,7 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
   let fallen = false;
   const slackExit = (['up','side','bow'] as const)[Math.floor(Math.random()*3)];
   const stage = (): ActFrame => ({
-    c, width:room.width, height:room.height, t:w.t, variant, ink, accent,
+    c, width:room.width, height:room.height, t:w.t, variant, ink, accent, skin:museColor(muse), rows,
     ledges:w.plats.map(p => ({ x1:p.x1-room.left,x2:p.x2-room.left,y:p.y-room.top })),
     letters:Object.fromEntries(Object.entries(w.letters).map(([key, points]) =>
       [key,points.map(p=>({x:p.x-room.left,y:p.y-room.top}))])),

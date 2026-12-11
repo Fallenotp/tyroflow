@@ -26,6 +26,13 @@ SCENE_MESSAGES = {
     "barrels": "Open the little bakery\nPick a loaf for dinner\nFind another loaf for breakfast\nPlease take your time please, I can wait.",
     "bop": "Our local bakery is open every day\nBakers Use a little extra flour\nPick a fresh loaf for dinner\nPlease take your time please, I can wait.",
     "swinging": "Our local bakery is open\nStart picking the best bread\nFresh bread is ready soon\nPlease take your time please, I can wait.",
+    "peek": (
+        "Here is how the book swap works.\n\n"
+        "First we find the right book.\n\n"
+        "The app matches people.\n\n"
+        "Both get the meeting details.\n\n"
+        "Please take your time please."
+    ),
 }
 
 

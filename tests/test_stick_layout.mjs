@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { roomFor } from '../app/src/stick-layout.ts';
+import { peekRows, roomFor } from '../app/src/stick-layout.ts';
 
 const text = Array.from({length: 13}, (_, i) => ({x1: 18, x2: 222, y: 20 + 24 * i}));
 assert.deepEqual(roomFor(380, 318, text, 140, 98), {left: 240, top: 0, width: 140, height: 318});
@@ -10,4 +10,9 @@ const room = roomFor(380, 318, crossing, 140, 98);
 assert.equal(room.top, 168);
 assert.equal(room.height, 150);
 assert.deepEqual(roomFor(380, 318, [], 260, 98), {left: 0, top: 0, width: 380, height: 318});
+const rows = Array.from({length: 5}, (_, i) => ({left: 18, right: 222, top: 18 + i * 22, bottom: 34 + i * 22}));
+assert.deepEqual(peekRows(rows, 248, 155), rows);
+assert.equal(peekRows(rows.slice(1), 248, 155), undefined, 'all four beats need their lines');
+assert.equal(peekRows(rows, 232, 155), undefined, 'the side peek needs a right margin');
+assert.equal(peekRows(rows, 248, 145), undefined, 'the inverted pose needs space below the last line');
 console.log('PASS room selection for crowded, narrow, interrupted and empty chats');

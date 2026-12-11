@@ -1,10 +1,12 @@
 import { armToward, drawMuseHand, neutralPose, rig, rotationPivot, type Pose } from './muse-rig';
+import type { TextRow } from './stick-layout';
 
 type Point = { x: number; y: number };
 type Move = Partial<Pose>;
 export type ActFrame = {
   c: CanvasRenderingContext2D;
-  width: number; height: number; t: number; variant: number; ink: string; accent: string;
+  width: number; height: number; t: number; variant: number; ink: string; accent: string; skin: string;
+  rows?: TextRow[];
   ledges: { x1: number; x2: number; y: number }[];
   letters: Record<string, Point[]>;
   actor: (x: number, y: number, pose?: Move, face?: number, angle?: number, scale?: number, color?: string) => void;
@@ -279,7 +281,7 @@ function sit(s: ActFrame) {
     if (up) {
       const wrist = {x: x - 14, y: y - 13 * up};
       line(s, '#f2f2f7', 2.1, x - 14, y, wrist.x, wrist.y);
-      drawMuseHand(c, wrist, {x: x - 14, y}, -1, 'thumb', '#f2f2f7');
+      drawMuseHand(c, wrist, {x: x - 14, y}, -1, 'thumb', s.skin);
     }
   }
 }
@@ -561,20 +563,53 @@ function gym(s: ActFrame) {
 }
 
 function peek(s: ActFrame) {
-  const { t, width: w, height: h, variant: v, c, actor } = s;
-  const step = Math.min(4, Math.floor(t / 1.12)), phase = t / 1.12 - step;
-  const index = [[0, 2, 1, 0, 2], [2, 0, 1, 2, 0], [1, 0, 2, 1, 0]][v][step];
-  const show = Math.sin(pi * phase) ** 2, upside = index === 1;
-  const x = w * [0.22, 0.5, 0.78][index], y = upside ? 18 : h - 22;
-  c.save();
-  c.beginPath();
-  c.rect(0, upside ? y : 0, w, upside ? h - y : y);
-  c.clip();
-  actor(x + (index === 0 ? -1 : 1) * show * 12, upside ? y - 23 + 43 * show : y + 41 - 39 * show,
-    { ...cheer, shL: -1.81 + Math.sin(t * 20), expression: step === 3 ? 'wink' : 'smile' }, 1,
-    upside ? pi : show * (index === 0 ? -0.36 : 0.36));
-  c.restore();
-  for (let i = 0; i < 3; i++) glyph(s, 'HAT'[i], w * [0.22, 0.5, 0.78][i], i === 1 ? 12 : h - 13, 26);
+  const { t, width, height, rows, c, actor } = s;
+  if (!rows) return;
+  const [top, eyes, side, , bottom] = rows;
+  const f = t * 24;
+  const smooth = (start: number, end: number) => {
+    const k = span(f, start, end);
+    return k * k * (3 - 2 * k);
+  };
+  const snap = (start: number, end: number) => 1 - (1 - span(f, start, end)) ** 3;
+  const clip = (left: number, y: number, right: number, base: number) => {
+    c.beginPath(); c.rect(left, y, right - left, base - y); c.clip();
+  };
+  const middle = (row: TextRow, k: number) => lerp(row.left, row.right, k);
+  const scale = 1.16;
+  const headY = rig(neutralPose, false).crown.y * scale;
+  if (f >= 10 && f < 53) {
+    const up = f < 26 ? smooth(10, 26) : f < 50 ? 1 + .045 * Math.sin((f - 26) * .5) : 1 - snap(50, 53);
+    clip(eyes.left, top.bottom, eyes.right, eyes.top);
+    actor(middle(eyes, .5), eyes.top - headY + 7 - up * 8);
+  } else if (f >= 72 && f < 123) {
+    const out = f < 84 ? smooth(72, 84) : f < 96 ? 1 : f < 104 ? 1 - snap(96, 99) * .7
+      : f < 120 ? .3 + snap(104, 106) * .8 : 1.1 * (1 - snap(120, 123));
+    const lean = out * .46;
+    const wrist = armToward(3 + out * 6.6, 4.8 - out * 2.5);
+    clip(side.right, eyes.bottom, width, side.bottom);
+    actor(side.right - 9 + out * 2, side.top - headY - 1,
+      {lean, lumbar:lean * .4, thoracic:lean * .5, cervical:-lean * .35,
+        shR:wrist.shoulder, elR:wrist.elbow});
+  } else if (f >= 140 && f < 191) {
+    const drop = f < 150 ? smooth(140, 150) : 1 - snap(188, 191);
+    const hang = {...neutralPose, shL: -2.8, elL: .48, shR: 2.25, elR: .66};
+    const swing = f >= 150 && f < 188 ? Math.sin((f - 140) * .32) * .12 : 0;
+    clip(bottom.left, bottom.bottom, bottom.right, height);
+    actor(middle(bottom, .5), bottom.bottom + headY + 2 * rotationPivot(hang) - 12 + drop * 32,
+      hang, 1, pi + swing);
+  } else if (f >= 214 && f < 252) {
+    const x = middle(top, .35), wave = Math.sin((f - 222) * .9);
+    clip(top.left, 0, top.right, top.top);
+    if (f < 242) {
+      const up = f < 222 ? snap(214, 222) : 1 - smooth(236, 242);
+      actor(x, top.top - headY + 9 - up * 19,
+        {shR:2.25 + wave * .18, elR:.64, handR:'open'}, 0);
+    } else {
+      const wrist = {x:x + 9 + wave * 1.3, y:top.top - 2 + smooth(246, 252) * 10};
+      drawMuseHand(c, wrist, wrist, 1, 'open', s.skin);
+    }
+  }
 }
 
 function boxing(s: ActFrame) {
@@ -687,7 +722,7 @@ const catalog = {
   plank: act(plank, 7, 3, 182, 105, 'pair', 'run', [1, 2]),
   skateboard: act(skateboard, 6.15, 3, 194, 102, 'ride', 'jump', [0, 1, 2]),
   gym: act(gym, 7.1, 3, 160, 161, 'pair', 'run'),
-  peek: act(peek, 5.6, 3, 129, 96, 'chase', 'wire', [0, 1, 2]),
+  peek: act(peek, 260 / 24, 1, 86, 134, 'drop', 'wire'),
   boxing: act(boxing, 6.82, 5, 170, 93, 'pair', 'run'),
   ballet: act(ballet, 5.82, 3, 160, 103, 'chase', 'jump', [0, 1, 2]),
   twist: act(twist, 5.85, 3, 135, 80, 'pair', 'run', [0, 1, 2]),

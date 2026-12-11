@@ -8,6 +8,10 @@ registerHooks({ resolve(specifier, context, next) {
 const { acts, durations, previewVariants, drawSlackExit } = await import('../app/src/stick-acts.ts');
 const { neutralPose, rig, rotationPivot } = await import('../app/src/muse-rig.ts');
 
+function bend({ start, joint, end }) {
+  return (joint.x - start.x) * (end.y - joint.y) - (joint.y - start.y) * (end.x - joint.x);
+}
+
 const names = 'bow ape dynamite soccer broom vault sit mower paint slackline plank skateboard gym peek boxing ballet twist'.split(' ');
 assert.deepEqual(Object.keys(acts).sort(), names.sort());
 assert.ok(previewVariants.sit.includes(0));
@@ -29,10 +33,16 @@ function frame(name, variant, t, size = 1, exit) {
   });
   const actor = (x, y, pose = {}, ...rest) => {
     record('actor', x, y, ...Object.values(pose), ...rest);
-    actors.push({ x, y, pose });
+    if (rest[0] !== 0) {
+      const { legs, arms } = rig({ ...neutralPose, ...pose }, false);
+      assert.ok(legs.every(leg => bend(leg) >= -1e-8), `${name} knee direction at ${t}s`);
+      assert.ok(arms.every(arm => bend(arm) <= 1e-8), `${name} elbow direction at ${t}s`);
+    }
+    actors.push({ x, y, pose, angle: rest[1] });
   };
   const letters = size === 1 ? {} : { T: [{x: 9, y: 12}, {x: 51, y: 18}], i: [{x: 20, y: 35}] };
-  const scene = {c, width, height, t, variant, ink: '#333', accent: '#07b', ledges: [], letters, actor};
+  const rows = Array.from({length: 5}, (_, i) => ({left: 12, right: width - 26, top: 20 + i * 22, bottom: 34 + i * 22}));
+  const scene = {c, width, height, t, variant, ink: '#333', accent: '#07b', skin: '#78c85a', ledges: [], letters, actor, rows};
   if (exit) drawSlackExit(scene, ...exit);
   else acts[name].draw(scene);
   assert.equal(depth, 0, name + ' must restore canvas state');
@@ -41,7 +51,7 @@ function frame(name, variant, t, size = 1, exit) {
 
 let total = 0;
 for (const name of names) {
-  const count = ['mower','slackline','boxing'].includes(name) ? 5 : 3;
+  const count = name === 'peek' ? 1 : ['mower','slackline','boxing'].includes(name) ? 5 : 3;
   assert.equal(acts[name].variants, count, name);
   assert.ok(durations[name] > 0, name);
   for (const size of [1, 2.2]) {
@@ -72,7 +82,18 @@ assert.ok(printed('broom', 0, 2.1).includes('Thinking'));
 assert.ok(frame('bow', 0, 4.4).actors[0].y > acts.bow.minHeight);
 assert.ok(frame('soccer', 0, 4.2).actors[0].pose.lean > 1);
 assert.ok(frame('paint', 0, 3.33).actors[0].pose.expression === 'shock');
-assert.equal(frame('peek', 0, 2.7).shapes.find(s => s[0] === 'actor').at(-1), Math.PI);
+const peekFrame = f => frame('peek', 0, f / 24);
+assert.deepEqual(previewVariants.peek, []);
+assert.equal(durations.peek, 260 / 24);
+for (const f of [9, 63, 130, 204, 252]) assert.equal(peekFrame(f).actors.length, 0);
+assert.ok(peekFrame(27).actors[0].y < peekFrame(12).actors[0].y, 'the eyes slowly rise');
+assert.ok(peekFrame(51).actors[0].y > peekFrame(27).actors[0].y, 'quick duck');
+assert.ok(peekFrame(90).actors[0].pose.lean > peekFrame(100).actors[0].pose.lean, 'looks away');
+assert.ok(peekFrame(112).actors[0].pose.lean > peekFrame(90).actors[0].pose.lean, 'double-take leans farther');
+assert.ok(Math.abs(peekFrame(160).actors[0].angle - Math.PI) < .2, 'upside-down swing');
+assert.equal(peekFrame(223).actors[0].pose.handR, 'open');
+assert.equal(peekFrame(244).actors.length, 0, 'only the hand waves again');
+assert.ok(peekFrame(244).shapes.some(s => s[0] === 'ellipse'), 'the last wave is drawn');
 assert.equal(frame('gym', 0, 2.4).actors.length, 3);
 // At each end of the press, the hands should meet the bar, including on the lowest lift.
 for (const time of [1.17, 1.64, 2.11]) {

@@ -1,4 +1,4 @@
-import { head, type Expression } from './muses';
+import { head, museColor, type Expression } from './muses';
 
 type Point = { x: number; y: number };
 type Hand = 'point' | 'thumb' | 'open' | 'peace' | 'fist';
@@ -169,14 +169,16 @@ export function drawMuseHand(c: CanvasRenderingContext2D, end: Point, joint: Poi
   c.restore();
 }
 
-export function drawMuse(c: CanvasRenderingContext2D, p: Pose, front: boolean, ink: string, muse: string) {
+export function drawMuse(c: CanvasRenderingContext2D, p: Pose, front: boolean, muse: string) {
   const {hip, back, shoulders, neck, crown, toes, arms, legs} = rig(p, front);
-  const far = `color-mix(in srgb, ${ink} 58%, #272736)`;
+  const ink = museColor(muse);
+  const far = `color-mix(in srgb, ${ink} 62%, black)`;
+  const pale = muse === 'round' || muse === 'astronaut';
   c.lineCap = 'round';
   c.lineJoin = 'round';
   const limb = ({start, joint, end}: Limb, thickness: number, color: string) => {
     const bend = { x: 1.15 * joint.x - .075 * (start.x + end.x), y: 1.15 * joint.y - .075 * (start.y + end.y) };
-    if (ink === '#f2f2f7') path(c, [start, bend, end], thickness + .6, '#535867');
+    if (pale) path(c, [start, bend, end], thickness + .6, '#535867');
     path(c, [start, bend, end], thickness, color);
   };
   const leg = (index: number, color: string) => {
@@ -186,7 +188,7 @@ export function drawMuse(c: CanvasRenderingContext2D, p: Pose, front: boolean, i
     c.translate(end.x, end.y);
     if (!front) c.rotate(toes);
     const x = front ? (index ? .8 : -.8) : 1.2;
-    if (ink === '#f2f2f7') oval(c, x, toes * .24, 2.88, 1.79, '#535867');
+    if (pale) oval(c, x, toes * .24, 2.88, 1.79, '#535867');
     oval(c, x, toes * .24, 2.6, 1.49, color);
     c.restore();
   };
@@ -197,7 +199,7 @@ export function drawMuse(c: CanvasRenderingContext2D, p: Pose, front: boolean, i
   };
   leg(0, front ? ink : far);
   arm(0, front ? ink : far);
-  if (ink === '#f2f2f7') path(c, [hip, back, shoulders, neck], width * 1.1 + .6, '#535867');
+  if (pale) path(c, [hip, back, shoulders, neck], width * 1.1 + .6, '#535867');
   path(c, [hip, back, shoulders, neck], width * 1.1, ink);
   if (front) {
     path(c, [arms[0].start, arms[1].start], width, ink);

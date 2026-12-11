@@ -1,5 +1,19 @@
 type Ledge = { x1: number; x2: number; y: number };
 export type ActRoom = { left: number; top: number; width: number; height: number };
+export type TextRow = { left: number; right: number; top: number; bottom: number };
+
+export function peekRows(rows: TextRow[], width: number, height: number) {
+  for (let i = 0; i + 4 < rows.length; i++) {
+    const take = rows.slice(i, i + 5);
+    const [top, eyes, side, , bottom] = take;
+    const above = rows[i - 1]?.bottom ?? 0;
+    const below = rows[i + 5]?.top ?? height;
+    if (top.top - above < 14 || eyes.top - top.bottom < 5 || width - side.right < 18
+        || below - bottom.bottom < 29) continue;
+    if (take.every((row, index) => row.right - row.left >= 48
+        && (!index || row.top >= take[index - 1].bottom))) return take;
+  }
+}
 
 export function roomFor(width: number, height: number, ledges: Ledge[], minWidth: number, minHeight: number): ActRoom | undefined {
   if (width < minWidth || height < minHeight) return;
