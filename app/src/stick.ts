@@ -1,5 +1,5 @@
 import { muses, variantFor } from './muses';
-import { drawMuse, jumpPose, neutralPose, rotationPivot, type Pose } from './muse-rig';
+import { drawMuse, jumpPose, jumpPoseAt, neutralPose, rotationPivot, type Pose } from './muse-rig';
 import { acts, durations, drawSlackExit, previewVariants, type ActFrame } from './stick-acts';
 import { wordActs } from './word-acts';
 import { roomFor } from './stick-layout';
@@ -793,7 +793,7 @@ function* barrels(w: World, levels: Plat[]): Script {
       runner.held = true;
       yield* animate(0.54, (k) => {
         runner.y = y - 31 * Math.sin(Math.PI * k);
-        runner.pose = jumpPose('air', k);
+        runner.pose = jumpPoseAt(k);
       });
     } else {
       yield* animate(0.39, (k) => {
@@ -852,7 +852,7 @@ function* bop(w: World, { ledge, letter, mark, door }: NonNullable<ReturnType<ty
     yield* animate(0.52, (k) => {
       f.x = mix(letter.x - 22, letter.x + 9, k);
       f.y = ledge.y - 32 * Math.sin(Math.PI * k);
-      f.pose = jumpPose('air', k);
+      f.pose = jumpPoseAt(k);
       shell.x = mix(letter.x, ledge.x1 - 26, k);
       shell.y = ledge.y - shell.r + Math.max(0, ledge.x1 - shell.x);
     });

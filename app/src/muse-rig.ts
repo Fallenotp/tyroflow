@@ -91,6 +91,16 @@ export function jumpPose(phase: 'wind' | 'push' | 'air' | 'land', progress: numb
   };
 }
 
+// Scene jumps that use a fixed animation arc keep the guide's 8-frame wind-up,
+// 4-frame push, straight flight, and 8-frame landing within their existing timing.
+export function jumpPoseAt(progress: number): Pose {
+  const frame = clamp(progress, 0, 1) * 32;
+  if (frame < 8) return jumpPose('wind', frame / 8);
+  if (frame < 12) return jumpPose('push', (frame - 8) / 4);
+  if (frame < 24) return jumpPose('air', (frame - 12) / 12);
+  return jumpPose('land', (frame - 24) / 8);
+}
+
 const path = (c: CanvasRenderingContext2D, points: Point[], thickness: number, ink: string) => {
   c.beginPath();
   c.moveTo(points[0].x, points[0].y);

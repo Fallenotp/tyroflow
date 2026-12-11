@@ -5,7 +5,7 @@ import { registerHooks } from 'node:module';
 registerHooks({ resolve(specifier, context, next) {
   return next(specifier === './muses' ? './muses.ts' : specifier, context);
 } });
-const { drawMuse, jumpPose, neutralPose, rig } = await import('../app/src/muse-rig.ts');
+const { drawMuse, jumpPose, jumpPoseAt, neutralPose, rig } = await import('../app/src/muse-rig.ts');
 
 const operations = [];
 const canvas = new Proxy({}, {
@@ -36,8 +36,14 @@ for (const p of [push, air]) {
 }
 assert.ok(landing.kneeL > air.kneeL);
 assert.ok(jumpPose('wind', 1).lean > landing.lean);
+const windup = jumpPoseAt(0.16), pushOff = jumpPoseAt(0.31), flight = jumpPoseAt(0.57), touchdown = jumpPoseAt(0.91);
+assert.ok(windup.crouch > 0 && windup.kneeL > 0, 'a scene jump loads before takeoff');
+assert.ok(pushOff.toes > 0 && pushOff.kneeL >= 0, 'a scene jump pushes from the toes');
+assert.equal(flight.kneeL, 0, 'ordinary flight keeps the knees below the hips');
+assert.ok(flight.toes > 0, 'ordinary flight points the toes down');
+assert.ok(touchdown.kneeL > flight.kneeL, 'a scene jump absorbs its landing');
 operations.length = 0;
 drawMuse(canvas, {...neutralPose, handR: 'open'}, true, '#f2f2f7', 'round');
 assert.ok(operations.some(([kind]) => kind === 'bezierCurveTo'), 'bendy limbs');
 assert.ok(operations.some(([kind]) => kind === 'closePath'), 'finger notches');
-console.log('PASS round eyes, spine articulation, joint directions, ordinary jump, and shaped wave');
+console.log('PASS round eyes, spine articulation, joint directions, phased jumps, and shaped wave');
