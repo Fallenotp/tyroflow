@@ -1,0 +1,73 @@
+// Run with node tests/stick_acts_unit.mjs on Node 22.18+.
+import assert from 'node:assert/strict';
+import { acts, durations, previewVariants, drawSlackExit } from '../app/src/stick-acts.ts';
+
+const names = 'bow ape dynamite soccer broom vault sit mower paint slackline plank skateboard gym peek boxing ballet twist'.split(' ');
+assert.deepEqual(Object.keys(acts).sort(), names.sort());
+assert.ok(previewVariants.sit.includes(0));
+assert.deepEqual(previewVariants.skateboard, [0, 1, 2]);
+
+function frame(name, variant, t, size = 1, exit) {
+  const { minWidth, minHeight } = acts[name];
+  const width = minWidth * size, height = minHeight * size;
+  const shapes = [], actors = [];
+  let depth = 0;
+  const record = (...args) => {
+    for (const value of args) {
+      if (typeof value === 'number') assert.ok(Number.isFinite(value), name + ' has nonfinite coordinates');
+    }
+    shapes.push(args);
+  };
+  const c = new Proxy({ globalAlpha: 1, save() { depth++; }, restore() { depth--; } }, {
+    get(target, key) { return target[key] ?? ((...args) => record(key, ...args)); },
+  });
+  const actor = (x, y, pose = {}, ...rest) => {
+    record('actor', x, y, ...Object.values(pose), ...rest);
+    actors.push({ x, y, pose });
+  };
+  const letters = size === 1 ? {} : { T: [{x: 9, y: 12}, {x: 51, y: 18}], i: [{x: 20, y: 35}] };
+  const scene = {c, width, height, t, variant, ink: '#333', accent: '#07b', ledges: [], letters, actor};
+  if (exit) drawSlackExit(scene, ...exit);
+  else acts[name].draw(scene);
+  assert.equal(depth, 0, name + ' must restore canvas state');
+  return {shapes, actors, width, height};
+}
+
+let total = 0;
+for (const name of names) {
+  const count = ['mower','slackline','boxing'].includes(name) ? 5 : 3;
+  assert.equal(acts[name].variants, count, name);
+  assert.ok(durations[name] > 0, name);
+  for (const size of [1, 2.2]) {
+    const takes = new Set();
+    for (let variant = 0; variant < count; variant++) {
+      const sequence = [];
+      for (let i = 0; i < 60; i++) {
+        const {shapes, actors, width, height} = frame(name, variant, durations[name] * i / 60, size);
+        sequence.push(shapes);
+        if (i > 8 && i < 43 && name !== 'peek') {
+          assert.ok(actors.some(({x,y}) => x >= -5 && x <= width + 5 && y >= 0 && y <= height + 20),
+            name + ' v' + variant + ' actor missing at frame ' + i);
+        }
+      }
+      assert.ok(new Set(sequence.map(s => JSON.stringify(s))).size > 22, name + ' should move');
+      assert.equal(frame(name, variant, durations[name], size).shapes.length, 0, name + ' should finish');
+      takes.add(JSON.stringify(sequence));
+      total++;
+    }
+    assert.equal(takes.size, count, name + ' needs distinct choreography');
+  }
+}
+assert.equal(frame('gym', 0, 2.4).actors.length, 3);
+assert.equal(frame('twist', 1, 2).actors.length, 2);
+assert.equal(frame('boxing', 1, 5.2).actors.length, 4);
+assert.ok(frame('sit', 1, 4.2).actors.some(a => a.pose.expression === 'sleep'));
+assert.ok(frame('mower', 4, 5.2).actors.some(a => a.pose.expression === 'wink'));
+assert.ok(frame('plank', 0, 4.9).actors.some(a => a.pose.expression === 'smile'));
+for (const kind of ['up', 'side', 'bow', 'fall']) {
+  const a = frame('slackline', 1, 2.7, 1, [kind, 0]);
+  assert.deepEqual(a.actors, frame('slackline', 1, 2.7).actors, kind + ' starts in place');
+  const b = frame('slackline', 1, 2.7, 1, [kind, 1]);
+  assert.ok(b.actors.every(({x,y}) => x < -10 || x > b.width + 10 || y < -10 || y > b.height + 38), kind);
+}
+process.stdout.write(total + ' scene runs plus four slackline exits passed.\n');

@@ -26,7 +26,9 @@ import { HOW } from './how';
 import { kindOf, kindName, areaOf } from './kinds';
 import { building, PLAYFUL_CHANGE, playful, setPlayful } from './buildup';
 import { startTour, tourSeen, skipTour } from './tour';
-import { startStick, type Stick } from './stick';
+import { startStick } from './stick';
+import { muses } from './muses';
+import { expertBusy, onExpertBusy } from './live';
 import { changeUsage, readUsage, usageDescription } from './usage';
 import { log, useRecord, withEdits, currentState, topOf, planningOf, papersOf } from './record';
 import { useSurface, applyOp } from './live';
@@ -231,40 +233,52 @@ function ChatTitle({ p, name }: { p: { kind: 'box' | 'line' | 'text'; id: string
 // What shows while the AI is working: the word with a light passing through it, a phrase that keeps changing, and how long it has been.
 export const WAIT_PHRASES = ['Hold on, bro', 'Hold my beer', 'Cooking', 'Let me cook', 'One sec, locking in', 'Brewing something', 'Doing the math', 'Connecting the dots', 'On it like a bonnet', 'Putting my thinking cap on', 'Give me a minute here', 'Working my magic', 'Loading the good stuff', 'Almost got it', 'Chewing on that', 'Rolling up my sleeves', 'Trust the process', 'Big brain time', 'Stirring the pot', 'Hang tight'];
 function Waiting() {
-  const here = useRef<HTMLSpanElement>(null);
+  const pick = (not = -1) => { let i = Math.floor(Math.random() * WAIT_PHRASES.length); if (i === not) i = (i + 1) % WAIT_PHRASES.length; return i; };
+  const [i, setI] = useState(() => pick()); const [secs, setSecs] = useState(0);
+  useEffect(() => { const t0 = Date.now(); const tick = setInterval(() => setSecs(Math.floor((Date.now() - t0) / 1000)), 500); const turn = setInterval(() => setI((x) => pick(x)), 4000); return () => { clearInterval(tick); clearInterval(turn); }; }, []);
+  return (<span className="waiting"><span className={`wait-word${playful() ? ' ball' : ''}`} data-testid="wait-word" aria-label="Thinking">{'Thinking....'.split('').map((c, k) => <i key={k} style={{ ['--i' as any]: k }}>{c}</i>)}</span><span className="wait-line" data-testid="wait-line">{WAIT_PHRASES[i]} · <span data-testid="wait-time">{secs}s</span></span></span>);
+}
+
+// Steps always come in one at a time as the plan is drawn. This switch adds the playful part: a different entrance for each.
+function MuseSettings() {
+  const [head, setHead] = useState(() => lsGet('tyroflow.muse', 'round'));
+  const [enabled, setEnabled] = useState(() => lsGet('tyroflow.acts', '1') !== '0');
+  return <>
+    <Toggle testid="set-acts" on={enabled} name="Show a muse during longer waits"
+      note="The little figure leaves when an answer starts. Flick it away to skip this visit."
+      set={(value) => {
+        setEnabled(value);
+        lsSet('tyroflow.acts', value ? '1' : '0');
+        window.dispatchEvent(new Event(PLAYFUL_CHANGE));
+      }} />
+    <label><span>Pick your muse</span><select value={head} data-testid="set-muse"
+      onChange={(e) => { setHead(e.target.value); lsSet('tyroflow.muse', e.target.value); }}>
+      {Object.entries(muses).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+    </select></label>
+  </>;
+}
+
+function useWaitingMuse(visible: boolean) {
+  const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const body = here.current?.closest<HTMLElement>('.chat-body');
-    const allowed = () => playful() && !reduced.matches;
-    if (!body || !allowed()) return;
-    let stage: Stick | null = null;
-    const timer = window.setTimeout(() => {
-      if (allowed()) stage = startStick(body, lsGet('tyroflow.stick', ''));
-    }, 700);
-    const stopIfCalm = () => {
-      if (allowed()) return;
-      clearTimeout(timer);
-      stage?.stop();
-      stage = null;
-    };
+    const allowed = () => playful() && !reduced.matches && lsGet('tyroflow.acts', '1') !== '0';
+    if (!visible || !body.current || !allowed()) return;
+    const stage = startStick(body.current, lsGet('tyroflow.stick', ''), lsGet('tyroflow.muse', 'round'));
+    const stopIfCalm = () => { if (!allowed()) stage?.stop(); };
     reduced.addEventListener('change', stopIfCalm);
     window.addEventListener(PLAYFUL_CHANGE, stopIfCalm);
     window.addEventListener('storage', stopIfCalm);
     return () => {
-      clearTimeout(timer);
       reduced.removeEventListener('change', stopIfCalm);
       window.removeEventListener(PLAYFUL_CHANGE, stopIfCalm);
       window.removeEventListener('storage', stopIfCalm);
       if (allowed()) stage?.leave(); else stage?.stop();
     };
-  }, []);
-  const pick = (not = -1) => { let i = Math.floor(Math.random() * WAIT_PHRASES.length); if (i === not) i = (i + 1) % WAIT_PHRASES.length; return i; };
-  const [i, setI] = useState(() => pick()); const [secs, setSecs] = useState(0);
-  useEffect(() => { const t0 = Date.now(); const tick = setInterval(() => setSecs(Math.floor((Date.now() - t0) / 1000)), 500); const turn = setInterval(() => setI((x) => pick(x)), 4000); return () => { clearInterval(tick); clearInterval(turn); }; }, []);
-  return (<span className="waiting" ref={here}><span className={`wait-word${playful() ? ' ball' : ''}`} data-testid="wait-word" aria-label="Thinking">{'Thinking....'.split('').map((c, k) => <i key={k} style={{ ['--i' as any]: k }}>{c}</i>)}</span><span className="wait-line" data-testid="wait-line">{WAIT_PHRASES[i]} · <span data-testid="wait-time">{secs}s</span></span></span>);
+  }, [visible]);
+  return body;
 }
 
-// Steps always come in one at a time as the plan is drawn. This switch adds the playful part: a different entrance for each.
 function PlayfulSwitch() {
   const [on, setOn] = useState(() => playful());
   return <Toggle testid="set-playful" on={on} set={(v) => { setPlayful(v); setOn(v); }} name="Playful motion" note="On: each new step arrives its own way (drops in, slides, grows, flips). Off: steps still appear one at a time with their names written out and their lines drawn, just calmly." />;
@@ -442,8 +456,11 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
     look(); const t = setInterval(look, 600); addEventListener('resize', look);
     return () => { clearInterval(t); removeEventListener('resize', look); document.body.classList.remove('has-talk', 'has-mic', 'talk-up'); };
   }, [afloat, !!mic]);
+  const [expert, setExpert] = useState(expertBusy);
+  useEffect(() => onExpertBusy(() => setExpert(expertBusy())), []);
   const [acting, setActing] = useState(false);
   const [stream, setStream] = useState('');
+  const chatBody = useWaitingMuse(!stream && (!!expert || (busy && acting)));
   const p = rec.pointer;
   const about = p ? `${p.kind}:${p.id}` : 'plan';
   const shown = rec.chat.filter((m) => m.about === about);
@@ -474,7 +491,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
     const sending = given ? null : pic; const sent = given ? null : doc;
     const source = imported || (sent && { name: sent.name, text: sent.text });
     const message = (given ?? text).trim() || (sending ? 'Look at this picture.' : sent ? 'Read this file.' : ''); if (!message || busy || !ready) return;
-    setText(''); setPic(null); setDoc(null); setBusy(true);
+    setText(''); setPic(null); setDoc(null); setActing(generated); setBusy(true);
     log('chat.msg', { who: 'you', text: imported ? `${message}\n\n${imported.text}` : message, about, ...(generated ? { generated: true } : {}), ...(sending ? { pic: sending.thumb } : {}), ...(sent ? { doc: { name: sent.name, chars: Math.min(sent.chars, DOC_MAX) } } : {}) });
     // Every message starts a fresh AI session and is handed the plan as it is now, plus the last few things said.
     // (A carried-on session keeps the instructions it started with: measured, it went on working from the first
@@ -731,7 +748,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   return (
     <div className="sidepane" data-testid="chat">
       <ChatTitle p={p} name={p?.kind === 'box' ? (rec.edits[p.id]?.name || p.label || '') : ''} />
-      <div className="sidepane-body chat-body">
+      <div ref={chatBody} className="sidepane-body chat-body">
         {!ask && info.latest && hideNew !== info.latest && (
           <p className="update-strip" data-testid="update-strip">A newer Tyroflow is out ({info.latest}). {info.repo ? <a href={`https://github.com/${info.repo}`} target="_blank" rel="noreferrer">Get it</a> : 'Download it again from where you got it.'} Your plans are kept.
             <button aria-label="Hide this" data-testid="update-hide" onClick={() => { setHideNew(info.latest); try { localStorage.setItem('tyroflow.update.hide', info.latest); } catch {} }}><X size={12} strokeWidth={2} /></button></p>
@@ -835,6 +852,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
                 </div></section>}
                 <section id="set-look"><h3>Look and text</h3><div className="set-card">
                   <PlayfulSwitch />
+                  <MuseSettings />
                   <label><span>The tour<em>A one-minute walk round the screen, with a few choices to make on the way.</em></span><button type="button" className="set-btn" data-testid="set-tour" onClick={() => { setShowSet(false); setTimeout(() => startTour(), 250); }}>Take the tour</button></label>
                   <label><span>Theme</span><span className="seg" role="group" aria-label="Theme">{(['system', 'light', 'dark'] as const).map((t) => <button key={t} type="button" data-testid={`theme-${t}`} aria-pressed={themeNow === t} className={themeNow === t ? 'on' : ''} onClick={() => setThemeChoice(t)}>{t === 'system' ? 'Device' : t === 'light' ? 'Light' : 'Dark'}</button>)}</span></label>
                   <label><span>Text size</span><span className="size-row"><i>A</i><input type="range" min="0.8" max="1.5" step="0.05" value={look.size} data-testid="text-size" aria-label="Text size" onChange={(e) => setTextLook({ size: Number(e.target.value) })} /><b>A</b></span></label>

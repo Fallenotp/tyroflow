@@ -17,6 +17,11 @@ ROUTINES = (
     "rappel", "juggle", "moonwalk", "backflips", "bike", "basketball",
     "parkour", "tag", "swords", "judo", "barrels", "bop", "swinging",
 )
+AVAILABLE = ROUTINES + tuple(
+    "dog fish vacuum uphill mime kungfu wire boulder plane shooter hero family "
+    "bow ape dynamite soccer broom vault sit mower paint slackline plank skateboard "
+    "gym peek boxing ballet twist".split()
+)
 SCENE_MESSAGES = {
     "barrels": "Open the little bakery\nPick a loaf for dinner\nFind another loaf for breakfast\nPlease take your time please, I can wait.",
     "bop": "Our local bakery is open every day\nBakers Use a little extra flour\nPick a fresh loaf for dinner\nPlease take your time please, I can wait.",
@@ -104,7 +109,7 @@ def main() -> None:
 
         send_wait(page)
         expect(stage).to_have_count(1)
-        assert stage.get_attribute("data-routine") in ROUTINES
+        assert stage.get_attribute("data-routine") in AVAILABLE
         expect(stage).to_have_css("pointer-events", "none")
         message = page.get_by_test_id("msg-you").last
         message.evaluate("""e => {
@@ -132,7 +137,7 @@ def main() -> None:
 
         send_wait(page, "constructor")
         expect(stage).to_have_count(1)
-        assert stage.get_attribute("data-routine") in ROUTINES
+        assert stage.get_attribute("data-routine") in AVAILABLE
         set_playful(page, False)
         expect(stage).to_have_count(0, timeout=1000)
         expect(page.get_by_test_id("wait-word")).to_be_visible()
