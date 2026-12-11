@@ -16,6 +16,8 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
+      - name: Let git skip a file name Windows cannot store
+        run: git config --global core.protectNTFS false
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.ref }}
