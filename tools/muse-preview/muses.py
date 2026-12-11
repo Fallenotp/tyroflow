@@ -29,10 +29,10 @@ def head(kind,hx,ny,k):
         R(hx-5.8*k,cy-4.6*k,hx+5.8*k,cy+4.8*k,3.2*k,C); eyes(hx,cy-0.8*k,k,2.4,(250,250,250),1.3); eyes(hx,cy-0.6*k,k,2.4,(14,14,18),0.6)
         d.polygon(P([(hx-2.4*k,cy+2*k),(hx+2.4*k,cy+2*k),(hx+1.2*k,cy+3.6*k),(hx,cy+2.4*k),(hx-1.2*k,cy+3.6*k)]),fill=(250,250,250))
     elif kind=="astro":
-        E(hx,cy,6.2*k,6.0*k,(236,238,244)); R(hx-4.4*k,cy-3.2*k,hx+4.4*k,cy+2.6*k,2.6*k,(26,40,70)); line([(hx-3*k,cy-1.8*k),(hx-1.2*k,cy-2.4*k)],0.5*k,(120,170,255)); eyes(hx,cy,k,1.9,(250,250,250),0.7)
-        line([(hx+5.4*k,cy-3.4*k),(hx+7*k,cy-6.4*k)],0.5*k,(236,238,244)); E(hx+7*k,cy-6.8*k,0.9*k,0.9*k,(255,90,80))
+        E(hx,cy,6.2*k,6.0*k,(222,230,244)); R(hx-4.4*k,cy-3.2*k,hx+4.4*k,cy+2.6*k,2.6*k,(26,40,70)); line([(hx-3*k,cy-1.8*k),(hx-1.2*k,cy-2.4*k)],0.5*k,(120,170,255)); eyes(hx,cy,k,1.9,(250,250,250),0.7)
+        line([(hx+5.4*k,cy-3.4*k),(hx+7*k,cy-6.4*k)],0.5*k,(222,230,244)); E(hx+7*k,cy-6.8*k,0.9*k,0.9*k,(255,90,80))
     elif kind=="ninja":
-        E(hx,cy,5.6*k,5.4*k,(40,44,58)); R(hx-4.8*k,cy-2.2*k,hx+4.8*k,cy+0.6*k,1.3*k,(236,206,176)); eyes(hx,cy-0.8*k,k,2.1,(14,14,18),0.75)
+        E(hx,cy,5.6*k,5.4*k,(58,64,86)); R(hx-4.8*k,cy-2.2*k,hx+4.8*k,cy+0.6*k,1.3*k,(236,206,176)); eyes(hx,cy-0.8*k,k,2.1,(14,14,18),0.75)
         d.polygon(P([(hx+4.6*k,cy-3*k),(hx+9.4*k,cy-5.6*k),(hx+8*k,cy-2.6*k)]),fill=(214,60,60)); d.polygon(P([(hx+4.6*k,cy-2.6*k),(hx+9.8*k,cy-1.4*k),(hx+7.6*k,cy+0.2*k)]),fill=(214,60,60)); R(hx-5.5*k,cy-3.6*k,hx+5.5*k,cy-2.3*k,0.5*k,(214,60,60))
     elif kind=="owl":
         B=(176,128,84); d.polygon(P([(hx-5.4*k,cy-3*k),(hx-5.8*k,cy-7.2*k),(hx-2*k,cy-4.6*k)]),fill=B); d.polygon(P([(hx+5.4*k,cy-3*k),(hx+5.8*k,cy-7.2*k),(hx+2*k,cy-4.6*k)]),fill=B)
@@ -48,6 +48,19 @@ def head(kind,hx,ny,k):
         Pp=(120,96,220); d.polygon(P([(hx-6.6*k,cy-2.4*k),(hx+6.6*k,cy-2.4*k),(hx+1.4*k,cy-12*k)]),fill=Pp); R(hx-7.8*k,cy-3.2*k,hx+7.8*k,cy-1.6*k,0.8*k,Pp); E(hx+0.6*k,cy-6.4*k,0.9*k,0.9*k,(250,214,70))
         E(hx,cy+0.6*k,4.8*k,4.4*k,(236,206,176)); eyes(hx,cy-0.2*k,k,2.0,(14,14,18),0.75); d.polygon(P([(hx-4.6*k,cy+1.6*k),(hx+4.6*k,cy+1.6*k),(hx,cy+9*k)]),fill=(244,244,248))
 
+def _ringed(x0,y0,x1,y1,r,fill,out,w):
+    R(x0-w/2,y0-w/2,x1+w/2,y1+w/2,r+w/2,out); R(x0+w/2,y0+w/2,x1-w/2,y1-w/2,max(r-w/2,0.1),fill)
+def head2(kind,hx,ny,k):
+    cy=ny-5*k; ow=0.9*k
+    if kind=="block":
+        _ringed(hx-6.5*k,cy-4.6*k,hx+6.5*k,cy+4.6*k,2.6*k,(22,34,52),(52,152,255),ow); eyes(hx,cy-0.4*k,k,2.4,(232,232,236),0.9)
+    elif kind=="bot":
+        V=(196,120,255); _ringed(hx-6*k,cy-4*k,hx+6*k,cy+4.4*k,1.6*k,(44,26,52),V,ow)
+        line([(hx,cy-4*k),(hx,cy-7*k)],0.6*k,V); E(hx,cy-7.3*k,1.1*k,1.1*k,V)
+        R(hx-4*k,cy-1.6*k,hx+4*k,cy+0.8*k,1.2*k,V); eyes(hx,cy-0.4*k,k,2.0,(44,26,52),0.7)
+
 def draw_head(c, kind, center, R_):
     """center and radius of the plain head; the muse head is drawn in the same place and size."""
-    global _c; _c = c; k = R_ / 5.6; head(kind, center[0], center[1] + 5.2 * k, k)
+    global _c; _c = c; k = R_ / 5.6
+    if kind in ("block","bot"): head2(kind, center[0], center[1] + 5 * k, k)
+    else: head(kind, center[0], center[1] + 5.2 * k, k)
