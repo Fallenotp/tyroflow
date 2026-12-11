@@ -91,8 +91,9 @@ Hands are round mittens. They become a shaped hand only when the gesture is the 
 - It is drawn bigger than the mitten, so it reads at the real size in the chat.
 - The fingers come out of a rounded palm. A finger is short, thick and round-tipped, never a thin line sticking out of a ball.
 - A gesture aimed at the viewer (thumbs up, wave, wink, salute) is drawn with the figure turned to face the screen, standing straight.
-- Thumbs up: a closed fist with the curled fingers showing as short lines, and the thumb rising from the inside edge, about as long as the fist is tall. A single straight digit on a round ball reads as a raised finger, not a thumbs up.
-- Pointing: the arm comes straight out from the shoulder, not from the head, at shoulder height or above, with the elbow straight. Only the index finger is out, in line with the arm.
+- Thumbs up: the fist is seen from the side. The four curled fingers are stacked rolls, the index on top and largest, each one tucked under the one above and a little smaller, down to the little finger. They stick out on the palm side, toward the middle of the body. The thumb rises from the top of the fist, thick and round-tipped, about as long as the fist is tall.
+- Pointing: a small palm, the index finger straight out from its top in line with the arm, the other three fingers curled under it as small rolls, and the thumb tucked across them. The thumb never lies along the top pointing forward, which turns it into a finger gun.
+- Flat white parts that overlap get a thin dark edge, so each finger reads on its own.
 - Elbows hang down by gravity unless the pose needs them elsewhere.
 
 ## 8. Checklist before a sample goes to the owner
