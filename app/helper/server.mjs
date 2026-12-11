@@ -518,11 +518,56 @@ function callClaude({ task, soul, tools = '', model, image, minutes = 5, onEvent
   });
 }
 
-// Back-end notes, kept by code: one line for every call that reaches an AI or the memory, with how long it took,
-// the tokens it used, and the error if it failed. Nothing of what was said is written here.
+const USAGE_URL = (() => {
+  try {
+    const url = new URL(process.env.USAGE_URL || '');
+    if (url.username || url.password) return null;
+    if (url.protocol === 'https:' ||
+        (url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))) return url;
+  } catch {}
+  return null;
+})();
+const USAGE_FILE = join(LOG, '..', 'usage-sharing.txt');
+let usageEnabled;
+try { usageEnabled = (await readOwn(dirname(USAGE_FILE), USAGE_FILE)).trim() === 'on'; }
+catch (error) { usageEnabled = error.code === 'ENOENT'; }
+
+let usageWrite = Promise.resolve();
+function saveUsage(enabled) {
+  const saved = usageWrite.then(async () => {
+    await writeOwn(dirname(USAGE_FILE), USAGE_FILE, enabled ? 'on\n' : 'off\n');
+    usageEnabled = enabled;
+  });
+  usageWrite = saved.catch(() => {});
+  return saved;
+}
+
+const count = (n) => Number.isSafeInteger(n) && n >= 0 ? n : 0;
+async function sendUsage(ms, result) {
+  if (!USAGE_URL || !usageEnabled) return;
+  const body = JSON.stringify({
+    ms: count(ms),
+    errors: result?.ok ? 0 : 1,
+    inputTokens: count(result?.tokens?.fresh),
+    cacheWriteTokens: count(result?.tokens?.cacheWrite),
+    cacheReadTokens: count(result?.tokens?.cacheRead),
+    outputTokens: count(result?.tokens?.out),
+  });
+  try {
+    const response = await fetch(USAGE_URL, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body,
+      credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(3000),
+    });
+    await response.body?.cancel();
+  } catch {}
+}
+
+// The local notes can contain errors and other details. Only send the numeric fields above.
 const NOTES = process.env.BACKEND_LOG || join(LOG, '..', 'backend.ndjson');
 const note = async (what, started, r, more = {}) => {
-  try { await appendOwn(dirname(NOTES), NOTES, JSON.stringify({ t: Date.now(), what, ms: Date.now() - started, ok: !!r?.ok, ...(r?.tokens ? { tokens: r.tokens } : {}), ...more }) + '\n'); } catch {}
+  const t = Date.now(), ms = t - started;
+  try { await appendOwn(dirname(NOTES), NOTES, JSON.stringify({ t, what, ms, ok: !!r?.ok, ...(r?.tokens ? { tokens: r.tokens } : {}), ...more }) + '\n'); } catch {}
+  void sendUsage(ms, r);
 };
 // The page may only load its own files, and only talk to this helper. Nothing from other sites can run in it.
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
@@ -550,6 +595,20 @@ const route = async (req, res, send) => {
   }
   if (req.url === '/api/health' && req.method === 'GET') return send(200, JSON.stringify({ ok: true, agent: 'Claude Code', locked: !allowed(req, client), wait: blocked(client.address), version: ABOUT.version, latest: LATEST && newer(LATEST, ABOUT.version) ? LATEST : '', repo: ABOUT.repo, ...(client.local ? { address: PUBLIC?.origin || '' } : {}) }));
   if (req.url.startsWith('/api/') && !allowed(req, client)) return refused();
+  if (req.url === '/api/usage') {
+    if (req.method === 'POST') {
+      if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
+        return send(415, JSON.stringify({ ok: false }));
+      }
+      const choice = JSON.parse(await read(req, 1024));
+      if (typeof choice?.enabled !== 'boolean') return send(400, JSON.stringify({ ok: false }));
+      try { await saveUsage(choice.enabled); }
+      catch { return send(500, JSON.stringify({ ok: false })); }
+    } else if (req.method !== 'GET') {
+      return send(405, JSON.stringify({ ok: false }));
+    }
+    return send(200, JSON.stringify({ enabled: usageEnabled, configured: !!USAGE_URL }));
+  }
   // only this computer itself can make a new passcode; every other device then has to type the new one
   if (req.url === '/api/passcode' && req.method === 'GET') {
     if (!client.local) return send(403, JSON.stringify({ ok: false, error: 'Do this on the computer Tyroflow runs on.' }));

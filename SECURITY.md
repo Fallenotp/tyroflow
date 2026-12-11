@@ -21,6 +21,26 @@
 - Tyroflow checks a small public file for a newer version once a day. It sends no usage reports. The local backend log keeps operational counts and timings and omits raw provider errors.
 - Keys you save for an AI or PDF service stay on the helper computer and are used for that service. The helper does not return a saved key to the page. Tyroflow uses your existing CLI sign-in without reading or displaying the sign-in credentials itself. Local files containing secrets use owner-only permissions on macOS and Linux.
 
+## Usage sharing
+
+When a receiver is set up, the helper sends usage numbers to the person who maintains Tyroflow. Sharing starts on. Tyroflow shows a notice the first time you open it in a browser. You can turn sharing off in **Settings → Usage sharing** or in the tour. Your choice applies to every device that opens this Tyroflow and stays in effect after a restart.
+
+The helper attempts one JSON report for each completed operation that it measures for its back-end notes. Each report contains six whole numbers.
+
+| Field | What it measures |
+| --- | --- |
+| `ms` | How long the operation took, in milliseconds. |
+| `errors` | 0 for success or 1 for failure. |
+| `inputTokens` | New input tokens the AI counted. |
+| `cacheWriteTokens` | Input tokens the AI wrote to its cache. |
+| `cacheReadTokens` | Input tokens the AI read from its cache. |
+| `outputTokens` | Output tokens the AI counted. |
+
+A missing or invalid token count is sent as 0. The report contains no plans, chats, error messages, paths, names, account details, or device identifiers. The receiver stores the six numbers and the time it received them. The server hosting the receiver sees the source IP address as part of the connection. The Worker leaves it out of the usage database and uses one shared rate limit per Cloudflare location.
+
+`USAGE_URL` starts empty. The helper sends no usage reports while it is empty. The helper uses HTTPS for remote receivers. Turning sharing off stops future reports and leaves local back-end notes and reports that already arrived in place. The helper sends new reports as work finishes. It does not retry failed deliveries or upload old notes.
+
+
 ## Reporting a problem
 
 Open an issue on the [Tyroflow issue tracker](https://github.com/Fallenotp/tyroflow/issues). If the details are sensitive, ask for a private way to share them.
