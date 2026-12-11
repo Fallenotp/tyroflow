@@ -18,9 +18,10 @@ const glide = (el: HTMLElement | null, from: DOMRect | null) => {
   const to = el.getBoundingClientRect(); if (!to.width) return;
   el.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})`, transformOrigin: 'top left' }, { transform: 'none', transformOrigin: 'top left' }], { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' });
 };
-import { X, SlidersHorizontal, ArrowUp, Mic, Keyboard, Plus, ImagePlus, Sparkles, RefreshCw, Link2, Undo2, Pencil } from 'lucide-react';
+import { X, SlidersHorizontal, ArrowUp, Mic, Keyboard, Plus, ImagePlus, Sparkles, RefreshCw, Link2, Undo2, Pencil, BookOpen, MessageSquare } from 'lucide-react';
+import { NotebookPanel } from './notebook-panel';
 import { cap, api, localPreferences, signIn, storeKey } from './claude-runtime';
-import { onAsk, takeAsk, showPanel, setPageView, onGate, setExpertBusy, panelCmd, whatIsOnScreen, type ChatSource } from './live';
+import { onAsk, takeAsk, showPanel, setPageView, onGate, setExpertBusy, onPanelCmd, panelCmd, whatIsOnScreen, type ChatSource } from './live';
 import { RULES } from './rules';
 import { HOW } from './how';
 import { kindOf, kindName, areaOf } from './kinds';
@@ -319,11 +320,18 @@ function TourOffer() {
 // Who does the checking: a smaller model of the same AI, or a different AI found on this computer ("tool:codex").
 export const outsidePick = (model: string | undefined, provider: any) => { const v = lsGet('tyroflow.outsideModel', ''); return v.startsWith('tool:') ? { model: undefined, provider: { kind: 'tool', tool: v.slice(5) } } : { model: provider ? undefined : v || model || undefined, provider }; };
 // Outside helpers: which model does the reviewing and the field-expert work, and where a field expert gets its knowledge.
-function OutsideSettings({ plan, otherModel }: { plan: string; otherModel: boolean }) {
+type NotebookSettings = { source?: string; notebooks?: Record<string, string>; notebookTool?: boolean };
+let spokenNotebook = '';
+
+function OutsideSettings({ plan, otherModel, onNotebookSettings }: { plan: string; otherModel: boolean; onNotebookSettings: (settings: NotebookSettings) => void }) {
   const [m, setM] = useState<any>(null); const [mdl, setMdl] = useState(() => lsGet('tyroflow.outsideModel', '')); const [why, setWhy] = useState(false); const tools = m?.outsideTools || [];
   const load = () => api('/api/experts').then((x) => x.json()).then(setM).catch(() => setM({ ok: false }));
   useEffect(() => { load(); }, []);
-  const set = (body: any) => api('/api/expert/source', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, plan }) }).then(load).catch(() => {});
+  const set = (body: any) => api('/api/expert/source', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, plan }) })
+    .then((response) => response.json()).then((settings) => {
+      if (settings.ok) onNotebookSettings({ ...settings, notebookTool: m?.notebookTool });
+      return load();
+    }).catch(() => {});
   const nb = m?.notebooks?.[plan] || m?.notebooks?.['*'] || '';
   return (<>
     {(!otherModel || tools.length > 0) && <label><span>Who checks the work<em>The reviewer and the experts are separate from the AI you talk to. It is best to pick a different AI for this.</em></span>
@@ -341,7 +349,7 @@ function OutsideSettings({ plan, otherModel }: { plan: string; otherModel: boole
     {m?.source === 'notebook' && <>
       <p className="set-note warn" data-testid="notebook-warning">This is not Google's own route. It uses a notebook tool you installed and signed in to yourself, which works by re-using your browser sign-in. It can stop working without warning, a free account allows about 50 questions a day, and it may not fit Google's terms. Your account, your choice. Tyroflow never sees your sign-in.</p>
       <label><span>Notebook to ask for this plan<em>The notebook's id, from your notebook tool.</em></span>
-        <input defaultValue={nb} data-testid="set-notebook" placeholder="notebook id" onBlur={(e) => { if (e.target.value.trim() !== nb) set({ notebook: e.target.value }); }} /></label>
+        <input key={plan} defaultValue={nb} data-testid="set-notebook" placeholder="notebook id" onBlur={(e) => { if (e.target.value.trim() !== nb) set({ notebook: e.target.value }); }} /></label>
     </>}
     {(m?.experts || []).length > 0 && <div className="memory-group" data-testid="expert-list"><b>Experts already put together</b>
       <ul>{m.experts.map((x: any) => <li key={x.slug}><span>{x.field}: {x.rules.active} rule{x.rules.active === 1 ? '' : 's'} backed by two sources, {x.rules.unproven} by one{x.rules.contested ? `, ${x.rules.contested} where sources disagree` : ''}{x.rules.dropped ? `, ${x.rules.dropped} thrown out because the quote was not on the page` : ''}. {x.usable ? 'Passed its trap questions.' : 'Failed its trap questions, so it is not used.'}</span></li>)}</ul></div>}
@@ -464,6 +472,37 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   const p = rec.pointer;
   const about = p ? `${p.kind}:${p.id}` : 'plan';
   const shown = rec.chat.filter((m) => m.about === about);
+  const plan = topOf(rec);
+  const [notebooks, setNotebooks] = useState<NotebookSettings>({});
+  useEffect(() => {
+    if (!ready || ask) return;
+    let active = true;
+    api('/api/experts').then((response) => response.json()).then((settings) => {
+      if (active && settings.ok) setNotebooks(settings);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [ready, ask]);
+  const notebookId = notebooks.source === 'notebook' && notebooks.notebookTool && (notebooks.notebooks?.[plan] || notebooks.notebooks?.['*']);
+  const notebookKey = notebookId ? `${plan}:${notebookId}` : '';
+  const [notebookSide, setNotebookSide] = useState(() => floating ? '' : spokenNotebook);
+  useEffect(() => onPanelCmd(({ notebook }) => {
+    if (notebook !== undefined) setNotebookSide(notebook);
+  }), []);
+  const flipped = !!notebookKey && notebookSide === notebookKey;
+  const notebookDictation = useRef<(words: string) => void>(() => {});
+  const notebookSpeech = useRef<(words: string) => boolean>(() => false);
+  notebookSpeech.current = (words) => {
+    if (!notebookKey) return false;
+    const command = words.trim().toLowerCase().replace(/[.!?]+$/, '');
+    if (command === 'flip to the notebook' || command === 'flip back') {
+      const target = command === 'flip back' ? '' : notebookKey;
+      if (floating) spokenNotebook = target;
+      panelCmd({ notebook: target, show: floating && target ? 'chat' : undefined });
+      return true;
+    }
+    if (flipped) notebookDictation.current(words);
+    return flipped;
+  };
 
   useEffect(() => {
     let live = true;
@@ -476,7 +515,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
       if (!live || !d) return;
       try {
         // with the chat closed, what you say is sent straight away; with it open, it lands in the box so you can fix it first
-        d.onFinal(({ text: t }: any) => { const box = dictationTarget(); if (box) { box(t); return; } if (floatRef.current) sendRef.current?.(t); else { voiceTurn.current = true; setText((x) => (x ? x + ' ' : '') + t); } });
+        d.onFinal(({ text: t }: any) => { const box = dictationTarget(); if (box) { box(t); return; } if (notebookSpeech.current(t)) return; if (floatRef.current) sendRef.current?.(t); else { voiceTurn.current = true; setText((x) => (x ? x + ' ' : '') + t); } });
         d.onState(({ state }: any) => { setMicState({ hearing: state === 'listening', working: state === 'working' }); if (state === 'idle') setTimeout(clearDictation, 50); if (dictationTarget()) { if (state === 'denied') setMicNote('The microphone is switched off for this page. Allow it in the browser, then press again.'); return; } setHearing(state === 'listening'); setJotting(state === 'working'); if (state === 'denied') setMicNote('The microphone is switched off for this page. Allow it in the browser, then press again.'); else if (state === 'failed') setMicNote('That recording could not be written down. Try again.'); else if (state === 'listening') setMicNote(''); });
         setMic(() => d);
       } catch {}
@@ -694,6 +733,22 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   const fieldRef = useRef(runField); fieldRef.current = runField;
   const expertRef = useRef(runExpert); expertRef.current = runExpert;
   const planStep = planningOf(rec).step, gated = planningOf(rec).gated;
+  const lastStage = useRef(`${plan}:${planStep}`);
+  const guided = !rec.switches.no_path;
+  useEffect(() => {
+    const stage = `${plan}:${planStep}`;
+    const entered = lastStage.current !== stage;
+    lastStage.current = stage;
+    if (!notebookKey) return;
+    const auto = guided && (EXPERT_AT.includes(planStep) || planStep === 7);
+    if (!floating && (auto || spokenNotebook === notebookKey)) {
+      spokenNotebook = '';
+      setNotebookSide(notebookKey);
+    } else if (floating && auto && entered) {
+      spokenNotebook = notebookKey;
+      panelCmd({ show: 'chat', notebook: notebookKey });
+    }
+  }, [notebookKey, plan, planStep, floating, guided]);
   const wantExpert = !!rec.switches.expert && !rec.switches.no_path && EXPERT_AT.includes(planStep) && !planningOf(rec).expert?.[planStep];
   useEffect(() => { if (wantExpert && ready && !locked) expertRef.current(planStep); }, [wantExpert, planStep, ready, locked]);
   const dueReviews = rec.switches.no_path ? [] : reviewKindsAt(planStep, rec.switches).filter((k) => !planningOf(rec).review?.[`${planStep}:${k}`]);
@@ -745,8 +800,15 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
         {note && <div className={`talk-bubble${hearing || busy || jotting ? ' live' : ''}`} data-testid="talk-bubble" role="status">{note}</div>}
       </div>, document.body);
   }
+  const flipLabel = flipped ? 'Flip back to chat' : 'Flip to the notebook';
   return (
-    <div className="sidepane" data-testid="chat">
+    <div className={`sidepane chat-flip${notebookKey ? ' has-notebook' : ''}${flipped ? ' notebook-up' : ''}`} data-testid="chat">
+      {notebookKey && <button type="button" className="speak notebook-flip" data-testid="notebook-flip" title={flipLabel} aria-label={flipLabel}
+        onClick={() => setNotebookSide(flipped ? '' : notebookKey)}>
+        {flipped ? <MessageSquare size={16} strokeWidth={1.5} /> : <BookOpen size={16} strokeWidth={1.5} />}
+      </button>}
+      <div className="chat-faces">
+      <div className="sidepane chat-front" {...(flipped ? { inert: '' } : {})} aria-hidden={flipped || undefined}>
       <ChatTitle p={p} name={p?.kind === 'box' ? (rec.edits[p.id]?.name || p.label || '') : ''} />
       <div ref={chatBody} className="sidepane-body chat-body">
         {!ask && info.latest && hideNew !== info.latest && (
@@ -821,7 +883,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
                 <button type="button" className="quiet-row" data-testid="gate-run" onClick={() => gateRef.current()}><Sparkles size={14} strokeWidth={1.5} />Let the small AI suggest which of these this plan needs</button>
                 </section>
                 {!ask && <section id="set-outside"><h3>Outside checks</h3><div className="set-card">
-                  <OutsideSettings plan={topOf(rec)} otherModel={who === 'other'} />
+                  <OutsideSettings plan={plan} otherModel={who === 'other'} onNotebookSettings={setNotebooks} />
                 </div></section>}
                 {!ask && <section id="set-memory"><h3>Memory</h3><div className="set-card">
                   <Toggle testid="set-memory-on" on={!rec.switches.no_memory} set={(v) => log('planning.switch', { id: 'no_memory', on: !v })} name="Remember me between plans" note="On: the AI keeps a few short notes about you, the corrections you made, and what each plan settled, so you do not have to say it again. Only things you typed yourself are kept, and a check by code refuses anything else. The notes stay on this computer. This adds a little to what every message costs." />
@@ -901,6 +963,17 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
           )}
           <button type="submit" className="send" data-testid="chat-send" aria-label="Send" disabled={!ready || busy || (!text.trim() && !pic && !doc)}><ArrowUp size={16} strokeWidth={2} /></button>
         </form>
+      </div>
+      </div>
+      {notebookKey && <div className="sidepane notebook-back" {...(!flipped ? { inert: '' } : {})} aria-hidden={!flipped || undefined}>
+        <NotebookPanel key={notebookKey} plan={plan} dictation={notebookDictation}
+          micNote={hearing ? 'Listening…' : jotting ? 'Writing it down…' : micNote}
+          mic={mic && <button type="button" className={`speak mic${hearing ? ' on' : ''}`} data-testid="notebook-mic"
+            aria-label={hearing ? 'Stop listening' : 'Talk instead of typing'} aria-pressed={hearing}
+            onClick={() => { primeAudio(); if (hearing) mic.stop().catch(() => {}); else mic.start().catch(() => {}); }}>
+            <Mic size={16} strokeWidth={1.5} />
+          </button>} />
+      </div>}
       </div>
     </div>
   );

@@ -33,9 +33,10 @@ export const focusStep = () => { sizeBefore = sizer?.get() ?? 0; heldUntil = Dat
 export const closeStep = () => stepSubs.forEach((f) => f(false));
 
 // Panels: the AI can show or hide one when the person asks, and is told what is on screen so "the middle one" means something.
-const panelSubs = new Set<(c: { show?: string; hide?: string }) => void>();
-export const onPanelCmd = (f: (c: { show?: string; hide?: string }) => void) => { panelSubs.add(f); return () => { panelSubs.delete(f); }; };
-export const panelCmd = (c: { show?: string; hide?: string }) => panelSubs.forEach((f) => f(c));
+type PanelCommand = { show?: string; hide?: string; notebook?: string };
+const panelSubs = new Set<(c: PanelCommand) => void>();
+export const onPanelCmd = (f: (c: PanelCommand) => void) => { panelSubs.add(f); return () => { panelSubs.delete(f); }; };
+export const panelCmd = (c: PanelCommand) => panelSubs.forEach((f) => f(c));
 let onScreen = ''; export const setOnScreen = (t: string) => { onScreen = t; }; export const whatIsOnScreen = () => onScreen;
 
 // Removing steps from anywhere (a step's panel, say) goes through the chart, which writes it down
