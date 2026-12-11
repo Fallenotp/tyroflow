@@ -151,27 +151,26 @@ def main():
     port = os.environ.get("NOTEBOOK_TEST_PORT", "4490")
     url = f"http://127.0.0.1:{port}"
     output = os.environ.get("NOTEBOOK_PROOF")
-    with TemporaryDirectory(prefix="notebook-test-", dir=ROOT) as tmp, sync_playwright() as p:
-        folder = Path(tmp)
-        server = start_helper(folder, url, port)
-        try:
-            cdp = os.environ.get("CHROMIUM_CDP")
-            browser = p.chromium.connect_over_cdp(cdp) if cdp else p.chromium.launch(channel=os.environ.get("STICK_BROWSER"))
-            sizes = [("desktop", 1280, 840), ("phone", 390, 844)]
-            for name, width, height in sizes:
-                (folder / "local.json").unlink(missing_ok=True)
-                (folder / "record.ndjson").unlink(missing_ok=True)
+    sizes = [("desktop", 1280, 840), ("phone", 390, 844)]
+    with sync_playwright() as p:
+        cdp = os.environ.get("CHROMIUM_CDP")
+        browser = p.chromium.connect_over_cdp(cdp) if cdp else p.chromium.launch(channel=os.environ.get("STICK_BROWSER"))
+        for name, width, height in sizes:
+            with TemporaryDirectory(prefix="notebook-test-", dir=ROOT) as tmp:
+                folder = Path(tmp)
+                server = start_helper(folder, url, port)
                 size = {"width": width, "height": height}
-                context = browser.new_context(viewport=size, reduced_motion="no-preference",
-                    is_mobile=name == "phone", has_touch=name == "phone",
-                    **({"record_video_dir": str(folder), "record_video_size": size} if output else {}))
-                video = exercise(context, url, folder, output)
-                if video:
-                    video.save_as(Path(output) / f"notebook-{name}.webm")
-            browser.close()
-        finally:
-            server.terminate()
-            server.wait(timeout=10)
+                try:
+                    context = browser.new_context(viewport=size, reduced_motion="no-preference",
+                        is_mobile=name == "phone", has_touch=name == "phone",
+                        **({"record_video_dir": str(folder), "record_video_size": size} if output else {}))
+                    video = exercise(context, url, folder, output)
+                    if video:
+                        video.save_as(Path(output) / f"notebook-{name}.webm")
+                finally:
+                    server.terminate()
+                    server.wait(timeout=10)
+        browser.close()
     print(f"{5 * len(sizes)}/{5 * len(sizes)} passed")
 
 
