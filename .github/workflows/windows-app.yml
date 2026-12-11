@@ -32,11 +32,12 @@ jobs:
           dir=$(git ls-files '*pubspec.yaml' | grep -v -E '(^|/)(sources|build|\.dart_tool)/' | head -1 | xargs -r dirname || true)
           if [ -z "$dir" ]; then echo "No Flutter app in this branch yet."; echo "dir=" >> "$GITHUB_OUTPUT"; exit 0; fi
           echo "dir=$dir" >> "$GITHUB_OUTPUT"
-      - uses: subosito/flutter-action@v2
+      - name: Get Flutter (same version as the Mac build)
         if: steps.app.outputs.dir != ''
-        with:
-          channel: stable
-          cache: true
+        shell: bash
+        run: |
+          git clone --depth 1 --branch 3.50.2 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter" || git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - name: Build for Windows
         if: steps.app.outputs.dir != ''
         working-directory: ${{ steps.app.outputs.dir }}
