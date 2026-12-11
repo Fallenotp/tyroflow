@@ -21,6 +21,8 @@
 - Tyroflow checks a small public file for a newer version once a day. With the default empty receiver address, it sends no usage reports. The local backend log keeps operational counts and timings and omits raw provider errors.
 - Keys you save for an AI or PDF service stay on the helper computer and are used for that service. The helper does not return a saved key to the page. Tyroflow uses your existing CLI sign-in without reading or displaying the sign-in credentials itself. Local files containing secrets use owner-only permissions on macOS and Linux.
 
+A model or voice service that needs a key must use HTTPS or run on this computer. Keyless connections can still use HTTP. The helper removes the configured key from model replies and voice transcripts before returning the text to the page.
+
 ## Usage sharing
 
 When a receiver is set up, the helper sends usage numbers to the person who maintains Tyroflow. Sharing starts on. Tyroflow shows a notice the first time you open it in a browser. You can turn sharing off in **Settings → Usage sharing** or in the tour. Your choice applies to every device that opens this Tyroflow and stays in effect after a restart.

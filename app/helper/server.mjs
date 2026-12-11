@@ -36,6 +36,7 @@ import { REVIEW_SOUL, REVIEWS, reviewTask, readReview } from '../src/reviewer.js
 import { LEAD_SOUL } from '../src/soul.js';
 import * as fx from '../src/field-expert.js';
 import { publicPage } from './public-source.mjs';
+import { chatInput, credentialTransport, hideKey, serviceUrl } from './service-config.mjs';
 
 // A passcode protects the app from other devices. This computer itself never needs it.
 // It is made on first run and kept beside the record; nothing about the owner is written into the code.
@@ -114,7 +115,7 @@ async function withProviderKey(req, provider) {
   if (provider?.kind !== 'openai') return provider;
   let scope = '';
   try { scope = serviceUrl(provider.baseUrl); } catch { return null; }
-  return { ...provider, baseUrl: scope, key: await savedKey(req, 'provider', scope) };
+  return { kind: 'openai', model: provider.model, baseUrl: scope, key: await savedKey(req, 'provider', scope) };
 }
 
 // Which version this is, and whether a newer one is out. The check is one small public file; nothing about the person is sent.
@@ -188,6 +189,7 @@ async function askOther({ message, source, context, history, provider, image, ba
   const picture = image && imageData(image);
   try {
     const url = serviceUrl(provider.baseUrl);
+    if (!credentialTransport(url, provider.key)) return { ok: false, error: 'Use HTTPS for a model that needs a key.' };
     const res = await fetch(url + '/chat/completions', {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5 * 60000),
       headers: { 'content-type': 'application/json', ...(provider.key ? { authorization: `Bearer ${provider.key}` } : {}) },
@@ -197,16 +199,10 @@ async function askOther({ message, source, context, history, provider, image, ba
     const j = await res.json();
     const u = j.usage || {};
     const answer = String(j.choices?.[0]?.message?.content || '');
-    return { ok: true, text: provider.key ? answer.replaceAll(provider.key, '[hidden]') : answer, tokens: { fresh: Number(u.prompt_tokens) || 0, cacheWrite: 0, cacheRead: 0, out: Number(u.completion_tokens) || 0 }, by: provider.model };
+    return { ok: true, text: hideKey(answer, provider.key), tokens: { fresh: Number(u.prompt_tokens) || 0, cacheWrite: 0, cacheRead: 0, out: Number(u.completion_tokens) || 0 }, by: provider.model };
   } catch { return { ok: false, error: 'Could not reach that model.' }; }
 }
 const imageData = (image) => typeof image === 'string' && /^data:image\/(png|jpe?g|webp);base64,([a-z0-9+/]+={0,2})$/i.exec(image);
-
-function serviceUrl(value) {
-  const url = new URL(value);
-  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('Invalid service address');
-  return url.href.replace(/\/+$/, '');
-}
 
 // The chart, written back as a file (one per plan) and checked by Tyroflow's own check.
 const PLANS = join(LOG, '..', 'plans');
@@ -237,7 +233,10 @@ try {
   const saved = JSON.parse(await readOwn(DATA, VOICE_FILE, { privateFile: true }));
   VOICE = { ...VOICE, ...saved, key: saved.key ?? (saved.url === VOICE_ENV.url ? VOICE_ENV.key : '') };
 } catch {}
-try { if (VOICE.url) VOICE.url = serviceUrl(VOICE.url); } catch { VOICE.url = ''; VOICE.key = ''; }
+try {
+  if (VOICE.url) VOICE.url = serviceUrl(VOICE.url);
+  if (VOICE.url && !credentialTransport(VOICE.url, VOICE.key)) { VOICE.url = ''; VOICE.key = ''; }
+} catch { VOICE.url = ''; VOICE.key = ''; }
 // Is the voice server answering right now? Asked at most every few seconds. While it is not, the page uses the device's own voice.
 let upAt = 0, up = false;
 const voiceUp = async () => {
@@ -258,6 +257,7 @@ const setVoice = async (j) => {
   }
   for (const k of ['sayModel', 'voice', 'hearModel']) if (k in j) next[k] = str(j[k]);
   if ('key' in j) next.key = str(j.key, 500);
+  if (next.url && !credentialTransport(next.url, next.key)) return { ok: false, error: 'Use HTTPS for a voice service that needs a key.' };
   if (typeof j.engine === 'string') { const e = ENGINES.find((x) => x.label === j.engine); if (e) { next.sayModel = e.sayModel; next.voice = e.voice; next.voices = e.voices; } }
   if ('speed' in j) next.speed = Math.min(2, Math.max(0.5, Number(j.speed) || 1));
   if (Array.isArray(j.voices)) next.voices = j.voices.map((v) => str(v, 80)).filter(Boolean).slice(0, 80);
@@ -278,14 +278,22 @@ const voiceHear = async (bytes, type) => {
   const form = new FormData();
   form.append('file', new Blob([bytes], { type: type || 'audio/wav' }), /mp4|m4a/.test(type) ? 'speech.m4a' : /webm/.test(type) ? 'speech.webm' : 'speech.wav');
   form.append('model', VOICE.hearModel); form.append('response_format', 'json');
+  const key = VOICE.key;
   const r = await fetch(`${VOICE.url}/v1/audio/transcriptions`, { method: 'POST', redirect: 'error', headers: voiceHeaders(), body: form, signal: AbortSignal.timeout(600000) });
   if (!r.ok) throw new Error(`voice ${r.status}`);
   const raw = await r.text();
   // most servers answer {"text": "..."}; some answer one JSON line per piece, or plain words
-  try { const j = JSON.parse(raw); return String(j.text ?? (Array.isArray(j.segments) ? j.segments.map((s) => s.text).join(' ') : '')).trim(); } catch {}
+  try {
+    const j = JSON.parse(raw);
+    return hideKey(String(j.text ?? (Array.isArray(j.segments) ? j.segments.map((s) => s.text).join(' ') : '')).trim(), key);
+  } catch {}
   const parts = raw.split('\n').map((l) => { try { return JSON.parse(l.replace(/^data:\s*/, '')); } catch { return null; } }).filter(Boolean);
-  if (parts.length) { const whole = [...parts].reverse().find((x) => typeof x.text === 'string' && !('accumulated' in x)); return String((parts.at(-1).accumulated ?? whole?.text ?? parts.map((x) => x.text || '').join(' ')) || '').trim(); }
-  return raw.trim();
+  if (parts.length) {
+    const whole = [...parts].reverse().find((x) => typeof x.text === 'string' && !('accumulated' in x));
+    const text = parts.at(-1).accumulated ?? whole?.text ?? parts.map((x) => x.text || '').join(' ');
+    return hideKey(String(text || '').trim(), key);
+  }
+  return hideKey(raw.trim(), key);
 };
 const readBytes = async (req, max) => { const parts = []; let n = 0; for await (const c of req) { n += c.length; if (n > max) throw new TooBig(); parts.push(c); } return Buffer.concat(parts); };
 async function saveChart({ plan, doc }) {
@@ -622,6 +630,7 @@ const route = async (req, res, send) => {
     const { kind, address, key } = JSON.parse(await read(req, 4096));
     if (!credentialKinds.has(kind) || typeof key !== 'string' || key.length > 1024 || /[\r\n]/.test(key)) return send(400, JSON.stringify({ ok: false }));
     const scope = kind === 'provider' ? serviceUrl(address) : '';
+    if (scope && !credentialTransport(scope, key)) return send(400, JSON.stringify({ ok: false, error: 'Use HTTPS for a model that needs a key.' }));
     const id = credentialId(req) || randomBytes(24).toString('hex');
     await writeOwn(DATA, credentialFile(id, kind), JSON.stringify({ scope, key }));
     setCookie(res, client, 'tyroflow_settings', id);
@@ -719,7 +728,7 @@ const route = async (req, res, send) => {
     const t0 = Date.now(), about = { step: Number(j.step) || 0, bare: !!j.bare };
     if (j.provider?.kind === 'openai') {
       const provider = await withProviderKey(req, j.provider);
-      const o = provider?.model ? await askOther({ ...j, provider }) : { ok: false, error: 'Enter the model address and name.' };
+      const o = provider?.model ? await askOther({ ...chatInput(j), provider }) : { ok: false, error: 'Enter the model address and name.' };
       await note('chat.other', t0, o, about); return send(200, JSON.stringify(o));
     }
     const streamType = 'application/x-ndjson';
