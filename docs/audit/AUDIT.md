@@ -99,7 +99,7 @@ Controls seen on screen but not pressed in this run: chat-mic, check-attack, che
 | 91 | Settings | A section name | Jumps to that section | works | docs/audit/photos/91_a_section_name.png |
 | 92 | Settings | An extra check switch | Switches it on | works | docs/audit/photos/92_an_extra_check_switch.png |
 | 93 | Settings | Call an expert switch | Switches it on and off | works | docs/audit/photos/93_call_an_expert_switch.png |
-| 94 | Settings | Theme: light, dark, device | Changes the look | works | docs/audit/photos/94_theme:_light,_dark,_device.png |
+| 94 | Settings | Theme: light, dark, device | Changes the look | works | docs/audit/photos/94_theme_light_dark_device.png |
 | 95 | Settings | Text size, spacing, reset | Changes then resets the reading text | works | docs/audit/photos/95_text_size,_spacing,_reset.png |
 | 96 | Settings | X | Closes settings | works | docs/audit/photos/96_x.png |
 | 97 | Box | Arrow on the box | Opens the card that explains the step (read only) | works | docs/audit/photos/97_arrow_on_the_box.png |
