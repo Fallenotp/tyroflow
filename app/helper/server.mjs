@@ -9,6 +9,8 @@ import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto
 import { isIP } from 'node:net';
 import { extname, join, normalize, dirname, basename, relative, sep, resolve as full } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { chatEvents } from './chat-events.mjs';
+import { createInterface } from 'node:readline';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'dist');
 const PORT = Number(process.env.PORT || 4317);
@@ -454,21 +456,22 @@ const chatText = (message, source, context, known, history = []) => [
   message,
 ].filter(Boolean).join('\n\n');
 
-async function ask({ message, source, context, model, image, bare, plan, step, memory: memOn, history, returning }) {
+async function ask({ message, source, context, model, image, bare, plan, step, memory: memOn, history, returning }, onEvent, signal) {
   const known = bare ? '' : await remembered({ plan, step, sessionId: returning === false ? 'warm' : '', memory: memOn });
   const task = chatText(message, source, context, known, bare ? [] : chatHistory(history));
   const soul = bare ? 'Answer exactly as asked, briefly.' : `${RULES}\n\n${LEAD_SOUL}`;
-  return callClaude({ task, soul, model, image });
+  return callClaude({ task, soul, model, image, onEvent, signal });
 }
 
-function callClaude({ task, soul, tools = '', model, image, minutes = 5 }) {
+function callClaude({ task, soul, tools = '', model, image, minutes = 5, onEvent, signal }) {
   const picture = imageData(image);
-  const args = ['-p', '--output-format', picture ? 'stream-json' : 'json', '--tools', tools,
+  const args = ['-p', '--output-format', picture || onEvent ? 'stream-json' : 'json', '--tools', tools,
     '--restricted', '--setting-sources', '', '--strict-mcp-config', '--no-chrome',
     '--disable-slash-commands', '--no-session-persistence', '--settings', '{"disableAllHooks":true}',
     '--append-system-prompt', `${soul}\n\n${INPUT_RULE}`];
   if (tools) args.push('--allowedTools', tools);
   if (typeof model === 'string' && /^[a-z0-9][a-z0-9_.:/-]{0,79}$/i.test(model)) args.push('--model', model);
+  if (onEvent) args.push('--verbose', '--include-partial-messages');
   let input = task;
   if (picture) {
     args.push('--input-format', 'stream-json', '--verbose');
@@ -480,8 +483,18 @@ function callClaude({ task, soul, tools = '', model, image, minutes = 5 }) {
   }
   return new Promise((resolve) => {
     const failure = { ok: false, error: 'Claude Code could not answer. Check that it is installed and signed in.' };
-    const child = spawn(CLAUDE, args, { cwd: process.env.CHAT_CWD || process.cwd(), env: cliEnv(), stdio: ['pipe', 'pipe', 'ignore'] });
+    const child = spawn(CLAUDE, args, { cwd: process.env.CHAT_CWD || process.cwd(), env: cliEnv(), stdio: ['pipe', 'pipe', 'ignore'], signal });
     let out = '';
+    let result;
+    if (onEvent) {
+      createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', (line) => {
+        if (result) return;
+        let event;
+        try { event = JSON.parse(line); } catch { return; }
+        if (event?.type === 'result') result = event;
+        else onEvent(event);
+      });
+    }
     const stop = setTimeout(() => child.kill(), minutes * 60000);
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk) => { out += chunk; if (out.length > 12 * 1024 * 1024) child.kill(); });
@@ -492,7 +505,7 @@ function callClaude({ task, soul, tools = '', model, image, minutes = 5 }) {
       clearTimeout(stop);
       if (code !== 0) return resolve(failure);
       try {
-        const r = picture ? out.trim().split('\n').reverse().map((line) => JSON.parse(line)).find((x) => x.type === 'result') : JSON.parse(out);
+        const r = onEvent ? result : picture ? out.trim().split('\n').reverse().map((line) => JSON.parse(line)).find((x) => x.type === 'result') : JSON.parse(out);
         if (!r || r.is_error) return resolve(failure);
         const u = r.usage || {};
         resolve({ ok: true, text: r.result || '',
@@ -518,7 +531,7 @@ const MAX_BODY = 12 * 1024 * 1024;
 class TooBig extends Error {}
 const read = async (req, max = MAX_BODY) => { let body = '', n = 0; for await (const c of req) { n += c.length; if (n > max) throw new TooBig(); body += c; } return body; };
 const handle = async (req, res) => {
-  const send = (code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'SAMEORIGIN', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp', 'cross-origin-opener-policy': 'same-origin', 'permissions-policy': 'camera=(), geolocation=(), microphone=(self)', ...(type === 'text/html' ? { 'content-security-policy': CSP } : {}) }); res.end(body); };
+  const send = (code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'SAMEORIGIN', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp', 'cross-origin-opener-policy': 'same-origin', 'permissions-policy': 'camera=(), geolocation=(), microphone=(self)', ...(type === 'text/html' ? { 'content-security-policy': CSP } : {}) }); if (body === null) res.flushHeaders(); else res.end(body); };
   try { return await route(req, res, send); }
   catch (e) { try { send(e instanceof TooBig ? 413 : 400, JSON.stringify({ ok: false, error: e instanceof TooBig ? 'That is too big to send.' : 'Bad request' })); } catch {} }
 };
@@ -649,6 +662,17 @@ const route = async (req, res, send) => {
       const provider = await withProviderKey(req, j.provider);
       const o = provider?.model ? await askOther({ ...j, provider }) : { ok: false, error: 'Enter the model address and name.' };
       await note('chat.other', t0, o, about); return send(200, JSON.stringify(o));
+    }
+    const streamType = 'application/x-ndjson';
+    if (req.headers.accept === streamType && !j.image && !j.connections && !j.settings && !j.bare && !j.sessionId) {
+      const stop = new AbortController();
+      res.once('close', () => { if (!res.writableEnded) stop.abort(); });
+      const write = (event) => { if (!res.destroyed) res.write(JSON.stringify(event) + '\n'); };
+      send(200, null, streamType);
+      const answer = await ask(j, chatEvents(write), stop.signal);
+      await note('chat', t0, answer, about);
+      write({ type: 'result', answer });
+      return res.end();
     }
     const answer = await ask(j); await note('chat', t0, answer, about);
     return send(200, JSON.stringify(answer));
