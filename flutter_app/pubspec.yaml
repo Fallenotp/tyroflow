@@ -1,0 +1,26 @@
+name: tyroflow
+description: Talk an idea through and turn it into a plan.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  vyuh_node_flow: ^0.32.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/chart.json
+  fonts:
+    - family: Nunito
+      fonts:
+        - asset: assets/Nunito-Variable.ttf
