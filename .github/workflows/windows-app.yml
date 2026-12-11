@@ -17,7 +17,7 @@ jobs:
         id: app
         shell: bash
         run: |
-          dir=$(git ls-files '*pubspec.yaml' | grep -v -E '(^|/)(sources|build|\.dart_tool)/' | head -1 | xargs -r dirname)
+          dir=$(git ls-files '*pubspec.yaml' | grep -v -E '(^|/)(sources|build|\.dart_tool)/' | head -1 | xargs -r dirname || true)
           if [ -z "$dir" ]; then echo "No Flutter app in this branch yet."; echo "dir=" >> "$GITHUB_OUTPUT"; exit 0; fi
           echo "dir=$dir" >> "$GITHUB_OUTPUT"
       - uses: subosito/flutter-action@v2
