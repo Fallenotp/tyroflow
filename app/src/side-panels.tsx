@@ -474,11 +474,17 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   const shown = rec.chat.filter((m) => m.about === about);
   const plan = topOf(rec);
   const [notebooks, setNotebooks] = useState<NotebookSettings>({});
+  const notebookSettingsRevision = useRef(0);
+  const applyNotebookSettings = (settings: NotebookSettings) => {
+    notebookSettingsRevision.current += 1;
+    setNotebooks(settings);
+  };
   useEffect(() => {
     if (!ready || ask) return;
     let active = true;
+    const revision = notebookSettingsRevision.current;
     api('/api/experts').then((response) => response.json()).then((settings) => {
-      if (active && settings.ok) setNotebooks(settings);
+      if (active && settings.ok && notebookSettingsRevision.current === revision) setNotebooks(settings);
     }).catch(() => {});
     return () => { active = false; };
   }, [ready, ask]);
@@ -883,7 +889,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
                 <button type="button" className="quiet-row" data-testid="gate-run" onClick={() => gateRef.current()}><Sparkles size={14} strokeWidth={1.5} />Let the small AI suggest which of these this plan needs</button>
                 </section>
                 {!ask && <section id="set-outside"><h3>Outside checks</h3><div className="set-card">
-                  <OutsideSettings plan={plan} otherModel={who === 'other'} onNotebookSettings={setNotebooks} />
+                  <OutsideSettings plan={plan} otherModel={who === 'other'} onNotebookSettings={applyNotebookSettings} />
                 </div></section>}
                 {!ask && <section id="set-memory"><h3>Memory</h3><div className="set-card">
                   <Toggle testid="set-memory-on" on={!rec.switches.no_memory} set={(v) => log('planning.switch', { id: 'no_memory', on: !v })} name="Remember me between plans" note="On: the AI keeps a few short notes about you, the corrections you made, and what each plan settled, so you do not have to say it again. Only things you typed yourself are kept, and a check by code refuses anything else. The notes stay on this computer. This adds a little to what every message costs." />

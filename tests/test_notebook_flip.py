@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from urllib.error import URLError
 from urllib.request import urlopen
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 FAKE_MIC = """
@@ -67,10 +67,20 @@ def exercise(context, url, folder, record):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.add_init_script(FAKE_MIC)
+    phone = page.viewport_size["width"] < 600
+    initial_settings = []
+
+    def hold_initial_settings(route):
+        if initial_settings:
+            route.continue_()
+        else:
+            initial_settings.append(route)
+
+    if not phone:
+        page.route(url + "/api/experts", hold_initial_settings)
     page.goto(url)
     t = page.get_by_test_id
     t("usage-notice").get_by_role("button", name="Got it").click()
-    phone = page.viewport_size["width"] < 600
     if phone:
         t("btn-chat").click()
     expect(t("chat-input")).to_be_enabled()
@@ -85,6 +95,20 @@ def exercise(context, url, folder, record):
     t("set-notebook").blur()
     t("settings-close").click()
     expect(flip).to_be_visible()
+    if not phone:
+        request, = initial_settings
+        with page.expect_response(lambda response: response.headers.get("x-test-settings") == "initial") as stale:
+            request.fulfill(headers={"x-test-settings": "initial"}, json={
+                "ok": True, "source": "file", "notebooks": {}, "notebookTool": True,
+            })
+        stale.value.finished()
+        try:
+            flip.wait_for(state="hidden", timeout=2000)
+        except PlaywrightTimeout:
+            pass
+        else:
+            raise AssertionError("An out-of-order settings read hid a newly configured notebook.")
+        print("PASS a delayed settings read leaves the saved notebook available")
     plan, = json.loads((folder / "local.json").read_text())["notebooks"]
     t("chat-input").fill("The main chat draft stays here")
     if record:
@@ -171,7 +195,8 @@ def main():
                     server.terminate()
                     server.wait(timeout=10)
         browser.close()
-    print(f"{5 * len(sizes)}/{5 * len(sizes)} passed")
+    total = 5 * len(sizes) + 1
+    print(f"{total}/{total} passed")
 
 
 if __name__ == "__main__":
