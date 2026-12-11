@@ -66,7 +66,10 @@ try:
     ok("switched off in settings, the page sends nothing remembered", "What was settled" not in a and "What you already know" not in a)
     notes=[json.loads(l) for l in open(BL) if l.strip()]
     ok("the back-end notes have a line for each AI call, with time and tokens", sum(1 for x in notes if x["what"]=="chat")>=6 and all("ms" in x for x in notes) and any(x.get("tokens") for x in notes))
-    ok("...and for each memory save, kept or refused, with the reason", any(x["what"]=="memory.save" and not x["ok"] and "not something the person typed" in x.get("error","") for x in notes) and any(x["what"]=="memory.save" and x["ok"] for x in notes))
+    saves = [x for x in notes if x["what"] == "memory.save"]
+    ok("the back-end records both outcomes without copying the private refusal reason",
+       any(not x["ok"] for x in saves) and any(x["ok"] for x in saves)
+       and all("error" not in x and "why" not in x for x in saves))
     ok("...and nothing of what was said is in them", "bakery" not in open(BL).read())
     ok("no page errors", not errs)
     b.close()

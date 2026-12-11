@@ -3,6 +3,7 @@
 import subprocess, time, os, json, shutil, threading, urllib.request, stat
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from playwright.sync_api import sync_playwright
+from chat_fixture import wait_for_events
 os.environ.setdefault("SEED_SWITCHES","no_kit")
 R=[]
 def ok(n,c): R.append(bool(c)); print(("PASS " if c else "FAIL ")+n)
@@ -75,7 +76,9 @@ try:
         br=p.chromium.launch(); cx=br.new_context(viewport={"width":1500,"height":900}); pg=cx.new_page(); errs=[]; pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.goto("http://127.0.0.1:4334/"); pg.wait_for_timeout(2200)
         T=lambda s: pg.locator(f'[data-testid="{s}"]')
-        T("chat-input").fill("call the groomer expert"); T("chat-send").click(); pg.wait_for_timeout(4000)
+        T("chat-input").fill("call the groomer expert"); T("chat-send").click()
+        wait_for_events(pg, LOGF, "planning.field", 1)
+        T("msg-ai").filter(has_text="An outside expert").first.wait_for()
         ev=events(); fl=[e for e in ev if e.get("type")=="planning.field"]; nt=[e for e in ev if e.get("type")=="note.add" and e.get("kind")=="field"]
         ok("the lead can call a field expert, and it is recorded", len(fl)==1 and fl[0]["yes"] and fl[0]["field"]=="dog grooming")
         ok("the findings go on the scratch pad with which are the expert's own view", len(nt)==1 and len(nt[0]["items"])==3 and nt[0]["source"]=="file")
@@ -96,7 +99,8 @@ try:
         loc=json.load(open(f"{D}/data/local.json"))
         ok("the choice and the notebook are kept in a local file on this computer", loc["expertSource"]=="notebook" and "nb-123" in loc["notebooks"].values())
         pg.goto("http://127.0.0.1:4334/"); pg.wait_for_timeout(2200)
-        T("chat-input").fill("call the groomer expert"); T("chat-send").click(); pg.wait_for_timeout(4500)
+        T("chat-input").fill("call the groomer expert"); T("chat-send").click()
+        wait_for_events(pg, LOGF, "planning.field", 2)
         calls=open(f"{D}/notebook-calls.txt").read(); pk=open("/tmp/fake_claude_poke.txt").read()
         ok("with the notebook chosen, the questions go to the person's notebook tool", calls.count("ask\n")==2 and "nb-123" in calls and "--json" in calls)
         ok("...and the expert then works only from the passages the notebook quoted", "ask every owner about health problems" in pk and "National Groomers Body" not in pk)

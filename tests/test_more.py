@@ -50,7 +50,12 @@ try:
     ok("another model (here a local one) answers the chat", "Local model here" in pg.locator('[data-testid="msg-ai"]').last.inner_text())
     req=json.load(open('/tmp/fake_model_req.json'))
     ok("it is called in the common chat format, with its key", req["path"]=="/v1/chat/completions" and req["auth"]=="Bearer sk-test" and req["body"]["model"]=="llama-test")
-    ok("it gets the same rules and packet", "plain English" in req["body"]["messages"][0]["content"] and "[id idea] Your idea" in req["body"]["messages"][0]["content"] and req["body"]["messages"][-1]["content"]=="hello local")
+    messages = req["body"]["messages"]
+    rules, current = messages[0], messages[-1]
+    ok("the local model gets rules separately from the chart and current request",
+       rules["role"] == "system" and "plain English" in rules["content"]
+       and "[id idea] Your idea" not in rules["content"] and current["role"] == "user"
+       and "[id idea] Your idea" in current["content"] and current["content"].endswith("\n\nhello local"))
     ok("its token numbers are not shown", pg.locator('[data-testid="cost"]').count()==0)
     b.close()
     # lock: treat every caller as another device

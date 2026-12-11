@@ -36,8 +36,12 @@ try:
     ok("the PDF's words reach the AI, with a stand-in message when nothing was typed", "PDF-MARKER-77" in args() and "Read this file." in args())
     T("chat-file").set_input_files(D+"/long.txt"); pg.wait_for_timeout(700); chip=T("chat-doc").inner_text()
     ok("a long file is cut, and the chip says so", "first 20,000 of" in chip and "token" not in chip)
-    T("chat-send").click(); pg.wait_for_timeout(2500)
-    ok("only the first part of a long file is sent", "TAIL-MARKER-99" not in args() and "cut to its first 20000 characters" in args() and len(args())<37000)
+    T("chat-send").click(); T("msg-ai").nth(2).wait_for()
+    sent = args()
+    prefix = "Source material (JSON): "
+    source = json.loads(next(line[len(prefix):] for line in sent.splitlines() if line.startswith(prefix)))
+    with open(D+"/long.txt") as original:
+        ok("only the first part of a long file is sent", source == {"name":"long.txt","text":original.read(20000)} and "TAIL-MARKER-99" not in sent and len(sent)<37000)
     T("chat-file").set_input_files(D+"/thing.zip"); pg.wait_for_timeout(600)
     ok("a file it cannot read is refused in plain words", T("chat-doc").count()==0 and "pictures, PDFs and text files" in T("chat-file-note").inner_text())
     T("chat-file").set_input_files(D+"/scan.pdf"); pg.wait_for_timeout(4000)

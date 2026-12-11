@@ -8,6 +8,7 @@ try:
   with sync_playwright() as p:
     b=p.chromium.launch(); cx=b.new_context(viewport={"width":1400,"height":850}, color_scheme="dark"); pg=cx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto("http://localhost:4350/"); pg.wait_for_timeout(2600); T=lambda s: pg.locator(f'[data-testid="{s}"]')
+    pg.locator(".box-label").first.wait_for()
     css=lambda sel,prop: pg.evaluate(f"getComputedStyle(document.querySelector('{sel}')).{prop}")
     ok("dark version is true black", css('.chart .gedit-playground','backgroundColor')=="rgb(0, 0, 0)" and css('.shell-bar','backgroundColor')=="rgb(0, 0, 0)")
     ok("white text is dimmed a little, not pure white", 200 < lum(css('.box-label','color')) < 245)

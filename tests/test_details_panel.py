@@ -30,7 +30,7 @@ try:
     T("details-edit").click(); pg.wait_for_timeout(400); ok("Edit opens that step's edit card on the chart", T("editcard-Questions").is_visible()); pg.keyboard.press("Escape")
     T("details-page").click(); pg.wait_for_timeout(300); ok("Blank page switches to the page, with a way back", T("page-extra2").is_visible() and T("details-back").is_visible())
     T("details-back").click(); pg.wait_for_timeout(300); ok("Back returns to the step's details", T("details").is_visible())
-    T("chat-input").fill("put a shopping list on my spare page"); T("chat-send").click(); pg.wait_for_timeout(2000)
+    T("chat-input").fill("put a shopping list on my spare page"); T("chat-send").click(); T("page-extra2").wait_for()
     ok("when the AI writes on the blank page, the panel shows the page", T("page-extra2").is_visible() and "Things to buy" in T("page-extra2").input_value())
     pg.screenshot(path="s16_details.png")
     # corner: zoom control and ? on boxes

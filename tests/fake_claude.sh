@@ -9,7 +9,15 @@ if [ "$2" = --output-format ]; then
   fi
 fi
 printf '%s\n' "$@" "$task" > "${FAKE_CLAUDE_ARGS_FILE:-${FAKE_FIXTURE_DIR:-/tmp}/fake_claude_args.txt}"
+# Keep the entire recorded prompt for assertions, but choose the fake reply
+# from the current message. An earlier turn can contain a different command.
+request=$task
 case "$task" in
+  "The conversation so far,"*|"Earlier planning notes:"*|"Project context supplied by Tyroflow:"*|"Source material (JSON):"*) request=${task##*'
+
+'} ;;
+esac
+case "$request" in
   *"take your time please"*) if [ "$3" = stream-json ]; then printf '%s\n' '{"type":"stream_event","event":{"content_block":{"type":"thinking"}}}'; fi; sleep "${FAKE_CLAUDE_WAIT_SECONDS:-6}"; printf '%s\n' '{"type":"result","is_error":false,"result":"Done waiting.","session_id":"sess-w","total_cost_usd":0.01,"usage":{"input_tokens":1,"cache_creation_input_tokens":1,"cache_read_input_tokens":1,"output_tokens":1}}';;
   *"please remember my shop"*) printf '%s\n' '{"type":"result","is_error":false,"result":"Noted.\nCHART: [{\"op\":\"remember\",\"about\":\"person\",\"line\":\"Runs a bakery in Hull, works mornings only\",\"quote\":\"I run a bakery in Hull and I only work mornings\"},{\"op\":\"remember\",\"about\":\"person\",\"line\":\"Won the lottery\",\"quote\":\"I won the lottery last year\"}]","session_id":"sess-123","total_cost_usd":0.01,"usage":{"input_tokens":12,"cache_creation_input_tokens":900,"cache_read_input_tokens":4000,"output_tokens":30}}';;
   "The field: "*"The plan:"*) printf '%s\n' "$@" "$task" > "${FAKE_FIXTURE_DIR:-/tmp}/fake_claude_ask.txt"; cat "${FAKE_ASK_FILE:-/dev/null}";;

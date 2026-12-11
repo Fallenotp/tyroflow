@@ -15,7 +15,8 @@ try:
     pg.goto("http://127.0.0.1:4352/"); pg.wait_for_timeout(2500)
     T=lambda s: pg.locator(f'[data-testid="{s}"]')
     ok("a plan that was already there does not replay its arrival", pg.evaluate(ENT)==[])
-    T("chat-input").fill("lines before their steps"); T("chat-send").click(); pg.wait_for_timeout(700)
+    T("chat-input").fill("lines before their steps"); T("chat-send").click()
+    pg.wait_for_function("() => document.querySelectorAll('.box-holder.enter').length === 3")
     e=pg.evaluate(ENT); names=[x["name"] for x in e]
     ok("the three steps the AI drew are each arriving", sorted(names)==sorted(["Pick a loaf","Pay","Thank you page"]))
     waits=sorted(int(x["wait"].replace("ms","")) for x in e)

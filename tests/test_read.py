@@ -11,7 +11,8 @@ try:
     T("more-Questions").click(); pg.wait_for_timeout(400); d=T("drop-Questions")
     ok("the arrow opens a card for reading only (nothing to type in)", d.is_visible() and d.locator("input, textarea, select").count()==0)
     ok("it says what comes in and what goes out, in plain words", "Gets your description from Your idea" in d.inner_text().replace("\n"," ") and "Gives clear answers to Steps" in d.inner_text().replace("\n"," "))
-    T("explain-Questions").click(); pg.wait_for_timeout(2500)
+    T("explain-Questions").click()
+    T("box-Questions").filter(has_text="One question at a time").wait_for(timeout=30000)
     args=open("/tmp/fake_claude_args.txt").read()
     ok("Ask the AI to explain it sends the whole 'how' skill along", "name: how" in args and "Communication Style" in args and "Architectural Critique Rubric" in args and "complete beginner" in args)
     T("more-Questions").click(); pg.wait_for_timeout(400); txt=T("drop-Questions").inner_text()
@@ -45,6 +46,11 @@ try:
     # ---- fingers
     os.remove(D+"/record.ndjson")
     cx=b.new_context(viewport={"width":1024,"height":768}, has_touch=True, is_mobile=True, color_scheme="dark"); pg=cx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)[:200])); pg.goto("http://127.0.0.1:4410/"); pg.wait_for_timeout(3500); T=lambda s: pg.locator(f'[data-testid="{s}"]')
+    # The first-open notice can cover the top row of boxes at tablet size.
+    notice = T("usage-notice")
+    if notice.is_visible():
+        notice.get_by_role("button", name="Got it").tap()
+        notice.wait_for(state="detached")
     cdp=cx.new_cdp_session(pg)
     def touch(t,pts): cdp.send("Input.dispatchTouchEvent",{"type":t,"touchPoints":[{"x":x,"y":y,"id":i} for i,(x,y) in enumerate(pts)]})
     bx=lambda n: T(f"box-{n}").bounding_box()

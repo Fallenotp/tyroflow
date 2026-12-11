@@ -2,6 +2,7 @@
 # (Found by a stand-in user: the AI said it had tidied a list, and the list grew.)
 import subprocess, time, os, json
 from playwright.sync_api import sync_playwright
+from chat_fixture import wait_for_ops
 os.environ.setdefault("SEED_SWITCHES","no_kit")
 R=[]
 def ok(n,c): R.append(bool(c)); print(("PASS " if c else "FAIL ")+n)
@@ -20,7 +21,12 @@ try:
     b=p.chromium.launch(); pg=b.new_page(viewport={"width":1500,"height":900}); errs=[]; pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto("http://127.0.0.1:4336/"); pg.wait_for_timeout(2200)
     T=lambda s: pg.locator(f'[data-testid="{s}"]')
-    def say(t): T("chat-input").fill(t); T("chat-send").click(); pg.wait_for_timeout(2500)
+    def say(t):
+        turn = T("msg-ai").count() + 1
+        T("chat-input").fill(t)
+        T("chat-send").click()
+        wait_for_ops(pg, LOGF, turn)
+        T("msg-ai").nth(turn - 1).wait_for()
     say("add a yes or no question"); ok("the AI adds a checklist", items()==["Ask what done looks like","Ask who it is for"])
     say("add a yes or no question again please"); ok("sending the same items again does not add them twice", items()==["Ask what done looks like","Ask who it is for"])
     a=open("/tmp/fake_claude_args.txt").read()
