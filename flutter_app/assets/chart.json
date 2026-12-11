@@ -1,0 +1,351 @@
+{
+ "doc": {
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+   "title": "Sample plan: from idea to working app",
+   "output": "plan.html",
+   "locale": "en"
+  },
+  "lanes": [
+   {
+    "id": "plan",
+    "label": "Planning"
+   },
+   {
+    "id": "build",
+    "label": "Building"
+   }
+  ],
+  "nodes": [
+   {
+    "id": "idea",
+    "lane": "plan",
+    "col": 0,
+    "type": "external",
+    "label": "Your idea",
+    "sublabel": "What you want",
+    "icon": "person",
+    "explanation": "This is where you describe, in your own words, what you want to end up with. Nothing technical yet."
+   },
+   {
+    "id": "questions",
+    "lane": "plan",
+    "col": 1,
+    "type": "frontend",
+    "label": "Questions",
+    "sublabel": "AI asks you",
+    "explanation": "The AI asks you questions until the fuzzy parts of the idea are clear. Each answer becomes part of the plan.",
+    "icon": "waiting"
+   },
+   {
+    "id": "steps",
+    "lane": "plan",
+    "col": 2,
+    "type": "backend",
+    "label": "Steps",
+    "sublabel": "In order",
+    "explanation": "The idea is cut into steps that can each be done and checked on their own.",
+    "icon": "flag"
+   },
+   {
+    "id": "build",
+    "lane": "build",
+    "col": 2,
+    "type": "backend",
+    "label": "Build a step",
+    "sublabel": "One at a time",
+    "explanation": "An AI worker does one step from the plan and nothing else.",
+    "icon": "active"
+   },
+   {
+    "id": "check",
+    "lane": "build",
+    "col": 3,
+    "type": "security",
+    "label": "Check it",
+    "sublabel": "Does it pass?",
+    "explanation": "The finished step is tested against its passing grade before anything else is allowed to start.",
+    "icon": "decision"
+   },
+   {
+    "id": "done",
+    "lane": "build",
+    "col": 4,
+    "type": "cloud",
+    "label": "Working app",
+    "sublabel": "All passed",
+    "explanation": "Every step has passed its check, so the whole thing works together.",
+    "icon": "success"
+   }
+  ],
+  "edges": [
+   {
+    "id": "idea_to_questions",
+    "from": "idea",
+    "to": "questions",
+    "label": "your description"
+   },
+   {
+    "id": "questions_to_steps",
+    "from": "questions",
+    "to": "steps",
+    "label": "clear answers"
+   },
+   {
+    "id": "steps_to_build",
+    "from": "steps",
+    "to": "build",
+    "label": "the next step",
+    "role": "branch"
+   },
+   {
+    "id": "build_to_check",
+    "from": "build",
+    "to": "check",
+    "label": "the finished work"
+   },
+   {
+    "id": "check_to_done",
+    "from": "check",
+    "to": "done",
+    "label": "the checked work"
+   },
+   {
+    "id": "check_back",
+    "from": "check",
+    "to": "build",
+    "label": "failed",
+    "role": "error"
+   }
+  ]
+ },
+ "layout": {
+  "ok": true,
+  "diagram_type": "workflow",
+  "contract": "readable-v2",
+  "viewBox": [
+   902,
+   360
+  ],
+  "requiredViewBox": [
+   902,
+   360
+  ],
+  "columns": [
+   94,
+   280.8,
+   453.20000000000005,
+   644.8000000000001,
+   831.6000000000001,
+   951.6000000000001
+  ],
+  "nodes": [
+   {
+    "id": "idea",
+    "lane": "plan",
+    "col": 0,
+    "x": 48,
+    "y": 93,
+    "width": 92,
+    "height": 52
+   },
+   {
+    "id": "questions",
+    "lane": "plan",
+    "col": 1,
+    "x": 234.8,
+    "y": 93,
+    "width": 92,
+    "height": 52
+   },
+   {
+    "id": "steps",
+    "lane": "plan",
+    "col": 2,
+    "x": 407.20000000000005,
+    "y": 93,
+    "width": 92,
+    "height": 52
+   },
+   {
+    "id": "build",
+    "lane": "build",
+    "col": 2,
+    "x": 407.20000000000005,
+    "y": 217,
+    "width": 92,
+    "height": 52
+   },
+   {
+    "id": "check",
+    "lane": "build",
+    "col": 3,
+    "x": 598.8000000000001,
+    "y": 217,
+    "width": 92,
+    "height": 52
+   },
+   {
+    "id": "done",
+    "lane": "build",
+    "col": 4,
+    "x": 785.6000000000001,
+    "y": 217,
+    "width": 92,
+    "height": 52
+   }
+  ],
+  "edges": [
+   {
+    "id": "build_to_check",
+    "from": "build",
+    "to": "check",
+    "points": [
+     [
+      499.20000000000005,
+      243
+     ],
+     [
+      598.8000000000001,
+      243
+     ]
+    ]
+   },
+   {
+    "id": "check_back",
+    "from": "check",
+    "to": "build",
+    "points": [
+     [
+      644.8000000000001,
+      269
+     ],
+     [
+      644.8000000000001,
+      285
+     ],
+     [
+      453.20000000000005,
+      285
+     ],
+     [
+      453.20000000000005,
+      269
+     ]
+    ]
+   },
+   {
+    "id": "check_to_done",
+    "from": "check",
+    "to": "done",
+    "points": [
+     [
+      690.8000000000001,
+      243
+     ],
+     [
+      785.6000000000001,
+      243
+     ]
+    ]
+   },
+   {
+    "id": "idea_to_questions",
+    "from": "idea",
+    "to": "questions",
+    "points": [
+     [
+      140,
+      119
+     ],
+     [
+      234.8,
+      119
+     ]
+    ]
+   },
+   {
+    "id": "questions_to_steps",
+    "from": "questions",
+    "to": "steps",
+    "points": [
+     [
+      326.8,
+      119
+     ],
+     [
+      407.20000000000005,
+      119
+     ]
+    ]
+   },
+   {
+    "id": "steps_to_build",
+    "from": "steps",
+    "to": "build",
+    "points": [
+     [
+      453.20000000000005,
+      145
+     ],
+     [
+      453.20000000000005,
+      217
+     ]
+    ]
+   }
+  ],
+  "labels": [
+   {
+    "edge": "build_to_check",
+    "label": "the finished work",
+    "x": 549,
+    "y": 233,
+    "width": 91.6,
+    "height": 14
+   },
+   {
+    "edge": "check_back",
+    "label": "failed",
+    "x": 549,
+    "y": 275,
+    "width": 38.8,
+    "height": 14
+   },
+   {
+    "edge": "check_to_done",
+    "label": "the checked work",
+    "x": 738.2,
+    "y": 233,
+    "width": 86.8,
+    "height": 14
+   },
+   {
+    "edge": "idea_to_questions",
+    "label": "your description",
+    "x": 187.4,
+    "y": 109,
+    "width": 86.8,
+    "height": 14
+   },
+   {
+    "edge": "questions_to_steps",
+    "label": "clear answers",
+    "x": 367,
+    "y": 109,
+    "width": 72.4,
+    "height": 14
+   },
+   {
+    "edge": "steps_to_build",
+    "label": "the next step",
+    "x": 453.20000000000005,
+    "y": 181,
+    "width": 72.4,
+    "height": 14
+   }
+  ],
+  "diagnostics": []
+ }
+}

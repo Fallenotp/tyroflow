@@ -1,0 +1,596 @@
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+
+import 'look.dart';
+import 'plans.dart';
+import 'record.dart';
+
+enum Panel {
+  chat('chat', 'Chat', Icons.chat_bubble_outline),
+  canvas('canvas', 'Flowchart', Icons.account_tree_outlined),
+  scratch('scratch', 'Scratch pad', Icons.sticky_note_2_outlined),
+  plan('extra1', 'Plan', Icons.description_outlined),
+  details('extra2', 'Details', Icons.menu_book_outlined);
+
+  const Panel(this.id, this.label, this.icon);
+
+  final String id;
+  final String label;
+  final IconData icon;
+}
+
+class TyroflowShell extends StatefulWidget {
+  const TyroflowShell({required this.changeTheme, super.key});
+  final ValueChanged<ThemeMode> changeTheme;
+
+  @override
+  State<TyroflowShell> createState() => _TyroflowShellState();
+}
+
+class _TyroflowShellState extends State<TyroflowShell> {
+  final record = TyroflowRecord();
+  final order = Panel.values.toList();
+  final opened = <Panel>[Panel.chat, Panel.canvas];
+  final draftNote = TextEditingController();
+  Panel phoneTab = Panel.canvas;
+  Panel focus = Panel.canvas;
+  Panel? naming;
+  Panel? lastTapped;
+  final tapClock = Stopwatch();
+  int maxPanels = 4;
+  bool plansOpen = false;
+  List<double>? sizes;
+  List<Panel>? stepAside;
+
+  @override
+  void dispose() {
+    draftNote.dispose();
+    record.dispose();
+    super.dispose();
+  }
+
+  String nameOf(Panel panel) => record.panelNames[panel.id] ?? panel.label;
+
+  void _limit() {
+    while (opened.length > maxPanels) {
+      opened.removeAt(0);
+    }
+    if (!opened.contains(focus)) focus = opened.last;
+  }
+
+  void tapTab(Panel panel, bool phone) {
+    setState(() {
+      if (phone) {
+        phoneTab = panel;
+        return;
+      }
+      if (stepAside case final saved?) {
+        stepAside = null;
+        if (panel == Panel.details && opened.contains(panel)) {
+          opened
+            ..clear()
+            ..addAll(saved.where((item) => item != Panel.details));
+          if (!opened.contains(Panel.canvas)) opened.add(Panel.canvas);
+          focus = Panel.canvas;
+          sizes = null;
+          return;
+        }
+      }
+      if (opened.contains(panel)) {
+        if (opened.length > 1) opened.remove(panel);
+      } else {
+        opened.add(panel);
+        focus = panel;
+      }
+      _limit();
+      sizes = null;
+    });
+  }
+
+  void _tabPressed(Panel panel, bool phone) {
+    if (lastTapped == panel && tapClock.elapsed < kDoubleTapTimeout) {
+      lastTapped = null;
+      _startNaming(panel, phone);
+      return;
+    }
+    lastTapped = panel;
+    tapClock
+      ..reset()
+      ..start();
+    tapTab(panel, phone);
+  }
+
+  void _startNaming(Panel panel, bool phone) {
+    setState(() {
+      naming = panel;
+      if (!phone && !opened.contains(panel)) {
+        opened.add(panel);
+        focus = panel;
+        _limit();
+        sizes = null;
+      }
+    });
+  }
+
+  void _rename(Panel panel, String value) {
+    final name = value.trim();
+    if (name != nameOf(panel)) {
+      record.log('panel.name', {'id': panel.id, 'name': name});
+    }
+    setState(() => naming = null);
+  }
+
+  void _reorder(Panel source, Panel target) {
+    if (source == target) return;
+    setState(() {
+      final index = order.indexOf(target);
+      order.remove(source);
+      order.insert(index, source);
+      focus = source;
+      sizes = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: record,
+    builder: (context, _) => Scaffold(
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final phone = box.maxWidth < 700;
+            final visible = phone
+                ? [phoneTab]
+                : order.where(opened.contains).toList();
+            final current = phone
+                ? phoneTab
+                : visible.contains(focus)
+                ? focus
+                : visible.first;
+            final bar = _bar(phone, box.maxWidth, visible, current);
+            return Stack(
+              children: [
+                Column(
+                  children: [
+                    if (!phone) bar,
+                    Expanded(child: _panes(visible, phone)),
+                    if (phone) bar,
+                  ],
+                ),
+                if (!visible.contains(Panel.chat))
+                  Positioned(
+                    left: 16,
+                    bottom: phone ? 80 : 16,
+                    child: FloatingActionButton(
+                      key: const ValueKey('talk-float'),
+                      heroTag: null,
+                      tooltip: 'Talk',
+                      elevation: 0,
+                      backgroundColor: colorsOf(context)['accent'],
+                      foregroundColor: Colors.white,
+                      shape: const CircleBorder(),
+                      onPressed: () => tapTab(Panel.chat, phone),
+                      child: const Icon(Icons.mic_none, size: 22),
+                    ),
+                  ),
+                if (plansOpen)
+                  Positioned.fill(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTap: () => setState(() => plansOpen = false),
+                    ),
+                  ),
+                if (plansOpen)
+                  Positioned(
+                    left: 12,
+                    top: phone ? null : 62,
+                    bottom: phone ? 66 : null,
+                    width: math.min(364, box.maxWidth - 24),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: box.maxHeight - 80,
+                      ),
+                      child: PlansMenu(
+                        record: record,
+                        onClose: () => setState(() => plansOpen = false),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ),
+    ),
+  );
+
+  Widget _bar(bool phone, double width, List<Panel> visible, Panel current) {
+    final colors = colorsOf(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final plans = Tooltip(
+      message: 'Your plans',
+      child: TextButton(
+        key: const ValueKey('btn-plans'),
+        style: TextButton.styleFrom(
+          padding: EdgeInsets.symmetric(horizontal: phone ? 0 : 14),
+          minimumSize: Size(phone ? 44 : 0, phone ? 44 : 36),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          backgroundColor: colors['chip'],
+          foregroundColor: colors['text'],
+        ),
+        onPressed: () => setState(() => plansOpen = !plansOpen),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.layers_outlined, size: 14),
+            if (!phone) ...[
+              const SizedBox(width: 6),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: width <= 980 ? 112 : 175),
+                child: Text(record.plan.name, overflow: TextOverflow.ellipsis),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+    final tabs = Container(
+      decoration: BoxDecoration(
+        color: phone ? null : colors['chip'],
+        borderRadius: BorderRadius.circular(12),
+      ),
+      padding: phone ? EdgeInsets.zero : const EdgeInsets.all(3),
+      child: Row(
+        mainAxisSize: phone ? MainAxisSize.max : MainAxisSize.min,
+        mainAxisAlignment: phone
+            ? MainAxisAlignment.spaceAround
+            : MainAxisAlignment.start,
+        children: [
+          for (final panel in order)
+            if (phone)
+              Flexible(child: _tab(panel, phone, true, visible, current))
+            else ...[
+              if (panel != order.first) const SizedBox(width: 2),
+              _tab(
+                panel,
+                phone,
+                width > 980 || panel == current,
+                visible,
+                current,
+              ),
+            ],
+        ],
+      ),
+    );
+    return Padding(
+      key: const ValueKey('shell-bar'),
+      padding: phone
+          ? const EdgeInsets.fromLTRB(8, 6, 8, 8)
+          : const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Row(
+        children: [
+          if (width > 760) ...[
+            const Padding(
+              padding: EdgeInsets.only(left: 4, right: 6),
+              child: Text(
+                'Tyroflow',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+          plans,
+          SizedBox(width: phone ? 4 : 12),
+          if (phone) Expanded(child: tabs) else tabs,
+          if (!phone) ...[
+            const SizedBox(width: 8),
+            TextButton(
+              key: const ValueKey('max-panels'),
+              onPressed: () => setState(() {
+                maxPanels = maxPanels % 4 + 1;
+                _limit();
+                sizes = null;
+              }),
+              style: TextButton.styleFrom(foregroundColor: colors['muted']),
+              child: Row(
+                children: [
+                  const Icon(Icons.view_column_outlined, size: 15),
+                  const SizedBox(width: 4),
+                  Text(
+                    '$maxPanels',
+                    semanticsLabel: 'Panels shown at once: $maxPanels',
+                  ),
+                ],
+              ),
+            ),
+            const Spacer(),
+          ],
+          QuietButton(
+            id: 'btn-theme',
+            icon: dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+            label: dark ? 'Switch to light' : 'Switch to dark',
+            size: phone ? 44 : 36,
+            onPressed: () =>
+                widget.changeTheme(dark ? ThemeMode.light : ThemeMode.dark),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tab(
+    Panel panel,
+    bool phone,
+    bool showName,
+    List<Panel> visible,
+    Panel current,
+  ) {
+    final colors = colorsOf(context);
+    final selected = current == panel;
+    final color = selected && phone
+        ? colors['accent']
+        : visible.contains(panel)
+        ? colors['text']
+        : colors['faint'];
+    final name = nameOf(panel);
+    if (naming == panel) {
+      return SizedBox(
+        width: phone ? 67 : 102,
+        height: 34,
+        child: TextFormField(
+          key: const ValueKey('tab-name-input'),
+          initialValue: name,
+          autofocus: true,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 12),
+          onFieldSubmitted: (value) => _rename(panel, value),
+        ),
+      );
+    }
+    final text = Text(
+      name,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: phone ? 11 : 14,
+        fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+        color: color,
+      ),
+    );
+    final icon = Icon(panel.icon, size: phone ? 20 : 16, color: color);
+    final tab = AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      height: phone ? 48 : 32,
+      padding: EdgeInsets.symmetric(
+        horizontal: phone
+            ? 4
+            : showName
+            ? 12
+            : 10,
+      ),
+      decoration: BoxDecoration(
+        color: !selected
+            ? null
+            : phone
+            ? colors['accent']!.withValues(alpha: 0.16)
+            : colors['raise'],
+        borderRadius: BorderRadius.circular(phone ? 14 : 9),
+      ),
+      child: phone
+          ? Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                icon,
+                const SizedBox(height: 3),
+                FittedBox(fit: BoxFit.scaleDown, child: text),
+              ],
+            )
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                icon,
+                if (showName) ...[
+                  const SizedBox(width: 7),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 120),
+                    child: text,
+                  ),
+                ],
+              ],
+            ),
+    );
+    return DragTarget<Panel>(
+      onAcceptWithDetails: (details) => _reorder(details.data, panel),
+      builder: (context, _, _) => Draggable<Panel>(
+        data: panel,
+        axis: Axis.horizontal,
+        feedback: Material(color: Colors.transparent, child: tab),
+        childWhenDragging: Opacity(opacity: 0.4, child: tab),
+        child: Semantics(
+          button: true,
+          selected: selected,
+          label: name,
+          child: InkWell(
+            key: ValueKey('btn-${panel.id}'),
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => _tabPressed(panel, phone),
+            onLongPress: () => _startNaming(panel, phone),
+            child: tab,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _panes(List<Panel> visible, bool phone) {
+    if (phone) return _pane(visible.single, true, false);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final available = box.maxWidth - (visible.length - 1) * 11;
+        final widths = sizes?.length == visible.length
+            ? sizes!.map((share) => share * available).toList()
+            : [
+                for (final panel in visible)
+                  if (visible.length == 2 && visible.contains(Panel.chat))
+                    available / 3 * (panel == Panel.chat ? 1 : 2)
+                  else
+                    available / visible.length,
+              ];
+        return Row(
+          children: [
+            for (var i = 0; i < visible.length; i++) ...[
+              SizedBox(
+                width: widths[i],
+                child: _pane(visible[i], false, visible.length > 1),
+              ),
+              if (i + 1 < visible.length)
+                _separator(i, widths, available, visible),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _separator(
+    int index,
+    List<double> widths,
+    double available,
+    List<Panel> visible,
+  ) => MouseRegion(
+    cursor: SystemMouseCursors.resizeLeftRight,
+    child: GestureDetector(
+      key: ValueKey('sep-$index'),
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragUpdate: (delta) => setState(() {
+        final minimum = math.min(260.0, available / widths.length);
+        final total = widths[index] + widths[index + 1];
+        final next = widths[index] + delta.delta.dx;
+        if (next < minimum / 2) {
+          tapTab(visible[index], false);
+          return;
+        }
+        if (next > total - minimum / 2) {
+          tapTab(visible[index + 1], false);
+          return;
+        }
+        final left = next.clamp(
+          math.min(minimum, total / 2),
+          math.max(total - minimum, total / 2),
+        );
+        widths[index] = left.toDouble();
+        widths[index + 1] = total - left;
+        sizes = widths.map((width) => width / available).toList();
+      }),
+      child: SizedBox(
+        width: 11,
+        height: double.infinity,
+        child: Center(
+          child: Container(
+            width: 3,
+            height: 32,
+            decoration: BoxDecoration(
+              color: colorsOf(context)['grip']!.withValues(alpha: 0.6),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _pane(Panel panel, bool phone, bool canClose) => Listener(
+    onPointerDown: (_) {
+      if (!phone && focus != panel) setState(() => focus = panel);
+    },
+    child: Stack(
+      key: ValueKey('pane-${panel.id}'),
+      fit: StackFit.expand,
+      children: [
+        switch (panel) {
+          Panel.scratch => _scratch(),
+          Panel.chat => const Align(
+            alignment: Alignment.topLeft,
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'Whole plan',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ),
+          Panel.details => const Center(
+            child: Text('Pick a step or a line on the chart.'),
+          ),
+          _ => const SizedBox.expand(),
+        },
+        if (canClose)
+          Positioned(
+            top: 5,
+            right: 6,
+            child: QuietButton(
+              id: 'pane-x-${panel.id}',
+              icon: Icons.close,
+              label: 'Put the ${panel.label} panel away',
+              filled: true,
+              size: 22,
+              glyph: 13,
+              onPressed: () => tapTab(panel, phone),
+            ),
+          ),
+      ],
+    ),
+  );
+
+  Widget _scratch() => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Scratch pad',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+        ),
+        Expanded(
+          child: record.notes.isEmpty
+              ? const Center(child: Text('Keep ideas here while you work.'))
+              : ListView(
+                  children: [
+                    for (final (index, note) in record.notes.entries.indexed)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: SelectableText(note.value),
+                        trailing: QuietButton(
+                          id: 'note-remove-$index',
+                          icon: Icons.close,
+                          label: 'Remove this idea',
+                          onPressed: () =>
+                              record.log('note.remove', {'id': note.key}),
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+        TextField(
+          key: const ValueKey('note-input'),
+          controller: draftNote,
+          decoration: InputDecoration(
+            hintText: controlHint(
+              'note-input',
+              'Hold an idea or a web address, then Enter',
+            ),
+          ),
+          textInputAction: TextInputAction.done,
+          onSubmitted: (value) {
+            final text = value.trim();
+            if (text.isEmpty) return;
+            record.log('note.add', {'id': record.id(), 'text': text});
+            draftNote.clear();
+          },
+        ),
+      ],
+    ),
+  );
+}
