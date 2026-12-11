@@ -11,7 +11,7 @@ def ok(n,c): R.append(bool(c)); print(("PASS " if c else "FAIL ")+n)
 def call(path, code=None, far=None, method="GET", body=None):
     h={"content-type":"application/json"}
     if code is not None: h["x-tyroflow-code"]=code
-    if far: h["x-forwarded-for"]=far
+    if far: h.update({"x-forwarded-for":far,"x-forwarded-proto":"https","x-forwarded-host":"my-computer.example.ts.net:8443"})
     try:
         r=urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:4430"+path, headers=h, method=method, data=body.encode() if body else None), timeout=10); return r.status, json.loads(r.read() or b"{}") if "json" in r.headers.get("content-type","") else {}
     except urllib.error.HTTPError as e: return e.code, {}
@@ -37,7 +37,7 @@ try:
     st2=subprocess.Popen(["node","app/helper/start.mjs"],env=e2,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True); time.sleep(4); st2.terminate(); out=st2.stdout.read()
     code2=open(D+"/data2/passcode.txt").read().strip()
     ok("the start file turns on the private address through the person's own Tailscale", "serve --bg --https 8443 http://127.0.0.1:4432" in open(D+"/ts_calls.txt").read())
-    ok("and prints the address and passcode for the phone and tablet", "https://my-laptop.tail1234.ts.net:8443" in out and code2 in out and "http://127.0.0.1:4432" in out)
+    ok("prints the address and points to the passcode in settings", "https://my-laptop.tail1234.ts.net:8443" in out and code2 not in out and "shown in the chat settings" in out and "http://127.0.0.1:4432" in out)
     e3=dict(e2, PORT="4433", LOG_FILE=D+"/data3/record.ndjson", TAILSCALE_BIN="/nonexistent"); st3=subprocess.Popen(["node","app/helper/start.mjs"],env=e3,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True); time.sleep(3); st3.terminate(); out3=st3.stdout.read()
     ok("without Tailscale it still starts and says what to do for the phone", "Tyroflow is running" in out3 and "install Tailscale" in out3)
     names=" ".join(open(f).read() for f in ["app/helper/start.mjs","app/helper/server.mjs","Start Tyroflow.command","start-tyroflow.sh","Start Tyroflow.bat","app/version.json"])

@@ -206,7 +206,7 @@ Every line has "What is passed along" plus a set of questions. Out of the box: w
 
 ## Starting Tyroflow (for anyone who downloads it)
 
-Double-click "Start Tyroflow" for your computer (Mac: .command, Windows: .bat, Linux: start-tyroflow.sh). It gets itself ready the first time, turns on a private address for your phone and tablet if Tailscale is on the computer, prints the address and passcode, and opens the app.
+Double-click "Start Tyroflow" for your computer (Mac: .command, Windows: .bat, Linux: start-tyroflow.sh). It gets itself ready the first time, turns on a private address for your phone and tablet if Tailscale is on the computer, prints the address, and opens the app. Find the passcode in Chat settings under Other devices on that computer.
 
 ## Passcode and address
 

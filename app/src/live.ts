@@ -76,10 +76,12 @@ export const useFileNote = () => useSyncExternalStore((f) => { noteSubs.add(f); 
 const askSubs = new Set<(t: string) => void>();
 export const onAsk = (f: (t: string) => void) => { askSubs.add(f); return () => { askSubs.delete(f); }; };
 let waiting = '', waitingSkill = '';
-export const askChat = (t: string, skill = '') => { waiting = t; waitingSkill = skill; askSubs.forEach((f) => f(t)); };
+export type ChatSource = { name: string; text: string };
+let waitingSource: ChatSource | undefined;
+export const askChat = (t: string, skill = '', source?: ChatSource) => { waiting = t; waitingSkill = skill; waitingSource = source; askSubs.forEach((f) => f(t)); };
 export const askAI = (t: string, skill = '') => { if (!chatAside()) showPanel('chat'); askChat(t, skill); };
 // the chat takes the message when it is open and connected (it may still be opening when the message is sent)
-export const takeAsk = (): [string, string] => { const t: [string, string] = [waiting, waitingSkill]; waiting = ''; waitingSkill = ''; return t; };
+export const takeAsk = (): [string, string, ChatSource?] => { const t: [string, string, ChatSource?] = [waiting, waitingSkill, waitingSource]; waiting = ''; waitingSkill = ''; waitingSource = undefined; return t; };
 
 // A drop-down that opens near the bottom of the screen slides the chart up just enough to show all of itself.
 import { useEffect } from 'react';

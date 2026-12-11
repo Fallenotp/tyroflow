@@ -12,7 +12,7 @@ const pdf = (f: File) => f.type === 'application/pdf' || ext(f) === 'pdf';
 const words = (f: File) => f.type.startsWith('text/') || f.type === 'application/json' || WORDS.includes(ext(f));
 
 export type Doc = { name: string; text: string; chars: number; cut: boolean; by?: string; note?: string };
-export type Converter = { on?: boolean; via?: 'datalab' | 'mistral'; key?: string };
+export type Converter = { on?: boolean; via?: 'datalab' | 'mistral' };
 export const CONVERTERS = { datalab: 'Datalab', mistral: 'Mistral OCR' } as const;
 
 // Older Safari and Chrome have iterator helpers without the global name the PDF reader looks for.
@@ -34,9 +34,9 @@ const base64 = (f: File) => new Promise<string>((done, fail) => { const r = new 
 export async function readDoc(f: File, conv: Converter = {}, helper = true): Promise<Doc> {
   let text = '', by: string | undefined, note: string | undefined;
   if (pdf(f)) {
-    if (conv.on && conv.key && helper) {
+    if (conv.on && helper) {
       try {
-        const j = await (await api('/api/pdf', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: f.name, data: await base64(f), via: conv.via || 'datalab', key: conv.key }) })).json();
+        const j = await (await api('/api/pdf', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: f.name, data: await base64(f), via: conv.via || 'datalab' }) })).json();
         if (j.ok && j.markdown) { text = String(j.markdown); by = CONVERTERS[conv.via || 'datalab']; }
         else note = `${CONVERTERS[conv.via || 'datalab']} could not convert it (${j.error || 'no answer'}), so Tyroflow read the words itself.`;
       } catch { note = `${CONVERTERS[conv.via || 'datalab']} could not be reached, so Tyroflow read the words itself.`; }
