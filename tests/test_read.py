@@ -1,5 +1,5 @@
 import subprocess, time, os, json, shutil
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 D="/tmp/hmh-read"; shutil.rmtree(D, ignore_errors=True); os.makedirs(D)
 env=dict(os.environ, CLAUDE_BIN=os.path.abspath("tests/fake_claude.sh"), PORT="4410", LOG_FILE=D+"/record.ndjson")
 srv = subprocess.Popen(["node","app/helper/server.mjs"],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1.5); R=[]; errs=[]
@@ -53,7 +53,22 @@ try:
     cdp=cx.new_cdp_session(pg)
     def touch(t,pts): cdp.send("Input.dispatchTouchEvent",{"type":t,"touchPoints":[{"x":x,"y":y,"id":i} for i,(x,y) in enumerate(pts)]})
     bx=lambda n: T(f"box-{n}").bounding_box()
-    q=bx("Questions"); touch("touchStart",[(q["x"]+30,q["y"]+20)]); pg.wait_for_timeout(750); touch("touchEnd",[]); pg.wait_for_timeout(400)
+    T("fit").tap()
+    label = T("box-Questions").locator(".box-label")
+    label.tap(trial=True)
+    point = label.evaluate("""label => {
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const r = range.getBoundingClientRect();
+        return [r.left + r.width / 4, r.top + r.height / 2];
+    }""")
+    assert pg.evaluate("""([x, y]) => {
+        const target = document.elementFromPoint(x, y);
+        return target?.closest('[data-testid="box-Questions"]') && !target.closest('button, input');
+    }""", point), "The press must land on the step body."
+    touch("touchStart", [point])
+    expect(T("editcard-Questions")).to_be_visible()
+    touch("touchEnd", [])
     ok("tablet: pressing and holding a box opens its edit card", T("editcard-Questions").is_visible())
     touch("touchStart",[(950,120)]); pg.wait_for_timeout(50); touch("touchEnd",[]); pg.wait_for_timeout(400); ok("tablet: tapping empty space closes it", pg.locator(".drop").count()==0)
     s=bx("Steps")

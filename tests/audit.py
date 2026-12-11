@@ -21,6 +21,8 @@ try:
     vis=lambda s: T(s).count()>0 and T(s).first.is_visible()
     theme=lambda: pg.evaluate("document.documentElement.dataset.theme")
     step("Start","First screen","Shows chat and chart", lambda: None, lambda: vis("hello") and boxes()==6)
+    step("Start","Got it","Dismisses the usage notice", lambda: T("usage-notice").get_by_role("button", name="Got it").click(),
+         lambda: not vis("usage-notice"), ["usage-notice"])
     # ---- top bar
     step("Top bar","Theme button","Switches dark and light", lambda: T("btn-theme").click(), lambda: theme()=="light", ["btn-theme"])
     step("Top bar","Theme button again","Back to dark", lambda: T("btn-theme").click(), lambda: theme()=="dark")
@@ -144,6 +146,7 @@ try:
     def use_pencil():
         T("drop-close").click()
         T("editcard-Steps").wait_for(state="hidden")
+        T("fit").click()
         T("edit-Steps").click()
         T("editcard-Steps").wait_for()
     step("Box","Pencil on the box","Opens the edit card", use_pencil, lambda: vis("editcard-Steps"), ["edit-Steps"])
