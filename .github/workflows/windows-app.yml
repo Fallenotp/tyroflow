@@ -4,6 +4,10 @@ name: Windows app
 # A Mac cannot build Windows apps, so this runs in the cloud instead.
 on:
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch to build
+        default: codex/apps
   push:
     branches: [main, "codex/apps"]
     paths: ["**/pubspec.yaml", "**/lib/**", "**/windows/**", ".github/workflows/windows-app.yml"]
@@ -13,6 +17,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
       - name: Find the Flutter app
         id: app
         shell: bash
