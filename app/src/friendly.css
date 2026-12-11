@@ -661,7 +661,7 @@ body.has-rail .shell { padding-left: 20px; box-sizing: border-box; }
 /* waiting for the AI: a light passes through the word letter by letter, a phrase turns over, a timer counts.
    With playful motion on, every few seconds the letters squeeze into a ball, bounce, and spring back out. */
 .waiting { display: inline-flex; flex-direction: column; gap: 3px; }
-.wait-word { display: inline-block; font-weight: 600; letter-spacing: 0.01em; color: var(--muted); transform-origin: 50% 60%; }
+.wait-word { display: inline-block; align-self: flex-start; font-weight: 600; letter-spacing: 0.01em; color: var(--muted); transform-origin: 50% 60%; }
 .wait-word i { display: inline-block; font-style: normal; animation: wait-sweep 1.8s linear calc(var(--i) * 70ms) infinite; }
 .wait-word.ball { animation: wait-bounce 7s ease-in-out infinite; }
 .wait-word.ball i { animation: wait-sweep 1.8s linear calc(var(--i) * 70ms) infinite, wait-ball 7s cubic-bezier(.3,1.5,.5,1) infinite; }
@@ -733,3 +733,7 @@ body.build-skip .box-holder.enter, body.build-skip .box-holder.enter * { animati
 .tour-choice { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 .driver-popover.tour-pop .tour-choice button { background: var(--chip); color: var(--text); border: 1.5px solid transparent; }
 .driver-popover.tour-pop .tour-choice button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+
+/* the stick figure's stage: laid over the chat, never in the way of a tap */
+.sidepane { position: relative; }
+.stick-stage { position: absolute; pointer-events: none; z-index: 3; }

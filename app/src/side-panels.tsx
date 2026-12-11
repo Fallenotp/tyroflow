@@ -24,8 +24,9 @@ import { onAsk, takeAsk, showPanel, setPageView, onGate, setExpertBusy, panelCmd
 import { RULES } from './rules';
 import { HOW } from './how';
 import { kindOf, kindName, areaOf } from './kinds';
-import { building, playful, setPlayful } from './buildup';
+import { building, PLAYFUL_CHANGE, playful, setPlayful } from './buildup';
 import { startTour, tourSeen, skipTour } from './tour';
+import { startStick, type Stick } from './stick';
 import { log, useRecord, withEdits, currentState, topOf, planningOf, papersOf } from './record';
 import { useSurface, applyOp } from './live';
 
@@ -229,10 +230,37 @@ function ChatTitle({ p, name }: { p: { kind: 'box' | 'line' | 'text'; id: string
 // What shows while the AI is working: the word with a light passing through it, a phrase that keeps changing, and how long it has been.
 export const WAIT_PHRASES = ['Hold on, bro', 'Hold my beer', 'Cooking', 'Let me cook', 'One sec, locking in', 'Brewing something', 'Doing the math', 'Connecting the dots', 'On it like a bonnet', 'Putting my thinking cap on', 'Give me a minute here', 'Working my magic', 'Loading the good stuff', 'Almost got it', 'Chewing on that', 'Rolling up my sleeves', 'Trust the process', 'Big brain time', 'Stirring the pot', 'Hang tight'];
 function Waiting() {
+  const here = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const body = here.current?.closest<HTMLElement>('.chat-body');
+    const allowed = () => playful() && !reduced.matches;
+    if (!body || !allowed()) return;
+    let stage: Stick | null = null;
+    const timer = window.setTimeout(() => {
+      if (allowed()) stage = startStick(body, lsGet('tyroflow.stick', ''));
+    }, 700);
+    const stopIfCalm = () => {
+      if (allowed()) return;
+      clearTimeout(timer);
+      stage?.stop();
+      stage = null;
+    };
+    reduced.addEventListener('change', stopIfCalm);
+    window.addEventListener(PLAYFUL_CHANGE, stopIfCalm);
+    window.addEventListener('storage', stopIfCalm);
+    return () => {
+      clearTimeout(timer);
+      reduced.removeEventListener('change', stopIfCalm);
+      window.removeEventListener(PLAYFUL_CHANGE, stopIfCalm);
+      window.removeEventListener('storage', stopIfCalm);
+      if (allowed()) stage?.leave(); else stage?.stop();
+    };
+  }, []);
   const pick = (not = -1) => { let i = Math.floor(Math.random() * WAIT_PHRASES.length); if (i === not) i = (i + 1) % WAIT_PHRASES.length; return i; };
   const [i, setI] = useState(() => pick()); const [secs, setSecs] = useState(0);
   useEffect(() => { const t0 = Date.now(); const tick = setInterval(() => setSecs(Math.floor((Date.now() - t0) / 1000)), 500); const turn = setInterval(() => setI((x) => pick(x)), 4000); return () => { clearInterval(tick); clearInterval(turn); }; }, []);
-  return (<span className="waiting"><span className={`wait-word${playful() ? ' ball' : ''}`} data-testid="wait-word" aria-label="Thinking">{'Thinking....'.split('').map((c, k) => <i key={k} style={{ ['--i' as any]: k }}>{c}</i>)}</span><span className="wait-line" data-testid="wait-line">{WAIT_PHRASES[i]} · <span data-testid="wait-time">{secs}s</span></span></span>);
+  return (<span className="waiting" ref={here}><span className={`wait-word${playful() ? ' ball' : ''}`} data-testid="wait-word" aria-label="Thinking">{'Thinking....'.split('').map((c, k) => <i key={k} style={{ ['--i' as any]: k }}>{c}</i>)}</span><span className="wait-line" data-testid="wait-line">{WAIT_PHRASES[i]} · <span data-testid="wait-time">{secs}s</span></span></span>);
 }
 
 // Steps always come in one at a time as the plan is drawn. This switch adds the playful part: a different entrance for each.
