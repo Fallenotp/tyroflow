@@ -52,7 +52,6 @@ export const onExpertBusy = (f: () => void) => { expertSubs.add(f); return () =>
 // Ask the small AI how deep the planning should go (the chat panel does the asking, whether or not it is on screen).
 const gateSubs = new Set<() => void>();
 export const onGate = (f: () => void) => { gateSubs.add(f); return () => { gateSubs.delete(f); }; };
-export const askGate = () => gateSubs.forEach((f) => f());
 
 // Slide the chart, at the size it is, so the step that was pressed is in view (used when the panels rearrange around it).
 let panner: ((dx: number, dy: number) => void) | null = null, sizer: { get(): number; set(z: number): void } | null = null, sizeBefore = 0;

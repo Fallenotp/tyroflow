@@ -3,13 +3,6 @@ import { REVIEWS, reviewKindsAt } from './reviewer.js';
 // walks through with them. Only the step the person is on is told to the AI each turn, in a line or two, so the path
 // costs a few dozen words per message instead of the whole method every time.
 export type Stage = 'Understand' | 'Find' | 'Design' | 'Plan' | 'Check';
-export const STAGES: { id: Stage; says: string }[] = [
-  { id: 'Understand', says: 'Get clear on what you want' },
-  { id: 'Find', says: 'See what already exists' },
-  { id: 'Design', says: 'Decide how it will work' },
-  { id: 'Plan', says: 'Break it into work' },
-  { id: 'Check', says: 'Make sure it holds up' },
-];
 // name and what: shown to the person. tell: what the AI is asked to do at that step. light: left out on the short path.
 export type Step = { n: number; stage: Stage; name: string; what: string; tell: string; light?: boolean };
 export const STEPS: Step[] = [
@@ -54,7 +47,6 @@ export const startPlanning = (): Planning => ({ step: 1, short: false, offered: 
 const skipped = (s: Step, short: boolean, on: Record<string, boolean>) => short && !!s.light && !CHECKS.some((c) => c.at === s.n && on[c.id]);
 export const pathSteps = (short: boolean, on: Record<string, boolean> = {}) => STEPS.filter((s) => !skipped(s, short, on));
 export const stepAt = (n: number) => STEPS.find((s) => s.n === n) || STEPS[0];
-export const stageOf = (n: number) => stepAt(n).stage;
 // the step after n on the path the person is on (the short path leaves out the optional ones)
 export const after = (n: number, short: boolean, on: Record<string, boolean> = {}) => { let m = n + 1; while (m < 19 && skipped(stepAt(m), short, on)) m++; return Math.min(19, m); };
 // The line or two the AI is given each turn.
@@ -93,10 +85,6 @@ export const KIT_PATH: KitItem[] = [
   { id: 'checklist', paper: 'checklist', at: 11, name: 'Check the wording', tab: 'Wording check', what: 'A checklist that tests whether the requirements are clear and complete, before anything is built from them.', needs: ['rules', 'spec', 'design'], template: 'checklist', file: 'checklists/requirements.md' },
   { id: 'tasks', paper: 'tasks', at: 14, name: 'Write the task list', tab: 'Jobs to do', what: 'The work as small tasks in order, grouped so each part can be built and tried on its own.', needs: ['rules', 'spec', 'design'], template: 'tasks', file: 'tasks.md' },
   { id: 'analyze', paper: 'analysis', at: 15, name: 'Cross-check', tab: 'Cross-check', what: 'The spec, the technical plan and the task list are compared, and anything that disagrees or is missing is listed.', needs: ['rules', 'spec', 'design', 'tasks'], file: 'analysis.md' },
-];
-export const KIT_BUILD = [
-  { id: 'implement', name: 'Build it', what: 'The building agent carries out the task list, one task at a time.' },
-  { id: 'converge', name: 'Close the gap', what: 'After building, the agent holds what was built against the spec, the technical plan and the task list, and adds anything still missing as new tasks.' },
 ];
 // the command that has to run now, if any: the earliest one whose document is not written yet
 export function kitDue(p: Planning, on: Record<string, boolean>, papers: Record<string, string>, to = p.step): KitItem | null {
