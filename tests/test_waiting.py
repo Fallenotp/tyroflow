@@ -19,7 +19,11 @@ try:
     ok("with playful motion on, the letters also squeeze into a ball now and then", "wait-ball" in pg.evaluate("getComputedStyle(document.querySelector('[data-testid=wait-word] i')).animationName") and pg.evaluate("getComputedStyle(document.querySelector('[data-testid=wait-word]')).animationName")=="wait-bounce")
     line=T("wait-line").inner_text(); ok("under it, a phrase and a timer", "·" in line and len(line.split("·")[0].strip())>3)
     n1=int(re.sub(r"\D","",T("wait-time").inner_text()) or -1)
-    os.makedirs("/home/claude/out",exist_ok=True); bb=T("streaming").bounding_box(); pg.screenshot(path="/home/claude/out/waiting-line.png", clip={"x":bb["x"]-30,"y":bb["y"]-80,"width":420,"height":bb["height"]+110})
+    if proof := os.environ.get("TEST_SCREENSHOTS"):
+      os.makedirs(proof, exist_ok=True)
+      bb = T("streaming").bounding_box()
+      pg.screenshot(path=os.path.join(proof, "waiting-line.png"),
+          clip={"x": bb["x"] - 30, "y": bb["y"] - 80, "width": 420, "height": bb["height"] + 110})
     pg.wait_for_timeout(2500); n2=int(re.sub(r"\D","",T("wait-time").inner_text()) or -1)
     ok("the timer counts up in seconds", n1>=0 and n2>=n1+2 and T("wait-time").inner_text().endswith("s"))
     seen={T("wait-line").inner_text().split("·")[0].strip()}

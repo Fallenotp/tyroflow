@@ -23,7 +23,9 @@ try:
     for _ in range(3): nxt(); seen.append(title())
     ok("then the chart, the panels and the broom", seen==["Talk here","Your plan is drawn here","What is on screen","The broom"])
     nxt(); ok("the motion choice is offered on the spot, playful marked to start", title()=="How should it move?" and T("tour-choice-playful").locator('button[aria-pressed="true"]').inner_text()=="Playful")
-    os.makedirs("/home/claude/out",exist_ok=True); pg.screenshot(path="/home/claude/out/tour-choice.png")
+    if proof := os.environ.get("TEST_SCREENSHOTS"):
+      os.makedirs(proof, exist_ok=True)
+      pg.screenshot(path=os.path.join(proof, "tour-choice.png"))
     T("tour-choice-playful").get_by_text("Calm").click(); pg.wait_for_timeout(200)
     ok("picking Calm switches playful motion off at once", pg.evaluate("localStorage.getItem('tyroflow.playful')")=="0" and T("tour-choice-playful").locator('button[aria-pressed="true"]').inner_text()=="Calm")
     nxt(); T("tour-choice-box").get_by_text("Keep it small").click(); pg.wait_for_timeout(200)

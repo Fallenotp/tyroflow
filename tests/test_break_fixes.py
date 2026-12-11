@@ -1,7 +1,7 @@
 # Two faults found by the break-it rounds: a backslash in a step name read differently in the written plan than on the chart,
 # and the chat went on showing a step's old name after it was renamed.
 import subprocess, time, os, json, urllib.request
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 os.environ.setdefault("SEED_SWITCHES","no_kit")
 R=[]
 def ok(n,c): R.append(bool(c)); print(("PASS " if c else "FAIL ")+n)
@@ -21,7 +21,8 @@ try:
     ok("the chat says which step it is about", "Check it" in T("pointer").inner_text())
     ev=[json.loads(l) for l in open(LOGF) if l.strip()]; box=[e for e in ev if e.get("type")=="point"][-1]["id"]
     NAME='Alpha \\"quoted\\" and Back\\\\slash'
-    post({"type":"box.edit","box":box,"fields":{"name":NAME},"plan":"first","k":"t1","t":int(time.time()*1000)}); pg.wait_for_timeout(1500)
+    post({"type":"box.edit","box":box,"fields":{"name":NAME},"plan":"first","k":"t1","t":int(time.time()*1000)})
+    expect(T("chat-name")).to_have_text(NAME, timeout=15000)
     ok("after the step is renamed, the chat shows its new name, not the old one", NAME in T("pointer").inner_text() and "Check it" not in T("pointer").inner_text())
     T("btn-extra1").click(); pg.wait_for_timeout(1500)
     ok("the written plan shows the backslashes exactly as the chart does", NAME in pg.locator('[data-testid="plan"]').inner_text() and NAME in T("chart").inner_text())

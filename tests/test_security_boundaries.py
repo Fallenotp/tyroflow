@@ -26,7 +26,8 @@ def helper(work, **options):
                TMPDIR=str(work), HOME=str(work), USERPROFILE=str(work),
                UPDATE_URL='http://127.0.0.1:4469/', VOICE_URL='', VOICE_HOME=str(work / 'no-voice'),
                NOTEBOOK_BIN=str(work / 'notebook'), CODEX_BIN=str(work / 'codex'),
-               CLAUDE_BIN=str(work / 'claude'), TREAT_ALL_AS_REMOTE='', SOURCES_ALLOW_LOCAL='')
+               CLAUDE_BIN=str(work / 'claude'), TREAT_ALL_AS_REMOTE='', SOURCES_ALLOW_LOCAL='',
+               SEED_SWITCHES='')
     env.update(options)
     process = subprocess.Popen(['node', 'app/helper/server.mjs'], cwd=ROOT, env=env,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

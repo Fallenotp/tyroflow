@@ -48,9 +48,8 @@ try:
     cx=b.new_context(viewport={"width":1024,"height":768}, has_touch=True, is_mobile=True, color_scheme="dark"); pg=cx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)[:200])); pg.goto("http://127.0.0.1:4410/"); pg.wait_for_timeout(3500); T=lambda s: pg.locator(f'[data-testid="{s}"]')
     # The first-open notice can cover the top row of boxes at tablet size.
     notice = T("usage-notice")
-    if notice.is_visible():
-        notice.get_by_role("button", name="Got it").tap()
-        notice.wait_for(state="detached")
+    notice.get_by_role("button", name="Got it").tap()
+    notice.wait_for(state="detached")
     cdp=cx.new_cdp_session(pg)
     def touch(t,pts): cdp.send("Input.dispatchTouchEvent",{"type":t,"touchPoints":[{"x":x,"y":y,"id":i} for i,(x,y) in enumerate(pts)]})
     bx=lambda n: T(f"box-{n}").bounding_box()
