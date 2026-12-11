@@ -1,20 +1,21 @@
-import { head, variantFor, type Expression } from './muses';
+import { muses, variantFor } from './muses';
+import { drawMuse, jumpPose, neutralPose, rotationPivot, type Pose } from './muse-rig';
 import { acts, durations, drawSlackExit, previewVariants, type ActFrame } from './stick-acts';
 import { wordActs } from './word-acts';
+import { roomFor } from './stick-layout';
 
 type Point = { x: number; y: number };
 type Plat = { x1: number; x2: number; y: number };
 const MARKS = ['O', 'i', 'U', 'T', 'l', 'H', 'L', 'A', 'o', 'N', 'M', '.', ','] as const;
 type Letters = Record<typeof MARKS[number], Point[]>;
 type Words = { ledges: Plat[]; letters: Letters; thinking?: Plat };
-export type Pose = { expression?: Expression; hipL: number; hipR: number; kneeL: number; kneeR: number; shL: number; shR: number; elL: number; elR: number; lean: number; crouch: number; finger?: true };
 type Fig = { x: number; y: number; vx: number; vy: number; face: number; rot: number; pose: Pose; held: boolean; ground: boolean; hue: number; floor: boolean; rope?: boolean; sword?: number; bike?: number; scale?: number; color?: string };
 type Prop = Point & { vx: number; vy: number; r: number; free: boolean; color?: string;
   kind?: 'barrel' | 'shell' | 'coin' | 'saw' | 'sword' | 'bowling' };
 type World = { w: number; h: number; plats: Plat[]; floor: number; home: Plat; letters: Letters; figs: Fig[]; balls: Prop[]; draw: ((c: CanvasRenderingContext2D) => void)[]; t: number };
 type Script = Generator<void, void, number>;
 
-const G = 900, P0: Pose = { hipL: 0.12, hipR: -0.12, kneeL: 0, kneeR: 0, shL: 0.25, shR: -0.25, elL: 0.2, elR: -0.2, lean: 0, crouch: 0 };
+const G = 900, P0 = neutralPose;
 const pose = (p: Partial<Pose> = {}): Pose => ({ ...P0, ...p });
 const fig = (x: number, y: number, hue = 0): Fig => ({
   x, y, vx: 0, vy: 0, face: 1, rot: 0, pose: pose(), held: false, ground: false, hue, floor: false,
@@ -22,7 +23,14 @@ const fig = (x: number, y: number, hue = 0): Fig => ({
 const onFloor = (w: World, x: number, hue = 0): Fig => ({
   ...fig(x, w.floor, hue), floor: true, ground: true,
 });
-const walkPose = (ph: number, run = false): Pose => { const a = run ? 0.9 : 0.55, s = Math.sin(ph), c = Math.cos(ph); return pose({ hipL: s * a, hipR: -s * a, kneeL: Math.max(0, c) * a * 1.1, kneeR: Math.max(0, -c) * a * 1.1, shL: -s * a * 0.9, shR: s * a * 0.9, elL: run ? -1 : -0.3, elR: run ? -1 : -0.3, lean: run ? 0.25 : 0.08 }); };
+const walkPose = (phase: number, run = false): Pose => {
+  const range = run ? .9 : .55, stride = Math.sin(phase), lift = Math.cos(phase);
+  return pose({ hipL: stride * range, hipR: -stride * range,
+    kneeL: Math.max(0, lift) * range * 1.1, kneeR: Math.max(0, -lift) * range * 1.1,
+    shL: -stride * range * .9, shR: stride * range * .9, elL: run ? 1 : .3, elR: run ? 1 : .3,
+    lean: run ? .25 : .08, thoracic: (run ? .13 : .05) - stride * .045,
+    cervical: (run ? -.18 : -.06) + stride * .035, planted: true });
+};
 const tuck = pose({ hipL: 1.5, hipR: 1.3, kneeL: 2, kneeR: 2, shL: 1, shR: 0.9, elL: -1.2, elR: -1.2, crouch: 0.2 });
 const armsUp = pose({ shL: 2.9, shR: -2.9, elL: 0.1, elR: -0.1 });
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
@@ -162,8 +170,14 @@ function drawFig(c: CanvasRenderingContext2D, f: Fig, ink: string, muse: string)
     c.lineTo(f.x, f.y - 34);
     c.stroke();
   }
-  const p = f.pose, L = 8.5, A = 6.5, B = 9.5, R = 3.3;
-  c.save(); c.translate(f.x, f.y - (L * 1.9 + B) * 0.5 + p.crouch * 6); c.rotate(f.rot); c.translate(0, (L * 1.9 + B) * 0.5 - p.crouch * 6); c.scale(f.face, 1);
+  const p = f.pose;
+  const pivot = rotationPivot(p);
+  const front = f.face === 0;
+  c.save();
+  c.translate(f.x, f.y - pivot);
+  c.rotate(f.rot);
+  c.translate(0, pivot);
+  c.scale(f.face || 1, 1);
   c.scale(f.scale ?? 1.16, f.scale ?? 1.16);
   c.strokeStyle = ink; c.fillStyle = ink; c.lineWidth = 2.1; c.lineCap = 'round'; c.lineJoin = 'round';
   if (f.bike != null) {
@@ -181,21 +195,11 @@ function drawFig(c: CanvasRenderingContext2D, f: Fig, ink: string, muse: string)
     c.moveTo(6, -14); c.lineTo(9, -14);
     c.stroke();
   }
-  const hipY = -L * 1.9 + p.crouch * 6, nx = Math.sin(p.lean) * B, ny = hipY - Math.cos(p.lean) * B;
-  const limb = (x: number, y: number, a1: number, a2: number, len: number) => { const kx = x + Math.sin(a1) * len, ky = y + Math.cos(a1) * len, ex = kx + Math.sin(a1 - a2) * len, ey = ky + Math.cos(a1 - a2) * len; c.beginPath(); c.moveTo(x, y); c.lineTo(kx, ky); c.lineTo(ex, ey); c.stroke(); return [ex, ey]; };
-  limb(0, hipY, p.hipL, p.kneeL, L); limb(0, hipY, p.hipR, p.kneeR, L);
-  c.beginPath(); c.moveTo(0, hipY); c.lineTo(nx, ny); c.stroke();
-  limb(nx, ny + 1.5, p.shL, p.elL, A); const hand = limb(nx, ny + 1.5, p.shR, p.elR, A);
-  c.save(); c.translate(nx + Math.sin(p.lean) * R, ny - R);
-  head(c, muse, p.expression); c.restore();
-  if (p.finger) {
-    c.beginPath();
-    c.moveTo(hand[0], hand[1]);
-    c.lineTo(hand[0], hand[1] - 3);
-    c.stroke();
-  }
+  const {x, y} = drawMuse(c, p, front, f.hue ? ink : f.color ?? '#f2f2f7', muse);
   if (f.sword != null) {
-    const [x, y] = hand, dx = Math.sin(f.sword), dy = -Math.cos(f.sword);
+    const dx = Math.sin(f.sword), dy = -Math.cos(f.sword);
+    c.strokeStyle = ink;
+    c.lineWidth = 1.8;
     c.beginPath();
     c.moveTo(x - dx * 2, y - dy * 2);
     c.lineTo(x + dx * 16, y + dy * 16);
@@ -312,15 +316,15 @@ function* walk(w: World, f: Fig, target: number, speed: number, run = false): Sc
     if (Math.abs(distance) <= 0.5) break;
     if (f.ground && dt > 0) f.vx = clamp(distance / dt, -speed, speed);
     phase += dt * (run ? 18 : 11);
-    f.pose = f.ground ? walkPose(phase, run) : tuck;
+    f.pose = f.ground ? walkPose(phase, run) : jumpPose('air', .75);
   }
   f.vx = 0;
   f.pose = pose();
 }
 
 function* jump(f: Fig, vx: number, vy: number, spin = 0): Script {
-  f.pose = pose({ crouch: 1, kneeL: 1.2, kneeR: 1.2, hipL: 0.6, hipR: 0.6 });
-  yield* sleep(90);
+  yield* animate(.13, k => { f.pose = jumpPose('wind', k); });
+  yield* animate(.06, k => { f.pose = jumpPose('push', k); });
   f.vx = vx;
   f.vy = vy;
   f.ground = false;
@@ -329,13 +333,13 @@ function* jump(f: Fig, vx: number, vy: number, spin = 0): Script {
   let elapsed = 0;
   do {
     elapsed += yield;
-    f.pose = spin ? tuck : pose({ shL: 2.4, shR: -2.4, hipL: 0.5, hipR: -0.4, kneeL: 0.6, kneeR: 0.2 });
-    f.rot = spin * Math.PI * 2 * Math.min(1, elapsed / airtime);
+    const progress = Math.min(1, elapsed / airtime);
+    f.pose = spin ? tuck : jumpPose('air', progress);
+    f.rot = spin * Math.PI * 2 * progress;
   } while (!f.ground);
   f.rot = 0;
   f.vx = 0;
-  f.pose = pose({ crouch: 0.7, kneeL: 0.9, kneeR: 0.9, hipL: 0.5, hipR: 0.5 });
-  yield* sleep(80);
+  yield* animate(.1, k => { f.pose = jumpPose('land', k); });
   f.pose = pose();
 }
 
@@ -420,8 +424,11 @@ function* juggle(w: World): Script {
   yield* toss(balls.slice(0, 1), 0.75);
   yield* toss(balls.slice(0, 2), 0.85);
   w.balls.length = 0;
-  f.pose = pose({ shR: -2.5, elR: 0.38, shL: 0.55, elL: -1.1, finger: true });
+  const beforeGesture = f.face;
+  f.face = 0;
+  f.pose = pose({ shR: 1.75, elR: 1.13, handR: 'point', planted: true });
   yield* sleep(460);
+  f.face = beforeGesture;
   yield* toss(balls.slice(0, 3), 0.85);
   yield* toss(balls, 1.1, trip);
   drop(balls);
@@ -786,7 +793,7 @@ function* barrels(w: World, levels: Plat[]): Script {
       runner.held = true;
       yield* animate(0.54, (k) => {
         runner.y = y - 31 * Math.sin(Math.PI * k);
-        runner.pose = tuck;
+        runner.pose = jumpPose('air', k);
       });
     } else {
       yield* animate(0.39, (k) => {
@@ -845,7 +852,7 @@ function* bop(w: World, { ledge, letter, mark, door }: NonNullable<ReturnType<ty
     yield* animate(0.52, (k) => {
       f.x = mix(letter.x - 22, letter.x + 9, k);
       f.y = ledge.y - 32 * Math.sin(Math.PI * k);
-      f.pose = tuck;
+      f.pose = jumpPose('air', k);
       shell.x = mix(letter.x, ledge.x1 - 26, k);
       shell.y = ledge.y - shell.r + Math.max(0, ledge.x1 - shell.x);
     });
@@ -1036,26 +1043,15 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
     const script = make(w);
     return script ? [{ name, script }] : [];
   });
-  const space = () => {
-    const lines = w.plats.map(p => p.y).sort((a,b) => a-b);
-    let top = 0, height = 0, lastBottom = 0;
-    for (const bottom of [...lines, w.h]) {
-      if (bottom - lastBottom > height) { top = lastBottom; height = bottom - top; }
-      lastBottom = bottom + 20;
-    }
-    return { top, height };
-  };
-  let room = space();
-  const fits = (key: string) => {
-    const act = allActs[key];
-    if (w.w < act.minWidth || room.height < act.minHeight) return false;
-    if (key === 'gym' && w.plats.length < 3) return false;
-    if (key === 'plane' && w.plats.some(p => p.x1 < 16 && p.x2 > w.w-16)) return false;
-    return true;
+  const actRoom = (key: string) => {
+    const act = Object.prototype.hasOwnProperty.call(allActs, key) ? allActs[key] : undefined;
+    if (!act) return undefined;
+    if (key === 'gym' && w.plats.length < 3) return undefined;
+    return roomFor(w.w, w.h, w.plats, act.minWidth, act.minHeight);
   };
   const choices = (key: string) => Array.from({length:allActs[key]?.variants ?? 3}, (_,i) => i)
     .filter(i => key === forced || !previewVariants[key]?.includes(i));
-  const available = [...scripts.map(s => s.name), ...Object.keys(allActs).filter(key => fits(key) && choices(key).length)];
+  const available = [...scripts.map(s => s.name), ...Object.keys(allActs).filter(key => choices(key).length && actRoom(key))];
   const pool = available.filter(key => key !== previous);
   const name = available.includes(forced) ? forced : pool[Math.floor(Math.random()*pool.length)] ?? available[0];
   if (!name) return null;
@@ -1065,11 +1061,13 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
   recent.set(name, variant);
   previous = name;
   let script = scripts.find(s => s.name === name)?.script;
-  const act = allActs[name];
+  const act = Object.prototype.hasOwnProperty.call(allActs, name) ? allActs[name] : undefined;
+  let room = actRoom(name) ?? {left:0, top:0, width:w.w, height:w.h};
   const scrollMode = act?.scroll ?? (['tag','swords','judo','barrels'].includes(name) ? 'pair' :
     ['bike','parkour','swinging'].includes(name) ? 'ride' : 'chase');
   canvas.dataset.routine = name;
   canvas.dataset.variant = String(variant);
+  muse = Object.prototype.hasOwnProperty.call(muses, muse) ? muse : 'round';
   canvas.dataset.muse = muse;
   host.appendChild(canvas);
   let scrollAt = -Infinity, scrollBy = 0, scrollTop = body.scrollTop;
@@ -1078,14 +1076,14 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
   let fallen = false;
   const slackExit = (['up','side','bow'] as const)[Math.floor(Math.random()*3)];
   const stage = (): ActFrame => ({
-    c, width:w.w, height:room.height, t:w.t, variant, ink, accent,
-    ledges:w.plats.map(p => ({ ...p,y:p.y-room.top })),
+    c, width:room.width, height:room.height, t:w.t, variant, ink, accent,
+    ledges:w.plats.map(p => ({ x1:p.x1-room.left,x2:p.x2-room.left,y:p.y-room.top })),
     letters:Object.fromEntries(Object.entries(w.letters).map(([key, points]) =>
-      [key,points.map(p=>({x:p.x,y:p.y-room.top}))])),
+      [key,points.map(p=>({x:p.x-room.left,y:p.y-room.top}))])),
     actor(x,y,p,face=1,rot=0,scale=1.16,color=accent) {
-      const f = {...fig(x,y), pose:pose(p), face,rot,scale,color};
+      const f = {...fig(x,y), pose:pose(p), face,rot,scale, color:color === accent ? undefined : color};
       drawFig(c,f,color,muse);
-      w.figs.push({...f,y:y+room.top});
+      w.figs.push({...f,x:x+room.left,y:y+room.top});
     },
   });
   const scroll = () => {
@@ -1129,11 +1127,15 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
     c.lineWidth = 1.5; c.lineCap = 'round';
     c.globalAlpha = .97;
     if (!exit && (now-measured > 1000 || scrollAt > measured)) {
-      measure(); room=space();
-      if (act && !fits(name)) leave();
+      measure();
+      if (act) {
+        const next = actRoom(name);
+        if (!next) leave();
+        else room = next;
+      }
     }
     if (exit && name==='slackline') {
-      c.save(); c.translate(0,room.top);
+      c.save(); c.translate(room.left,room.top);
       w.figs.length=0;
       drawSlackExit(stage(),fallen?'fall':slackExit,progress);
       c.restore();
@@ -1152,7 +1154,10 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
     } else if (act) {
       if (w.t >= (durations[name] ?? 6)) { if (durations[name]) stop(); else leave(); return; }
       w.figs.length=0;
-      c.save(); c.translate(0,room.top);
+      c.save(); c.translate(room.left,room.top);
+      c.beginPath();
+      c.rect(0,0,room.width,room.height);
+      c.clip();
       act.draw(stage());
       c.restore();
     } else if (script) {

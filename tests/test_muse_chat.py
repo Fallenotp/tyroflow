@@ -11,7 +11,7 @@ def main() -> None:
     proof = Path(os.environ.get("MUSE_PROOF", "."))
     with helper(4473, 5) as url, sync_playwright() as playwright:
         browser = playwright.chromium.launch(
-            args=["--single-process", "--disable-gpu"], timeout=90000
+            channel=os.environ.get("STICK_BROWSER"), args=["--disable-gpu"], timeout=90000
         )
         page = browser.new_page(viewport={"width": 1330, "height": 880})
         errors: list[str] = []

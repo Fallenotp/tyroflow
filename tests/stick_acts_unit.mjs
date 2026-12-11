@@ -1,6 +1,12 @@
 // Run with node tests/stick_acts_unit.mjs on Node 22.18+.
 import assert from 'node:assert/strict';
-import { acts, durations, previewVariants, drawSlackExit } from '../app/src/stick-acts.ts';
+import { registerHooks } from 'node:module';
+
+registerHooks({ resolve(specifier, context, next) {
+  return next(['./muse-rig', './muses'].includes(specifier) ? specifier + '.ts' : specifier, context);
+} });
+const { acts, durations, previewVariants, drawSlackExit } = await import('../app/src/stick-acts.ts');
+const { neutralPose, rig, rotationPivot } = await import('../app/src/muse-rig.ts');
 
 const names = 'bow ape dynamite soccer broom vault sit mower paint slackline plank skateboard gym peek boxing ballet twist'.split(' ');
 assert.deepEqual(Object.keys(acts).sort(), names.sort());
@@ -73,10 +79,10 @@ for (const time of [1.17, 1.64, 2.11]) {
   const {actors, shapes} = frame('gym', 0, time);
   const {x, y, pose} = actors[1];
   const bar = shapes.find(a => a[0] === 'moveTo');
-  for (const side of ['L', 'R']) {
-    const shoulder = pose['sh' + side], elbow = pose['el' + side] ?? 0;
-    const gripY = y - 12.825 + 6.5 * (Math.sin(shoulder) + Math.sin(shoulder - elbow));
-    const gripX = x + 11.325 - 6.5 * (Math.cos(shoulder) + Math.cos(shoulder - elbow));
+  const press = { ...neutralPose, ...pose };
+  for (const {end} of rig(press, false).arms) {
+    const gripY = y - rotationPivot(press) + end.x;
+    const gripX = x - rotationPivot(press) - end.y;
     assert.ok(Math.abs(gripY - bar[2]) < 1 && gripX >= bar[1] && gripX < bar[1] + 38,
       'the bench press should connect to the moving bar');
   }

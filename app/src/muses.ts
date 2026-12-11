@@ -11,68 +11,112 @@ export function variantFor(count: number, last: number) {
 }
 
 export type Expression = 'wink' | 'shock' | 'blink' | 'smile' | 'sleep' | 'laugh';
+
+// Coordinates are shared with tools/muse-preview/muses.py, with the origin at the head centre.
 export function head(c: CanvasRenderingContext2D, name: string, expression?: Expression) {
-  const dark = '#192643', white = '#fffdf5';
-  const oval = (x: number, y: number, w: number, h: number, color: string, outline = false) => {
+  const dark = '#0e0e12', white = '#fafafa', cream = '#ecceb0';
+  const oval = (x: number, y: number, rx: number, ry: number, color: string, outline?: string) => {
+    c.beginPath();
+    c.ellipse(x, y, rx, ry, 0, 0, 2 * Math.PI);
     c.fillStyle = color;
-    c.beginPath(); c.ellipse(x, y, w, h, 0, 0, 2 * Math.PI); c.fill();
-    if (outline) c.stroke();
+    c.fill();
+    if (outline) {
+      c.strokeStyle = outline; c.lineWidth = .65; c.stroke();
+    }
   };
-  const triangle = (x: number, y: number, dx: number, height: number, color: string) => {
-    c.fillStyle = color; c.beginPath(); c.moveTo(x - dx, y); c.lineTo(x, y - height);
-    c.lineTo(x + dx, y); c.closePath(); c.fill(); c.stroke();
+  const poly = (color: string, points: number[], width = 0) => {
+    c.beginPath();
+    c.moveTo(points[0], points[1]);
+    for (let i = 2; i < points.length; i += 2) c.lineTo(points[i], points[i + 1]);
+    if (width) {
+      c.strokeStyle = color; c.lineWidth = width; c.stroke();
+    } else {
+      c.closePath(); c.fillStyle = color; c.fill();
+    }
+  };
+  const rect = (x: number, y: number, w: number, h: number, r: number, color: string, stroke?: string) => {
+    c.beginPath(); c.roundRect(x, y, w, h, r); c.fillStyle = color; c.fill();
+    if (stroke) {
+      c.strokeStyle = stroke; c.lineWidth = 1.15; c.stroke();
+    }
+  };
+  const blink = expression === 'blink' || expression === 'sleep' || expression === 'laugh';
+  const eyes = (y: number, gap: number, r: number, color = dark) => {
+    for (const x of [-gap, gap]) oval(x, y, r, blink || (expression === 'wink' && x > 0) ? .22 : r, color);
   };
   c.save();
-  c.lineWidth = .85;
-  c.strokeStyle = dark;
-  if (name === 'block' || name === 'robot') {
-    if (name === 'robot') {
-      c.beginPath(); c.moveTo(0,-4); c.lineTo(0,-7); c.stroke();
-      oval(0,-7,1.2,1.2,'#ff7356',true);
-      for (const side of [-1,1]) oval(5*side,0,1.3,2,'#799dc3',true);
-    }
-    c.strokeStyle = '#236cce'; c.lineWidth = 1.15;
-    c.fillStyle = name === 'robot' ? '#bedcf5' : white;
-    c.beginPath(); c.roundRect(-4.9,-4,9.8,8,2.1); c.fill(); c.stroke();
-  } else {
-    const colors: Record<string,string> = {
-      visitor:'#9ce0ce', monster:'#c797fa', ninja:dark, owl:'#b77d52',
-      frog:'#84d966', fox:'#ff884e', wizard:'#f6cca7',
-    };
-    if (['monster','owl','fox'].includes(name)) {
-      for (const side of [-1,1]) triangle(side * 3.4,-1.5,1.9,4.8,colors[name]);
-    }
-    oval(0,0,4.9,4.65,colors[name] ?? white,true);
-    if (name === 'wizard') {
-      triangle(-.6,-2.7,5.4,6.6,'#815be0'); oval(0,-2.4,5.9,.9,'#51338f');
-      oval(-.8,-5,.72,.72,'#ffe574');
-      triangle(0,6.7,2.6,5,white);
-    } else if (name === 'ninja') {
-      oval(.4,.2,4.5,2.1,'#ffdebc');
-      c.fillStyle = '#ff554e'; c.fillRect(-5,-3.2,10,1.7);
-      triangle(-5,-2,2.9,1.7,'#ff554e');
-    } else if (name === 'astronaut') {
-      oval(.3,.15,4.1,3.25,'#294461',true);
-      oval(-1,-1.65,1.55,.5,'#85d9ff');
-      c.fillStyle = '#ff8c32'; c.fillRect(-5.7,-1,1.6,3);
-    } else if (name === 'fox') {
-      for (const side of [-1,1]) oval(side * 1.7,1.8,2.2,1.6,white);
-      oval(.5,1.6,1,.7,dark);
-    } else if (name === 'owl') {
-      for (const side of [-1,1]) oval(side * 2,0,2.2,2.6,white,true);
-      triangle(.25,2.8,1,1.6,'#ffcc42');
-    } else if (name === 'frog') {
-      for (const side of [-1,1]) oval(side * 2.4,-2.5,2,2,white,true);
-    } else if (name === 'visitor') oval(.5,-.4,2.8,3,white,true);
+  switch (name) {
+    case 'block':
+    case 'robot':
+      if (name === 'robot') {
+        poly('#192643', [0,-4,0,-7], .85);
+        oval(0,-7,1.2,1.2,'#ff7356','#192643');
+        for (const x of [-5,5]) oval(x,0,1.3,2,'#799dc3','#192643');
+      }
+      rect(-4.9,-4,9.8,8,2.1,name === 'robot' ? '#bedcf5' : white,'#236cce');
+      eyes(0,1.8,.85);
+      break;
+    case 'visitor':
+      oval(0,0,5.6,5.2,'#60d696');
+      for (const side of [-1,1]) {
+        poly('#60d696', [side*2,-4.6,side*3.2,-7.4], .6);
+        oval(side*3.2,-7.6,.9,.9,'#60d696');
+      }
+      oval(0,-.4,2.6,2.6,white);
+      oval(.4,-.2,1.2,blink ? .22 : 1.2,dark);
+      poly('#14462d', [-1.6,3.2,0,3.8,1.6,3.2], .4);
+      break;
+    case 'monster':
+      for (const side of [-1,1]) poly('#fae0aa', [side*4.6,-2.6,side*6.4,-7.6,side*1.8,-4.4]);
+      rect(-5.8,-4.6,11.6,9.4,3.2,'#f06056');
+      eyes(-.8,2.4,1.3,white); eyes(-.6,2.4,.6);
+      poly(white, [-2.4,2,2.4,2,1.2,3.6,0,2.4,-1.2,3.6]);
+      break;
+    case 'astronaut':
+      oval(0,0,6.2,6,'#eceef4','#535867');
+      rect(-4.4,-3.2,8.8,5.8,2.6,'#1a2846');
+      poly('#78aaff', [-3,-1.8,-1.2,-2.4], .5);
+      eyes(0,1.9,.7,white);
+      poly('#eceef4', [5.4,-3.4,7,-6.4], .5); oval(7,-6.8,.9,.9,'#ff5a50');
+      break;
+    case 'ninja':
+      oval(0,0,5.6,5.4,'#282c3a','#697083');
+      rect(-4.8,-2.2,9.6,2.8,1.3,cream); eyes(-.8,2.1,.75);
+      poly('#d63c3c', [4.6,-3,9.4,-5.6,8,-2.6]);
+      poly('#d63c3c', [4.6,-2.6,9.8,-1.4,7.6,.2]);
+      rect(-5.5,-3.65,11,1.45,.5,'#d63c3c');
+      break;
+    case 'owl':
+      for (const side of [-1,1]) poly('#b08054', [side*5.4,-3,side*5.8,-7.2,side*2,-4.6]);
+      oval(0,0,5.8,5.4,'#b08054');
+      for (const x of [-2.5,2.5]) oval(x,-.8,2.5,2.5,'#faf4e4');
+      eyes(-.8,2.5,1.1); poly('#fab43c', [-1.1,.9,1.1,.9,0,3]);
+      break;
+    case 'frog':
+      for (const x of [-3.2,3.2]) oval(x,-3.8,2.5,2.5,'#78c85a');
+      oval(0,.4,6.4,4.6,'#78c85a');
+      for (const x of [-3.2,3.2]) oval(x,-3.9,1.5,1.5,white);
+      eyes(-3.9,3.2,.75);
+      poly('#1e501e', [-3.4,1.4,0,2.6,3.4,1.4], .45);
+      break;
+    case 'fox':
+      for (const side of [-1,1]) poly('#f48c3c', [side*5.6,-1.6,side*5.4,-8,side*1.2,-4]);
+      poly('#f48c3c', [-6.4,-2,6.4,-2,0,5.4]); oval(0,-2,6.4,3.4,'#f48c3c');
+      poly('#fcf4e8', [-3.4,1,3.4,1,0,5.4]); eyes(-1.4,2.6,.85); oval(0,4.6,.9,.75,dark);
+      break;
+    case 'wizard':
+      poly('#7860dc', [-6.6,-2.4,6.6,-2.4,1.4,-12]);
+      rect(-7.8,-3.2,15.6,1.6,.8,'#7860dc'); oval(.6,-6.4,.9,.9,'#fad646');
+      oval(0,.6,4.8,4.4,cream); eyes(-.2,2,.75);
+      poly('#f4f4f8', [-4.6,1.6,4.6,1.6,0,9]);
+      break;
+    default:
+      oval(0,0,5.6,5.6,'#f2f2f7','#535867');
+      eyes(-.28,2.016,.952);
   }
-  const blink = expression === 'blink' || expression === 'sleep' || expression === 'laugh';
-  const face = name === 'astronaut' ? white : dark;
-  const eyes = name === 'visitor' ? [.6] : name === 'frog' ? [-2.4,2.4] : [-1.65,2];
-  for (const x of eyes) oval(x,name === 'frog' ? -2.5 : 0,eyes.length === 1 ? 1.4 : .72,
-    blink || (expression === 'wink' && x > 0) ? .2 : 1.04,face);
-  if (expression === 'shock' || expression === 'laugh') oval(.4,2.4,1.25,1.05,face);
-  else if (expression === 'smile' || expression === 'wink' || name === 'frog' || name === 'monster') {
-    c.strokeStyle = face; c.beginPath(); c.arc(.2,.65,2,.35,Math.PI-.35); c.stroke();
+  if (expression === 'shock' || expression === 'laugh') oval(0,2.4,1.25,1.05,dark);
+  else if (expression === 'smile' || expression === 'wink') {
+    c.strokeStyle = dark; c.lineWidth = .55; c.beginPath(); c.arc(0,.65,2,.35,Math.PI-.35); c.stroke();
   }
   c.restore();
 }

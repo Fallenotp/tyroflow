@@ -99,13 +99,14 @@ def set_playful(page: Page, on: bool) -> None:
 
 
 def main() -> None:
-    with helper(4370) as url, sync_playwright() as playwright:
+    with helper(int(os.environ.get("STICK_TEST_PORT", "4370"))) as url, sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel=os.environ.get("STICK_BROWSER"))
         page = browser.new_page(viewport={"width": 1300, "height": 760})
         errors: list[str] = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(url)
         stage = page.get_by_test_id("stick-stage")
+        page.get_by_test_id("usage-notice").get_by_role("button").click()
 
         send_wait(page)
         expect(stage).to_have_count(1)

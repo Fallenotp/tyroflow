@@ -1,4 +1,4 @@
-import type { Pose } from './stick';
+import { armToward, drawMuseHand, neutralPose, rig, rotationPivot, type Pose } from './muse-rig';
 
 type Point = { x: number; y: number };
 type Move = Partial<Pose>;
@@ -27,7 +27,7 @@ const tuck = { hipL: 1.55, hipR: 1.32, kneeL: 2.2, kneeR: 1.85, crouch: 0.65, ..
 const strides = (t: number, run = false): Move => {
   const a = t * (run ? 19 : 12), kick = Math.sin(a) * (run ? 0.94 : 0.58);
   return { hipL: kick, hipR: -kick, kneeL: Math.max(0, Math.cos(a)), kneeR: Math.max(0, -Math.cos(a)),
-    shL: -kick, shR: kick, elR: -0.7, elL: -0.7, lean: run ? 0.24 : 0.07 };
+    shL: -kick, shR: kick, elR: .7, elL: .7, lean: run ? .24 : .07, planted: true };
 };
 
 function line(s: ActFrame, color: string, weight: number, ...points: number[]) {
@@ -246,9 +246,9 @@ function sit(s: ActFrame) {
     lean: watch * 0.52, shL: -0.35 - shrug, shR: 0.5 + watch * 0.6 + shrug, elR: -watch * 2,
     expression: t > 2.34 && t < 2.48 ? 'blink' : undefined };
   actor(px, py, approach ? { shR: 1.16 + knock + (drawing ? 0.65 - reachGlass : 0), elR: -0.62,
-    finger: drawing ? true : undefined, expression: 'smile' } :
+    handR: drawing ? 'point' : knock ? 'fist' : undefined, expression: 'smile' } :
     sleep ? { ...seated, expression: 'sleep' } : v === 1 && ending ? { ...cheer, expression: 'shock' } : seated,
-    1, lean + (sleep ? -ending * 1.57 + roll * tau : 0), size);
+    approach ? 0 : 1, lean + (sleep ? -ending * 1.57 + roll * tau : 0), size);
   c.restore();
   glyph(s, 'Thinking', x - 3, y + 6, 15);
   if (watch) {
@@ -277,8 +277,9 @@ function sit(s: ActFrame) {
   } else if (tip) {
     const up = span(t, 3.96, 4.3) * (1 - span(t, 5.25, 5.6));
     if (up) {
-      line(s, s.accent, 3, x - 14, y, x - 14, y - 10 * up, x - 16, y - 16 * up);
-      oval(s, x - 11, y - 9 * up, 5, 4 * up, s.accent);
+      const wrist = {x: x - 14, y: y - 13 * up};
+      line(s, '#f2f2f7', 2.1, x - 14, y, wrist.x, wrist.y);
+      drawMuseHand(c, wrist, {x: x - 14, y}, -1, 'thumb', '#f2f2f7');
     }
   }
 }
@@ -343,13 +344,13 @@ function mower(s: ActFrame) {
       rot += swing * tau;
       tilt = catchIt * 0.86;
       if (swing === 1) motion = leave ? { ...strides(t), ...reach } :
-        { shR: 1.75, elR: -2.2, expression: 'wink' };
+        { shR: 1.6, elR: 1.15, handR: 'open', expression: 'wink' };
     }
   }
   const dir = chase ? Math.cos(turn * pi) : 1;
   glyph(s, 'Thinking', w * 0.52, y + 7, 14);
   if (chase) glyph(s, 'L', far + 13, y - 8, 24, arc(turn) * 0.4, purple);
-  actor(px, py, motion, face, rot);
+  actor(px, py, motion, motion.handR === 'open' ? 0 : face, rot);
   c.save();
   c.translate(mx, y);
   c.scale(dir, 1);
@@ -521,9 +522,13 @@ function gym(s: ActFrame) {
     glyph(s, ['Training', 'Thinking', 'Stretch'][i], x - 14, yy + 7, 13);
   }
   const plate = span(t, 0, 0.62), bar = base - 18 - 3.6 * rep + 13 * accident;
-  // With the torso horizontal, the shoulder is 9.825 px above the bench baseline.
-  const dy = bar - base + 9.825, angle = Math.atan2(4, -dy);
-  const bend = Math.acos(Math.hypot(dy, 4) / 13);
+  const benchPose = { ...neutralPose, hipR: .7, kneeR: 1.6 };
+  const shoulder = rig(benchPose, false).arms[0].start;
+  const pivot = rotationPivot(benchPose);
+  // The bench rotates the body's local x axis down and its y axis sideways.
+  const grip = bar - (base + 3) + pivot - shoulder.x;
+  const left = armToward(grip, -2);
+  const right = armToward(grip, 2);
   glyph(s, 'M', x + 4, base - 5, 22, plate * pi / 2, teal);
   line(s, honey, 2.4, x - 14, bar, x + 24, bar);
   for (const dx of [-13, 23]) line(s, honey, 5.5, x + dx, bar - 4, x + dx, bar + 4);
@@ -538,11 +543,11 @@ function gym(s: ActFrame) {
     climb ? 1 : -1, v === 0 ? -1.42 * accident * (1 - leave) : 0, 1, purple);
   actor(cx - 18 * point, lerp(base + 3 - point * 3, upper, climb) - 9 * arc(climb),
     point ? { ...strides(t, true), shR: 1.7 - fist * 0.56, elR: -0.9, expression: 'shock' } :
-      { shL: -pi / 2 + angle + bend, shR: -pi / 2 - angle - bend,
-        elL: 2 * bend, elR: -2 * bend, hipR: 0.7, kneeR: 1.6 }, 1, pi / 2 * (1 - point), 1, teal);
+      { ...benchPose, shL: left.shoulder, shR: right.shoulder,
+        elL: left.elbow, elR: right.elbow }, 1, pi / 2 * (1 - point), 1, teal);
   actor(ax, upper + laugh * (7 + 1.5 * fist), panic || leave ? strides(t, true) :
     { lean: 0.24, shL: -1.4, shR: 1.95 + 0.58 * fist, elR: -1.24, hipL: -0.45 + laugh * fist,
-      kneeR: laugh * 1.55, finger: laugh ? true : undefined, expression: laugh ? 'laugh' : 'smile' }, 1, laugh * 1.54, 1);
+      kneeR: laugh * 1.55, handR: laugh ? 'point' : undefined, expression: laugh ? 'laugh' : 'smile' }, 1, laugh * 1.54, 1);
   const fx = ax + 9 + 13 * panic, fy = upper - 24 - 7 * Math.sin(t * 4) - 29 * arc(panic);
   if (!laugh) {
     line(s, honey, 6, fx - 4, fy, fx + 4, fy);
@@ -671,7 +676,7 @@ function act(draw: Act['draw'], seconds: number, variants: number, minWidth: num
 const catalog = {
   bow: act(bow, 4.7, 3, 120, 82, 'drop', 'fall', [1, 2]),
   ape: act(ape, 5.35, 3, 144, 122, 'chase', 'fall', [1, 2]),
-  dynamite: act(dynamite, 6, 3, 174, 104, 'chase', 'run', [1, 2]),
+  dynamite: act(dynamite, 6, 3, 174, 104, 'chase', 'run', [0, 1, 2]),
   soccer: act(soccer, 6.15, 3, 128, 98, 'chase', 'jump', [1, 2]),
   broom: act(broom, 5.5, 3, 166, 80, 'drop', 'run', [1, 2]),
   vault: act(vault, 7, 3, 186, 115, 'chase', 'jump', [1, 2]),
@@ -682,7 +687,7 @@ const catalog = {
   plank: act(plank, 7, 3, 182, 105, 'pair', 'run', [1, 2]),
   skateboard: act(skateboard, 6.15, 3, 194, 102, 'ride', 'jump', [0, 1, 2]),
   gym: act(gym, 7.1, 3, 160, 161, 'pair', 'run'),
-  peek: act(peek, 5.6, 3, 129, 96, 'chase', 'wire', [1, 2]),
+  peek: act(peek, 5.6, 3, 129, 96, 'chase', 'wire', [0, 1, 2]),
   boxing: act(boxing, 6.82, 5, 170, 93, 'pair', 'run'),
   ballet: act(ballet, 5.82, 3, 160, 103, 'chase', 'jump', [0, 1, 2]),
   twist: act(twist, 5.85, 3, 135, 80, 'pair', 'run', [0, 1, 2]),
