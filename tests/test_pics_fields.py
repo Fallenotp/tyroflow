@@ -20,15 +20,15 @@ try:
     ok("the sent message shows the picture in the chat", T("msg-pic").count()==1 and T("chat-pic").count()==0)
     ok("the AI gets the picture and answers about it", "red square" in T("msg-ai").last.inner_text())
     args=open("/tmp/fake_claude_args.txt").read()
-    ok("Claude Code is allowed exactly one tool for it: reading that picture", "--tools Read" in args.replace("\n"," ") and "picture-" in args)
-    ok("the picture file is removed again once the AI has looked", glob.glob(D+"/picture-*")==[])
+    ok("Claude Code receives the image without any file tool", "--tools\n\n" in args and "Received an attached picture" in args)
+    ok("the helper never saves a separate picture file", glob.glob(D+"/picture-*")==[])
     ev=[json.loads(x) for x in open(D+"/record.ndjson") if x.strip()]; m=[e for e in ev if e["type"]=="chat.msg" and e.get("pic")][0]
     ok("only a small copy of the picture is kept in the record", m["pic"].startswith("data:image/jpeg") and len(m["pic"])<40000)
     pg.reload(); pg.wait_for_timeout(3300); ok("the picture is still in the chat after reopening", T("msg-pic").count()==1)
     T("chat-set-btn").click(); T("set-who").select_option("other"); T("other-url").fill("http://127.0.0.1:4416/v1"); T("other-model").fill("vision-test"); T("other-model").press("Tab"); T("settings-close").click()
     T("chat-file").set_input_files("/tmp/red.png"); pg.wait_for_timeout(900); T("chat-send").click(); pg.wait_for_timeout(1800)
     req=json.load(open('/tmp/fake_model_req.json')); u=req["body"]["messages"][-1]["content"]
-    ok("another model gets the picture in the common format (and a picture can go without words)", isinstance(u,list) and u[1]["type"]=="image_url" and u[1]["image_url"]["url"].startswith("data:image/jpeg;base64,") and u[0]["text"]=="Look at this picture.")
+    ok("another model gets the picture in the common format (and a picture can go without words)", isinstance(u,list) and u[1]["type"]=="image_url" and u[1]["image_url"]["url"].startswith("data:image/jpeg;base64,") and u[0]["text"].endswith("Look at this picture."))
     w,h=Image.open(__import__("io").BytesIO(__import__("base64").b64decode(u[1]["image_url"]["url"].split(",")[1]))).size
     ok("big pictures are shrunk before sending (longest side 1568)", max(w,h)==1568)
     T("chat-set-btn").click(); T("set-who").select_option("claude-code"); T("settings-close").click()

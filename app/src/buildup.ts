@@ -7,7 +7,11 @@ let until = 0, n = 0, lastStyle = '';
 let watching: MutationObserver | null = null;
 
 export const playful = () => { try { return localStorage.getItem('tyroflow.playful') !== '0'; } catch { return true; } };
-export const setPlayful = (on: boolean) => { try { localStorage.setItem('tyroflow.playful', on ? '1' : '0'); } catch {} };
+export const PLAYFUL_CHANGE = 'tyroflow.playful';
+export const setPlayful = (on: boolean) => {
+  try { localStorage.setItem(PLAYFUL_CHANGE, on ? '1' : '0'); } catch { return; }
+  window.dispatchEvent(new Event(PLAYFUL_CHANGE));
+};
 const still = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 const active = () => Date.now() < until;
 
@@ -50,7 +54,7 @@ function watch() {
     if (!active()) { watching?.disconnect(); watching = null; return; }
     for (const m of list) m.addedNodes.forEach((x) => {
       if (!(x instanceof Element)) return;
-      const edges = x.matches?.('.gedit-flow-activity-edge') ? [x] : [...x.querySelectorAll?.('.gedit-flow-activity-edge') || []];
+      const edges = x.matches?.('.gedit-flow-activity-edge') ? [x] : Array.from(x.querySelectorAll('.gedit-flow-activity-edge'));
       edges.forEach((e) => e.querySelectorAll('path').forEach((p) => { if (getComputedStyle(p).fill === 'none') draw(p as SVGPathElement, Math.min(n * STEP, LONGEST)); }));
     });
   });

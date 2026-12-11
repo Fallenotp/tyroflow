@@ -1,0 +1,1211 @@
+import { head, variantFor, type Expression } from './muses';
+import { acts, durations, drawSlackExit, previewVariants, type ActFrame } from './stick-acts';
+import { wordActs } from './word-acts';
+
+type Point = { x: number; y: number };
+type Plat = { x1: number; x2: number; y: number };
+const MARKS = ['O', 'i', 'U', 'T', 'l', 'H', 'L', 'A', 'o', 'N', 'M', '.', ','] as const;
+type Letters = Record<typeof MARKS[number], Point[]>;
+type Words = { ledges: Plat[]; letters: Letters; thinking?: Plat };
+export type Pose = { expression?: Expression; hipL: number; hipR: number; kneeL: number; kneeR: number; shL: number; shR: number; elL: number; elR: number; lean: number; crouch: number; finger?: true };
+type Fig = { x: number; y: number; vx: number; vy: number; face: number; rot: number; pose: Pose; held: boolean; ground: boolean; hue: number; floor: boolean; rope?: boolean; sword?: number; bike?: number; scale?: number; color?: string };
+type Prop = Point & { vx: number; vy: number; r: number; free: boolean; color?: string;
+  kind?: 'barrel' | 'shell' | 'coin' | 'saw' | 'sword' | 'bowling' };
+type World = { w: number; h: number; plats: Plat[]; floor: number; home: Plat; letters: Letters; figs: Fig[]; balls: Prop[]; draw: ((c: CanvasRenderingContext2D) => void)[]; t: number };
+type Script = Generator<void, void, number>;
+
+const G = 900, P0: Pose = { hipL: 0.12, hipR: -0.12, kneeL: 0, kneeR: 0, shL: 0.25, shR: -0.25, elL: 0.2, elR: -0.2, lean: 0, crouch: 0 };
+const pose = (p: Partial<Pose> = {}): Pose => ({ ...P0, ...p });
+const fig = (x: number, y: number, hue = 0): Fig => ({
+  x, y, vx: 0, vy: 0, face: 1, rot: 0, pose: pose(), held: false, ground: false, hue, floor: false,
+});
+const onFloor = (w: World, x: number, hue = 0): Fig => ({
+  ...fig(x, w.floor, hue), floor: true, ground: true,
+});
+const walkPose = (ph: number, run = false): Pose => { const a = run ? 0.9 : 0.55, s = Math.sin(ph), c = Math.cos(ph); return pose({ hipL: s * a, hipR: -s * a, kneeL: Math.max(0, c) * a * 1.1, kneeR: Math.max(0, -c) * a * 1.1, shL: -s * a * 0.9, shR: s * a * 0.9, elL: run ? -1 : -0.3, elR: run ? -1 : -0.3, lean: run ? 0.25 : 0.08 }); };
+const tuck = pose({ hipL: 1.5, hipR: 1.3, kneeL: 2, kneeR: 2, shL: 1, shR: 0.9, elL: -1.2, elR: -1.2, crouch: 0.2 });
+const armsUp = pose({ shL: 2.9, shR: -2.9, elL: 0.1, elR: -0.1 });
+const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+const edge = (w: World) => Math.min(20, w.w / 2);
+const emptyLetters = (): Letters => ({ O: [], i: [], U: [], T: [], l: [], H: [], L: [], A: [], o: [], N: [], M: [], '.': [], ',': [] });
+const prop = (f: Point, r: number, kind?: Prop['kind'], color?: string): Prop => ({
+  x: f.x, y: f.y, vx: 0, vy: 0, r, free: false, kind, color,
+});
+
+function readWords(body: HTMLElement, box: DOMRect): Words {
+  const words: Plat[] = [], letters = emptyLetters();
+  const addLetter = (mark: typeof MARKS[number], rect: DOMRect) => {
+    const x = rect.left - box.left + rect.width / 2, y = rect.top - box.top + rect.height / 2;
+    if (x >= 0 && x <= box.width && y >= 0 && y <= box.height) letters[mark].push({ x, y });
+  };
+  const bubbles = Array.from(body.querySelectorAll('.bubble'));
+  for (const bubble of bubbles.reverse()) {
+    const bounds = bubble.getBoundingClientRect();
+    if (bounds.bottom <= box.top || bounds.top >= box.bottom) continue;
+    const walker = document.createTreeWalker(bubble, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) => node.parentElement?.closest('.wait-word')
+        ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+    });
+    const range = document.createRange();
+    for (let node = walker.nextNode(); node && words.length < 220; node = walker.nextNode()) {
+      const text = node.textContent || '';
+      for (const match of text.matchAll(/\S+/g)) {
+        if (words.length >= 220) break;
+        range.setStart(node, match.index);
+        range.setEnd(node, match.index + match[0].length);
+        for (const rect of Array.from(range.getClientRects())) {
+          const y = rect.top - box.top + rect.height * 0.22;
+          const x1 = Math.max(0, rect.left - box.left), x2 = Math.min(box.width, rect.right - box.left);
+          if (y < 0 || y > box.height || x2 - x1 < 3 || rect.height < 6) continue;
+          words.push({ x1, x2, y });
+        }
+        for (const mark of MARKS) {
+          const index = match[0].indexOf(mark);
+          if (index < 0) continue;
+          range.setStart(node, match.index + index);
+          range.setEnd(node, match.index + index + 1);
+          addLetter(mark, range.getBoundingClientRect());
+        }
+      }
+    }
+  }
+
+  let thinking: Plat | undefined;
+  const waiting = body.querySelector<HTMLElement>('.waiting');
+  const word = waiting?.querySelector<HTMLElement>('.wait-word');
+  if (waiting && word && waiting.offsetWidth) {
+    // The letters bounce, but their landing surface follows the layout.
+    const rect = waiting.getBoundingClientRect();
+    const scale = rect.width / waiting.offsetWidth;
+    const x1 = Math.max(0, rect.left - box.left), y = rect.top - box.top + word.offsetHeight * scale * 0.22;
+    if (y >= 0 && y < box.height) {
+      const x2 = Math.min(box.width, rect.left - box.left + word.offsetWidth * scale);
+      if (x2 > x1) {
+        const platform = { x1, x2, y };
+        words.push(platform);
+        if (y >= 45 && x2 > Math.min(20, box.width / 2)) {
+          thinking = platform;
+          for (const letter of Array.from(word.children)) {
+            if (letter.textContent === 'i') addLetter('i', letter.getBoundingClientRect());
+          }
+        }
+      }
+    }
+  }
+
+  // Leave a real gap open and bridge ordinary spaces between words.
+  const ledges: Plat[] = [];
+  words.sort((a, b) => Math.round(a.y / 2) - Math.round(b.y / 2) || a.x1 - b.x1);
+  for (const word of words) {
+    const previous = ledges[ledges.length - 1];
+    if (previous && Math.abs(previous.y - word.y) <= 2 && word.x1 - previous.x2 <= 7) {
+      previous.x2 = Math.max(previous.x2, word.x2);
+    } else {
+      ledges.push(word);
+    }
+  }
+  return { ledges, letters, thinking };
+}
+
+function under(w: World, x: number, y0: number, y1: number, floor: boolean): number | null {
+  for (const p of w.plats) {
+    if (x >= p.x1 - 1 && x <= p.x2 + 1 && p.y >= y0 - 0.5 && p.y <= y1 + 0.5) return p.y;
+  }
+  return floor && w.floor >= y0 - 0.5 && w.floor <= y1 + 0.5 ? w.floor : null;
+}
+
+function step(w: World, dt: number) {
+  for (const f of w.figs) {
+    if (f.held) continue;
+    const y0 = f.y;
+    const margin = edge(w);
+    f.vy += G * dt;
+    f.x = clamp(f.x + f.vx * dt, margin, w.w - margin);
+    f.y += f.vy * dt;
+    f.ground = false;
+    if (f.vy >= 0) {
+      const top = under(w, f.x, y0, f.y, f.floor);
+      if (top != null) {
+        f.y = top;
+        f.vy = 0;
+        f.ground = true;
+      }
+    }
+  }
+  for (const b of w.balls) {
+    if (!b.free) continue;
+    const y0 = b.y + b.r; b.vy += G * dt; b.x += b.vx * dt; b.y += b.vy * dt;
+    if (b.vy > 0) {
+      const top = under(w, b.x, y0, b.y + b.r, true);
+      if (top != null) {
+        b.y = top - b.r;
+        if (b.kind === 'barrel') {
+          b.vy = 0;
+        } else {
+          b.vy *= -0.62;
+          b.vx *= 0.86;
+          if (Math.abs(b.vy) < 40) b.vy = 0;
+        }
+      }
+    }
+    if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * 0.7; } if (b.x > w.w - b.r) { b.x = w.w - b.r; b.vx = -Math.abs(b.vx) * 0.7; }
+  }
+}
+
+// ---- drawing one figure from its pose ----
+function drawFig(c: CanvasRenderingContext2D, f: Fig, ink: string, muse: string) {
+  if (f.rope && f.y > 34) {
+    c.strokeStyle = ink;
+    c.beginPath();
+    c.moveTo(f.x, 0);
+    c.lineTo(f.x, f.y - 34);
+    c.stroke();
+  }
+  const p = f.pose, L = 8.5, A = 6.5, B = 9.5, R = 3.3;
+  c.save(); c.translate(f.x, f.y - (L * 1.9 + B) * 0.5 + p.crouch * 6); c.rotate(f.rot); c.translate(0, (L * 1.9 + B) * 0.5 - p.crouch * 6); c.scale(f.face, 1);
+  c.scale(f.scale ?? 1.16, f.scale ?? 1.16);
+  c.strokeStyle = ink; c.fillStyle = ink; c.lineWidth = 2.1; c.lineCap = 'round'; c.lineJoin = 'round';
+  if (f.bike != null) {
+    const wheels = [-8, 8];
+    for (const x of wheels) {
+      c.beginPath();
+      c.arc(x, -5, 4.7, 0, Math.PI * 2);
+      c.moveTo(x, -5);
+      c.lineTo(x + Math.cos(f.bike) * 4.5, -5 + Math.sin(f.bike) * 4.5);
+      c.stroke();
+    }
+    c.beginPath();
+    c.moveTo(-8, -5); c.lineTo(-3, -13); c.lineTo(3, -5); c.closePath();
+    c.moveTo(3, -5); c.lineTo(6, -14); c.lineTo(8, -5);
+    c.moveTo(6, -14); c.lineTo(9, -14);
+    c.stroke();
+  }
+  const hipY = -L * 1.9 + p.crouch * 6, nx = Math.sin(p.lean) * B, ny = hipY - Math.cos(p.lean) * B;
+  const limb = (x: number, y: number, a1: number, a2: number, len: number) => { const kx = x + Math.sin(a1) * len, ky = y + Math.cos(a1) * len, ex = kx + Math.sin(a1 - a2) * len, ey = ky + Math.cos(a1 - a2) * len; c.beginPath(); c.moveTo(x, y); c.lineTo(kx, ky); c.lineTo(ex, ey); c.stroke(); return [ex, ey]; };
+  limb(0, hipY, p.hipL, p.kneeL, L); limb(0, hipY, p.hipR, p.kneeR, L);
+  c.beginPath(); c.moveTo(0, hipY); c.lineTo(nx, ny); c.stroke();
+  limb(nx, ny + 1.5, p.shL, p.elL, A); const hand = limb(nx, ny + 1.5, p.shR, p.elR, A);
+  c.save(); c.translate(nx + Math.sin(p.lean) * R, ny - R);
+  head(c, muse, p.expression); c.restore();
+  if (p.finger) {
+    c.beginPath();
+    c.moveTo(hand[0], hand[1]);
+    c.lineTo(hand[0], hand[1] - 3);
+    c.stroke();
+  }
+  if (f.sword != null) {
+    const [x, y] = hand, dx = Math.sin(f.sword), dy = -Math.cos(f.sword);
+    c.beginPath();
+    c.moveTo(x - dx * 2, y - dy * 2);
+    c.lineTo(x + dx * 16, y + dy * 16);
+    c.moveTo(x - dy * 3, y + dx * 3);
+    c.lineTo(x + dy * 3, y - dx * 3);
+    c.stroke();
+  }
+  c.restore();
+}
+
+function drawProp(c: CanvasRenderingContext2D, p: Prop, accent: string, time: number) {
+  const { x, y, r, kind } = p;
+  c.save();
+  c.translate(x, y);
+  c.fillStyle = c.strokeStyle = p.color ?? accent;
+  c.lineWidth = 1.4;
+  if (kind === 'barrel') c.rotate(x / r);
+  if (kind === 'sword' || kind === 'saw') c.rotate(time * 9 + (kind === 'saw' ? 1 : 0));
+  c.beginPath();
+  switch (kind) {
+    case 'barrel':
+      c.roundRect(-r, -r + 1, r * 2, r * 2 - 2, 3);
+      c.fill();
+      c.strokeStyle = '#603d2b';
+      c.beginPath();
+      for (const band of [-4, 0, 4]) {
+        c.moveTo(-r + 1, band);
+        c.lineTo(r - 1, band);
+      }
+      c.stroke();
+      break;
+    case 'shell':
+      c.arc(0, 1, r, Math.PI, 0);
+      c.closePath();
+      c.fill();
+      c.beginPath();
+      c.ellipse(0, 1, 3, r - 1, 0, Math.PI, 0);
+      c.strokeStyle = '#294c34';
+      c.stroke();
+      c.fillRect(-r + 1, 3, 4, 2);
+      c.fillRect(r - 4, 3, 3, 2);
+      break;
+    case 'coin':
+      c.ellipse(0, 0, 2 + 2 * Math.abs(Math.sin(time * 13)), r, 0, 0, Math.PI * 2);
+      c.stroke();
+      c.fillRect(-0.6, -2.5, 1.2, 5);
+      break;
+    case 'saw':
+      c.roundRect(-9, -3, 13, 6, 2);
+      c.fill();
+      c.fillRect(4, -4, 5, 8);
+      c.strokeStyle = '#664162';
+      c.beginPath();
+      for (let tooth = -7; tooth <= 3; tooth += 3) {
+        c.moveTo(tooth, -3);
+        c.lineTo(tooth + 1, 3);
+      }
+      c.stroke();
+      break;
+    case 'sword':
+      c.moveTo(0, -10);
+      c.lineTo(2, -6);
+      c.lineTo(0, 5);
+      c.lineTo(-2, -6);
+      c.fill();
+      c.fillRect(-4, 3, 8, 1.5);
+      c.fillRect(-0.8, 4, 1.6, 4);
+      break;
+    case 'bowling':
+      c.fillStyle = '#f7a340';
+      c.moveTo(-5, -1);
+      c.quadraticCurveTo(-9, -7, -4, -12);
+      c.lineTo(-3, -7);
+      c.quadraticCurveTo(0, -9, 1, -15);
+      c.quadraticCurveTo(7, -7, 5, 0);
+      c.fill();
+      c.fillStyle = p.color ?? accent;
+      c.beginPath();
+      c.arc(0, 0, r, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = '#571b29';
+      for (const [dx, dy] of [[-1.5, -1.5], [1.5, -1], [0, 1.4]]) {
+        c.beginPath();
+        c.arc(dx, dy, 0.9, 0, Math.PI * 2);
+        c.fill();
+      }
+      break;
+    default:
+      c.arc(0, 0, r, 0, Math.PI * 2);
+      c.fill();
+  }
+  c.restore();
+}
+
+function* sleep(ms: number): Script {
+  let elapsed = 0;
+  while (elapsed < ms) elapsed += (yield) * 1000;
+}
+
+function* animate(seconds: number, update: (progress: number) => void): Script {
+  let elapsed = 0;
+  while (elapsed < seconds) {
+    update(Math.min(1, (elapsed += yield) / seconds));
+  }
+}
+
+function* walk(w: World, f: Fig, target: number, speed: number, run = false): Script {
+  let phase = 0;
+  f.face = target >= f.x ? 1 : -1;
+  for (;;) {
+    const dt = yield;
+    const margin = edge(w);
+    const distance = clamp(target, margin, w.w - margin) - f.x;
+    if (Math.abs(distance) <= 0.5) break;
+    if (f.ground && dt > 0) f.vx = clamp(distance / dt, -speed, speed);
+    phase += dt * (run ? 18 : 11);
+    f.pose = f.ground ? walkPose(phase, run) : tuck;
+  }
+  f.vx = 0;
+  f.pose = pose();
+}
+
+function* jump(f: Fig, vx: number, vy: number, spin = 0): Script {
+  f.pose = pose({ crouch: 1, kneeL: 1.2, kneeR: 1.2, hipL: 0.6, hipR: 0.6 });
+  yield* sleep(90);
+  f.vx = vx;
+  f.vy = vy;
+  f.ground = false;
+  f.y -= 1;
+  const airtime = (-2 * vy) / G;
+  let elapsed = 0;
+  do {
+    elapsed += yield;
+    f.pose = spin ? tuck : pose({ shL: 2.4, shR: -2.4, hipL: 0.5, hipR: -0.4, kneeL: 0.6, kneeR: 0.2 });
+    f.rot = spin * Math.PI * 2 * Math.min(1, elapsed / airtime);
+  } while (!f.ground);
+  f.rot = 0;
+  f.vx = 0;
+  f.pose = pose({ crouch: 0.7, kneeL: 0.9, kneeR: 0.9, hipL: 0.5, hipR: 0.5 });
+  yield* sleep(80);
+  f.pose = pose();
+}
+
+function* rope(w: World, f: Fig, x: number, y: number): Script {
+  f.held = true;
+  f.rope = true;
+  f.x = clamp(x, edge(w), w.w - edge(w));
+  f.y = -6;
+  yield* animate(clamp(y / 380, 0.25, 0.84), (k) => {
+    f.y = mix(-6, y, k);
+    f.pose = pose({ shL: 3, shR: -3, elL: 0.2, elR: -0.2, hipL: 0.5, hipR: 0.3,
+      kneeL: 0.9, kneeR: 0.7, lean: Math.sin(w.t * 12) * 0.16 });
+  });
+  f.rope = false;
+  f.held = false;
+  f.pose = pose({ crouch: 0.8, kneeL: 1, kneeR: 1, hipL: 0.5, hipR: 0.5 });
+  yield* sleep(120);
+  f.pose = pose();
+}
+
+const homeX = (w: World, k = 0.5) => mix(w.home.x1, w.home.x2, k);
+
+function* rappel(w: World): Script {
+  const f = fig(0, 0);
+  w.figs.push(f);
+  yield* rope(w, f, homeX(w, 0.15), w.home.y);
+  for (;;) {
+    yield* walk(w, f, homeX(w, 0.9), 108, true);
+    f.face = -1;
+    const start = f.x, end = Math.max(homeX(w, 0.1), start - 31);
+    yield* animate(0.46, (k) => {
+      f.x = mix(start, end, k);
+      f.rot = -k * Math.PI * 2;
+      f.pose = tuck;
+    });
+    f.rot = 0;
+    yield* walk(w, f, homeX(w, 0.1), 96, true);
+    f.face = 1;
+    f.pose = pose({ shR: -2.6, elR: -1.8 });
+    yield* sleep(300);
+  }
+}
+
+function* juggle(w: World): Script {
+  const f = fig(0, 0);
+  w.figs.push(f);
+  const ledge = w.home;
+  const left = clamp(ledge.x1 + 14, edge(w), w.w - edge(w));
+  const right = clamp(ledge.x2 - 14, left, w.w - edge(w));
+  const letter = w.letters.i.find(({ x, y }) => x >= left && x <= right && Math.abs(y - ledge.y) < 12);
+  const trip = letter?.x ?? right;
+  const start = trip - left < right - trip ? right : left;
+  yield* rope(w, f, start, ledge.y);
+  f.held = true;
+  const colors = ['#ec9a3b', '#77bd78', '#ec727f', '#54b8d2'];
+  const balls = colors.map((color) => prop(f, 3.2, undefined, color));
+  let t = 0;
+  function* toss(items: Prop[], seconds: number, target = f.x): Script {
+    w.balls.splice(0, w.balls.length, ...items);
+    const from = f.x;
+    yield* animate(seconds, (k) => {
+      t = k * seconds;
+      f.x = mix(from, target, k);
+      const beat = Math.sin(t * 8);
+      f.pose = pose({ ...(from === target ? P0 : walkPose(t * 12)),
+        shL: 0.9, shR: -0.9, elL: -1.3 - beat * 0.65, elR: 1.3 - beat * 0.65 });
+      items.forEach((b, i) => {
+        const turn = t * 1.35 + i * 2 / items.length;
+        const phase = turn % 1, side = Math.floor(turn) % 2 ? 1 : -1;
+        b.x = f.x + side * mix(14, -14, phase);
+        b.y = f.y - 22 - Math.min(46, f.y - 31) * Math.sin(Math.PI * phase);
+      });
+    });
+  }
+  function drop(items: Prop[]) {
+    items.forEach((b, i) => {
+      b.free = true;
+      b.vx = (i - 1.5) * 59;
+      b.vy = -42 + i * 65;
+    });
+  }
+  yield* toss(balls.slice(0, 1), 0.75);
+  yield* toss(balls.slice(0, 2), 0.85);
+  w.balls.length = 0;
+  f.pose = pose({ shR: -2.5, elR: 0.38, shL: 0.55, elL: -1.1, finger: true });
+  yield* sleep(460);
+  yield* toss(balls.slice(0, 3), 0.85);
+  yield* toss(balls, 1.1, trip);
+  drop(balls);
+  yield* animate(0.4, (k) => {
+    f.rot = f.face * k * 1.5;
+    f.pose = k < 0.6 ? armsUp : tuck;
+  });
+  yield* animate(0.48, (k) => {
+    f.rot = f.face * (1 - k) * 1.5;
+    f.pose = pose({ lean: 0.25, shR: 0.8, elR: -Math.sin(k * 12) - 0.5 });
+  });
+  const big = [prop(f, 4, 'saw', '#e8a04a'), prop(f, 4, 'sword', '#83bfd9'),
+    prop(f, 5.5, 'bowling', '#d94f48')];
+  yield* toss(big, 1.45);
+  drop(big);
+  const dir = f.x < w.w / 2 ? -1 : 1;
+  f.face = dir;
+  yield* animate(0.48, (k) => {
+    f.x = trip + dir * 32 * k;
+    f.y = ledge.y - 15 * Math.sin(Math.PI * k);
+    f.rot = dir * Math.PI * 2 * k;
+    f.pose = tuck;
+  });
+  const from = { x: f.x, y: f.y };
+  yield* animate(0.56, (k) => {
+    f.x = mix(from.x, dir < 0 ? -30 : w.w + 30, k);
+    f.y = mix(from.y, Math.min(w.floor, ledge.y + 58), k * k);
+    f.pose = walkPose(k * 17, true);
+  });
+  w.figs.length = w.balls.length = 0;
+}
+
+function* moonwalk(w: World): Script {
+  const f = onFloor(w, w.w - edge(w));
+  w.figs.push(f);
+  f.held = true;
+  for (let dir = -1; ; dir *= -1) {
+    f.face = -dir;
+    const edgeX = dir === -1 ? w.w : 0, farX = w.w - edgeX;
+    for (const [from, to] of [[edgeX, w.w / 2], [w.w / 2, farX]]) {
+      yield* animate(1.12, (k) => {
+        const stride = Math.sin(k * Math.PI * 6);
+        f.x = mix(from, to, k);
+        f.y = w.floor;
+        f.pose = pose({ hipL: stride * 0.45, hipR: -stride * 0.45,
+          kneeL: Math.max(0, stride), kneeR: Math.max(0, -stride),
+          shL: 0.9, elL: -0.6, shR: -0.65, lean: 0.12 });
+      });
+      if (to !== w.w / 2) continue;
+      yield* animate(0.48, (k) => {
+        f.rot = dir * k * Math.PI * 2;
+        f.pose = pose({ shL: 2.7, shR: -1.15, hipR: -0.32 });
+      });
+      f.rot = 0;
+    }
+    yield* sleep(80);
+  }
+}
+
+function* backflips(w: World): Script {
+  const f = fig(0, 0);
+  w.figs.push(f);
+  yield* rope(w, f, homeX(w), w.home.y);
+  for (;;) {
+    const speed = Math.sqrt(2 * G * clamp(f.y - 41, 22, 53));
+    yield* jump(f, 0, -speed, -1);
+    f.pose = armsUp;
+    yield* sleep(280);
+  }
+}
+
+function* bike(w: World): Script {
+  const f = fig(0, 0);
+  f.bike = 0;
+  w.figs.push(f);
+  const road = w.plats.reduce((best, p) =>
+    p.y >= 45 && p.x2 - p.x1 > best.x2 - best.x1 ? p : best, w.home);
+  // On a ledge that meets the right wall, ride away from the wall.
+  f.face = road.x2 >= w.w - edge(w) - 1 ? -1 : 1;
+  yield* rope(w, f, mix(road.x1, road.x2, f.face === 1 ? 0.15 : 0.85), road.y);
+  for (;;) {
+    const dt = yield;
+    f.vx = f.face * 84;
+    f.bike += dt * 13;
+    const pedal = Math.sin(f.bike) * 0.28;
+    f.pose = pose({ hipL: 0.85 + pedal, hipR: 0.85 - pedal, kneeL: 1.08 - pedal,
+      kneeR: 1.08 + pedal, shL: 0.94, shR: 0.94, elL: -0.12, elR: 0.08,
+      lean: 0.46, crouch: 0.8 });
+    f.rot = f.ground ? 0 : f.rot + dt * f.face * 4.6;
+    if (f.ground && (f.x >= w.w - edge(w) && f.face === 1 || f.x <= edge(w) && f.face === -1)) {
+      f.face *= -1;
+    }
+  }
+}
+
+function* basketball(w: World): Script {
+  const f = fig(0, 0);
+  w.figs.push(f);
+  yield* rope(w, f, homeX(w, 0.3), w.home.y);
+  const b = prop({ x: f.x, y: f.y - 22 }, 3.6, undefined, '#f5a142');
+  w.balls.push(b);
+  let hoop: Point = { x: 0, y: 0 }, fallback = false, hit = false;
+  w.draw.push((c) => {
+    c.save();
+    c.translate(hoop.x, hoop.y);
+    c.beginPath();
+    c.ellipse(0, 0, 10, 3.5, 0, 0, Math.PI * 2);
+    c.stroke();
+    c.globalAlpha *= 0.62;
+    c.beginPath();
+    c.moveTo(-9, 1); c.lineTo(-5, 8); c.lineTo(5, 8); c.lineTo(9, 1);
+    c.moveTo(-4, 3); c.lineTo(-2, 8); c.moveTo(4, 3); c.lineTo(2, 8);
+    c.stroke();
+    if (fallback) {
+      c.font = '700 13px sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'bottom';
+      c.fillText('O', 0, -3);
+    }
+    c.restore();
+    if (hit) {
+      c.beginPath();
+      c.moveTo(hoop.x - 15, hoop.y + 2); c.lineTo(hoop.x - 21, hoop.y + 4);
+      c.moveTo(hoop.x + 15, hoop.y + 2); c.lineTo(hoop.x + 21, hoop.y + 4);
+      c.stroke();
+    }
+  });
+  for (;;) {
+    const letter = w.letters.O.find(({ x, y }) =>
+      x > 22 && x < w.w - 22 && Math.abs(x - f.x) >= 32 && y > 35 && f.y - y >= 36 && f.y - y <= 105);
+    fallback = !letter;
+    hoop = letter ? { x: letter.x, y: letter.y + 7 } :
+      { x: clamp(f.x + 100, 24, w.w - 24), y: Math.max(35, f.y - 55) };
+    f.face = hoop.x >= f.x ? 1 : -1;
+    b.free = false;
+    yield* animate(0.7, (k) => {
+      const bounce = Math.abs(Math.cos(k * Math.PI * 2));
+      b.x = f.x + f.face * 14;
+      b.y = f.y - 5 - bounce * 16;
+      f.pose = pose({ shR: 0.9, elR: 0.15 - bounce * 1.3, lean: 0.17 });
+    });
+    const x0 = f.x + f.face * 8, y0 = f.y - 36;
+    f.pose = armsUp;
+    yield* animate(0.65, (k) => {
+      b.x = mix(x0, hoop.x, k);
+      b.y = mix(y0, hoop.y, k) - 4 * k * (1 - k) * Math.min(48, hoop.y - 10);
+    });
+    hit = true;
+    b.vx = 0;
+    b.vy = 95;
+    b.free = true;
+    yield* sleep(170);
+    hit = false;
+    yield* sleep(380);
+  }
+}
+
+function* parkour(w: World): Script {
+  const f = onFloor(w, w.w - 74);
+  w.figs.push(f);
+  for (let dir = 1; ; dir *= -1) {
+    const wall = dir > 0 ? w.w - edge(w) : edge(w);
+    yield* walk(w, f, wall - dir * 31, 185, true);
+    const from = { x: f.x, y: f.y };
+    f.held = true;
+    f.pose = pose({ shL: 2.1, shR: 1.8, hipL: 1.35, kneeL: 1.4, hipR: -0.6 });
+    yield* animate(0.24, (k) => {
+      f.x = mix(from.x, wall, k);
+      f.y = from.y - 47 * k;
+    });
+    yield* sleep(55);
+    f.face = -dir;
+    f.held = false;
+    f.vx = -dir * 175;
+    f.vy = -155;
+    yield* animate(0.52, (k) => {
+      f.rot = -dir * k * Math.PI * 2;
+      f.pose = tuck;
+    });
+    while (!f.ground) yield;
+    f.rot = 0;
+    f.vx = 0;
+    f.pose = pose();
+  }
+}
+
+function* tag(w: World): Script {
+  const a = onFloor(w, Math.max(edge(w), w.w * 0.37 - 46));
+  const b = onFloor(w, Math.min(w.w - edge(w), a.x + 46), 1);
+  w.figs.push(a, b);
+  let dir = 1, phase = 0;
+  for (;;) {
+    const dt = yield;
+    phase += dt * 18;
+    const lead = Math.abs(b.x - a.x);
+    if (b.x >= w.w - edge(w) && dir === 1 || b.x <= edge(w) && dir === -1) dir *= -1;
+    b.face = dir;
+    if (b.ground) {
+      b.vx = dir * 102;
+      b.pose = walkPose(phase + 1, true);
+    }
+    a.face = Math.sign(b.x - a.x) || dir;
+    a.vx = a.face * (lead < 19 ? 70 : 148);
+    a.pose = pose({ ...walkPose(phase, true), shR: 1.55, elR: 0.1, lean: 0.35 });
+    if (lead < 22 && b.ground) {
+      b.vy = -235;
+      b.y -= 1;
+      b.ground = false;
+      b.vx = dir * 140;
+      b.pose = tuck;
+    }
+  }
+}
+
+function* swords(w: World): Script {
+  const a = onFloor(w, w.w / 2 - 27), b = onFloor(w, w.w / 2 + 27, 1);
+  w.figs.push(a, b);
+  b.face = -1;
+  let t = 0;
+  w.draw.push((c) => {
+    if (Math.abs(Math.sin(t * 4)) < 0.97) return;
+    const x = (a.x + b.x) / 2, y = Math.min(a.y, b.y) - 27;
+    c.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const angle = i * Math.PI / 4, dx = Math.cos(angle) * 5, dy = Math.sin(angle) * 5;
+      c.moveTo(x - dx, y - dy);
+      c.lineTo(x + dx, y + dy);
+    }
+    c.stroke();
+  });
+  for (;;) {
+    t += yield;
+    const beat = Math.sin(t * 4), centre = w.w / 2 + Math.sin(t * 1.6) * Math.min(27, w.w / 8);
+    a.x = centre - 27 + beat * 11;
+    b.x = centre + 27 + beat * 11;
+    for (const f of [a, b]) {
+      const lunge = Math.max(0, beat * f.face);
+      f.pose = pose({ hipL: 0.65 + lunge * 0.5, hipR: -0.65, kneeL: 0.48,
+        shR: 1.3 + lunge * 0.42, elR: -0.2, shL: -0.9, elL: 0.6, lean: 0.1 + lunge * 0.3 });
+      f.sword = 0.52 + lunge * 0.93;
+    }
+  }
+}
+
+function* judo(w: World): Script {
+  const a = onFloor(w, w.w / 2 - 25), b = onFloor(w, w.w / 2 + 25, 1);
+  w.figs.push(a, b);
+  const bow = pose({ lean: 1, shL: 0.3, shR: 0.3 });
+  for (let dir = 1; ; dir *= -1) {
+    a.face = dir;
+    b.face = -dir;
+    a.pose = b.pose = bow;
+    yield* sleep(350);
+    a.pose = b.pose = pose();
+    const centre = w.w / 2;
+    const startX = b.x;
+    yield* walk(w, a, centre - dir * 4, 78);
+    yield* animate(0.24, (k) => {
+      b.x = mix(startX, centre + dir * 8, k);
+      b.pose = walkPose(k * 4);
+    });
+    a.pose = b.pose = pose({ shL: 1.4, shR: 1.4, elL: -0.3, elR: 0.3, crouch: 0.4 });
+    yield* sleep(140);
+    b.held = true;
+    yield* animate(0.54, (k) => {
+      b.x = centre + dir * mix(8, -27, k);
+      b.y = w.floor - 27 * Math.sin(k * Math.PI);
+      b.rot = dir * k * (Math.PI * 1.5);
+      b.pose = tuck;
+      a.pose = pose({ lean: mix(-0.5, 0.6, k), shL: mix(2.3, -0.7, k),
+        shR: mix(2.3, -0.7, k), crouch: 0.45 });
+    });
+    b.y = w.floor - 6;
+    b.pose = pose({ shL: 2.3, shR: -2.1, hipL: 0.6, hipR: -0.3 });
+    yield* sleep(340);
+    yield* animate(0.38, (k) => {
+      b.rot = -dir * (1 - k) * Math.PI / 2;
+      b.y = mix(w.floor - 6, w.floor, k);
+      b.x = centre - dir * mix(27, 25, k);
+      a.x = centre + dir * mix(-4, 25, k);
+      a.pose = walkPose(k * 4);
+    });
+    b.held = false;
+    a.pose = b.pose = pose();
+  }
+}
+
+function sceneLedges(w: World, width: number, top: number) {
+  return w.plats.map((p) => ({ ...p, x1: Math.max(p.x1, edge(w)), x2: Math.min(p.x2, w.w - edge(w)) }))
+    .filter((p) => p.y >= top && p.y < Math.min(w.home.y, w.floor - 6) && p.x2 - p.x1 >= width);
+}
+
+function ladderCourse(w: World) {
+  const ledges = sceneLedges(w, 65, 56).reverse();
+  const above = (lower: Plat) => ledges.find((upper) =>
+    lower.y - upper.y >= 18 && lower.y - upper.y <= 100 &&
+    Math.min(lower.x2, upper.x2) - Math.max(lower.x1, upper.x1) >= 48);
+  for (const lower of ledges) {
+    const upper = above(lower);
+    if (!upper) continue;
+    const top = above(upper);
+    return top ? [lower, upper, top] : [lower, upper];
+  }
+  return null;
+}
+
+function* barrels(w: World, levels: Plat[]): Script {
+  const bottom = levels[0], top = levels[levels.length - 1];
+  const runner = fig(bottom.x1 + 12, bottom.y), thrower = fig(top.x1 + 14, top.y, 1);
+  runner.color = '#ffd486';
+  thrower.color = '#ffc0d1';
+  thrower.scale = 1.65;
+  thrower.held = true;
+  w.figs.push(runner, thrower);
+  const ladders = levels.slice(1).map((upper, i) => ({
+    x: Math.min(upper.x2, levels[i].x2) - 13, upper, lower: levels[i],
+  }));
+  w.draw.push((c) => {
+    c.save();
+    c.strokeStyle = '#ffd486';
+    c.beginPath();
+    for (const { x, upper, lower } of ladders) {
+      for (const side of [-5, 5]) {
+        c.moveTo(x + side, lower.y);
+        c.lineTo(x + side, upper.y);
+      }
+      for (let y = lower.y - 5; y > upper.y; y -= 7) {
+        c.moveTo(x - 5, y);
+        c.lineTo(x + 5, y);
+      }
+    }
+    c.stroke();
+    c.restore();
+  });
+  for (const { x, lower, upper } of ladders) {
+    yield* walk(w, runner, x, 135, true);
+    runner.held = true;
+    yield* animate((lower.y - upper.y) / 85, (k) => {
+      runner.y = mix(lower.y, upper.y, k);
+      const step = Math.sin(runner.y * 0.32);
+      runner.pose = pose({ shL: 2.4 + step * 0.45, shR: -2.4 + step * 0.45,
+        hipL: step * 0.35, hipR: -step * 0.35, kneeL: 0.7, kneeR: 0.7 });
+    });
+    runner.held = false;
+    runner.pose = pose();
+  }
+  runner.face = -1;
+  const barrel = prop(thrower, 7.5, 'barrel', '#e9a75a');
+  const dodges = Math.random() < 0.78;
+  for (let first = true; ; first = false) {
+    thrower.pose = pose({ shR: 2.45, elR: -0.35, lean: -0.19 });
+    Object.assign(barrel, { free: false, x: thrower.x + 10, y: thrower.y - 41, vx: 0, vy: 0 });
+    w.balls.splice(0, w.balls.length, barrel);
+    yield* sleep(240);
+    thrower.pose = pose({ shR: 1.24, elR: 0.15, lean: 0.46 });
+    barrel.free = true;
+    barrel.vx = 102;
+    barrel.vy = 15;
+    while (barrel.x < runner.x - 21) yield;
+    if (first && dodges || !first && !dodges) {
+      const y = runner.y;
+      runner.held = true;
+      yield* animate(0.54, (k) => {
+        runner.y = y - 31 * Math.sin(Math.PI * k);
+        runner.pose = tuck;
+      });
+    } else {
+      yield* animate(0.39, (k) => {
+        runner.rot = -k * 1.4;
+        runner.pose = armsUp;
+      });
+      yield* animate(0.27, (k) => { runner.rot = (k - 1) * 1.4; });
+    }
+    runner.pose = pose();
+    thrower.pose = pose();
+    yield* sleep(650);
+  }
+}
+
+function bopCourse(w: World) {
+  for (const ledge of sceneLedges(w, 100, 75).reverse()) {
+    const reachable = ({ x, y }: Point) =>
+      x >= ledge.x1 + 31 && x <= ledge.x2 - 14 && ledge.y - y >= 32 && ledge.y - y <= 61;
+    const door = w.letters.U.find(reachable);
+    for (const mark of MARKS) {
+      const letter = w.letters[mark].find(reachable);
+      if (letter) return { ledge, letter, mark, door };
+    }
+  }
+  return null;
+}
+
+function* bop(w: World, { ledge, letter, mark, door }: NonNullable<ReturnType<typeof bopCourse>>): Script {
+  const f = fig(ledge.x1 + 10, ledge.y);
+  f.held = true;
+  f.color = '#ffd486';
+  w.figs.push(f);
+  const shell = prop({ x: letter.x, y: letter.y }, 7, 'shell', '#77bd78');
+  const coin = prop(letter, 5, 'coin', '#f7c55c');
+  let copyY: number | null = null;
+  w.draw.push((c) => {
+    if (copyY === null) return;
+    c.save();
+    c.fillStyle = '#77bd78';
+    c.font = '700 14px sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(mark, letter.x, copyY);
+    c.restore();
+  });
+  for (;;) {
+    yield* animate(0.32, (k) => {
+      copyY = mix(letter.y, ledge.y - shell.r, k);
+      f.pose = walkPose(k * 7, true);
+      f.x = mix(ledge.x1 + 10, letter.x - 22, k);
+    });
+    copyY = null;
+    shell.x = letter.x;
+    shell.y = ledge.y - shell.r;
+    w.balls.push(shell);
+    yield* animate(0.52, (k) => {
+      f.x = mix(letter.x - 22, letter.x + 9, k);
+      f.y = ledge.y - 32 * Math.sin(Math.PI * k);
+      f.pose = tuck;
+      shell.x = mix(letter.x, ledge.x1 - 26, k);
+      shell.y = ledge.y - shell.r + Math.max(0, ledge.x1 - shell.x);
+    });
+    w.balls.length = 0;
+    f.x = letter.x;
+    for (let i = 0; i < 3; i++) {
+      yield* animate(0.22, (k) => {
+        f.y = mix(ledge.y, letter.y + 29, k);
+        f.pose = armsUp;
+      });
+      w.balls.push(coin);
+      yield* animate(0.46, (k) => {
+        f.y = mix(letter.y + 29, ledge.y, k);
+        f.pose = pose({ shR: 2.5 * (1 - k), crouch: k * 0.38 });
+        coin.x = letter.x + k * 22;
+        coin.y = letter.y - 9 - 24 * Math.sin(Math.PI * k);
+      });
+      w.balls.length = 0;
+    }
+    if (door) {
+      const from = f.x;
+      yield* animate(0.48, (k) => {
+        f.x = mix(from, door.x, k);
+        f.y = mix(ledge.y, door.y + 13, k);
+        f.pose = tuck;
+        f.scale = mix(1.16, 0, k);
+      });
+      w.figs.length = 0;
+      return;
+    }
+    f.face = -1;
+    yield* animate(0.48, (k) => {
+      f.x = mix(letter.x, ledge.x1 + 10, k);
+      f.pose = walkPose(k * 10, true);
+    });
+    f.face = 1;
+  }
+}
+
+function swingCourse(w: World) {
+  const ledges = sceneLedges(w, 48, 54).reverse();
+  for (const lower of ledges) {
+    for (const upper of ledges) {
+      if (lower.y - upper.y < 36 || lower.y - upper.y > 125) continue;
+      const left = { x: lower.x1 + 12, y: lower.y }, right = { x: upper.x2 - 12, y: upper.y };
+      if (right.x - left.x >= 70 && right.x - left.x <= 200) return { left, right };
+    }
+  }
+  return null;
+}
+
+function* swinging(w: World, { left, right }: { left: Point; right: Point }): Script {
+  const f = fig(left.x, left.y);
+  f.held = true;
+  f.color = '#ffd486';
+  w.figs.push(f);
+  const hand = 39, dx = right.x - left.x, dy = right.y - left.y;
+  const anchor = { x: (left.x + right.x) / 2 + dy * 0.65, y: (left.y + right.y) / 2 - hand - dx * 0.65 };
+  const angle = (p: Point) => Math.atan2(p.x - anchor.x, p.y - hand - anchor.y);
+  const span = Math.hypot(left.x - anchor.x, left.y - hand - anchor.y);
+  let holding = false;
+  w.draw.push((c) => {
+    if (!holding) return;
+    c.save();
+    c.strokeStyle = '#ffd486';
+    c.beginPath();
+    c.moveTo(anchor.x, anchor.y);
+    c.lineTo(f.x, f.y - hand);
+    c.stroke();
+    c.restore();
+  });
+  for (let from = left, to = right; ; [from, to] = [to, from]) {
+    f.face = from.x < to.x ? 1 : -1;
+    f.pose = pose({ shR: 2.65, elR: -0.33, hipL: 0.37, kneeL: 0.55 });
+    yield* sleep(220);
+    holding = true;
+    yield* animate(0.98, (k) => {
+      const a = mix(angle(from), angle(to), k);
+      f.x = anchor.x + span * Math.sin(a);
+      f.y = anchor.y + span * Math.cos(a) + hand;
+      f.pose = pose({ ...armsUp, lean: -f.face * Math.cos(k * Math.PI) * 0.4,
+        hipL: 0.61, hipR: -0.5, kneeL: 0.87, kneeR: 0.45 });
+    });
+    holding = false;
+    f.pose = pose({ crouch: 0.77, hipL: 0.5, hipR: 0.45, kneeL: 1.1, kneeR: 1.1 });
+    yield* sleep(260);
+  }
+}
+
+const ROUTINES: Record<string, (w: World) => Script | null> = {
+  rappel, juggle, moonwalk, backflips, bike, basketball, parkour, tag, swords, judo,
+  barrels(w) { const course = ladderCourse(w); return course && barrels(w, course); },
+  bop(w) { const course = bopCourse(w); return course && bop(w, course); },
+  swinging(w) { const course = swingCourse(w); return course && swinging(w, course); },
+};
+
+const EXIT_MS = 580;
+type Exit = (progress: number) => void;
+
+function exitFor(w: World, f: Fig, kind: number): Exit {
+  const { x, y, rot } = f;
+  const dir = x < w.w / 2 ? -1 : 1;
+  f.face = dir;
+  f.rope = false;
+  if (kind === 0) {
+    return (k) => {
+      f.x = x + dir * k * 38;
+      f.y = mix(y, -35, k * (2 - k));
+      f.pose = armsUp;
+    };
+  }
+  if (kind === 1) {
+    return (k) => {
+      f.y = mix(y, w.h + 44, k * k);
+      f.rot = rot + dir * k * Math.PI * 2;
+      f.pose = tuck;
+    };
+  }
+  return (k) => {
+    f.x = mix(x, dir < 0 ? -36 : w.w + 36, k * (2 - k));
+    f.rot = 0;
+    f.pose = walkPose(k * 24, true);
+  };
+}
+
+export type Stick = { stop: () => void; leave: () => void };
+
+const allActs: typeof acts = { ...wordActs, ...acts };
+const recent = new Map<string, number>();
+let previous = '';
+export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick | null {
+  const host = body.parentElement;
+  if (!host) return null;
+  const canvas = document.createElement('canvas');
+  const c = canvas.getContext('2d');
+  if (!c) return null;
+
+  canvas.className = 'stick-stage';
+  canvas.dataset.testid = 'stick-stage';
+  canvas.setAttribute('aria-hidden', 'true');
+
+  const w: World = {
+    w: 0, h: 0, plats: [], floor: 0, home: { x1: 0, x2: 0, y: 0 },
+    letters: emptyLetters(), figs: [], balls: [], draw: [], t: 0,
+  };
+  let ink = '', accent = '', raf = 0, last = 0, measured = 0;
+  let dead = false, exitTimer: number | undefined;
+  let exit: { at: number; moves: Exit[] } | null = null;
+
+  const measure = () => {
+    if (exit) return;
+    const box = body.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    w.w = box.width;
+    w.h = box.height;
+    canvas.style.left = `${body.offsetLeft}px`;
+    canvas.style.top = `${body.offsetTop}px`;
+    canvas.style.width = `${box.width}px`;
+    canvas.style.height = `${box.height}px`;
+    const width = Math.round(box.width * dpr), height = Math.round(box.height * dpr);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const words = readWords(body, box);
+    const floor = w.floor;
+    w.floor = box.height - 7;
+    for (const f of w.figs) {
+      if (f.floor && Math.abs(f.y - floor) < 1) f.y = w.floor;
+    }
+    w.plats = words.ledges;
+    w.letters = words.letters;
+    const home = words.thinking ?? [...w.plats].reverse().find((p) =>
+      p.y >= 45 && p.x2 - p.x1 >= 14);
+    w.home = home ?? { x1: 0, x2: box.width, y: w.floor };
+    if (!home) w.plats.push(w.home);
+    const style = getComputedStyle(body);
+    ink = style.color;
+    accent = style.getPropertyValue('--accent').trim() || ink;
+    measured = performance.now();
+  };
+
+  measure();
+  if (w.w < 40 || w.h < 42) return null;
+  const [forced, forcedIndex] = only.split(':');
+  const scripts = Object.entries(ROUTINES).flatMap(([name, make]) => {
+    const script = make(w);
+    return script ? [{ name, script }] : [];
+  });
+  const space = () => {
+    const lines = w.plats.map(p => p.y).sort((a,b) => a-b);
+    let top = 0, height = 0, lastBottom = 0;
+    for (const bottom of [...lines, w.h]) {
+      if (bottom - lastBottom > height) { top = lastBottom; height = bottom - top; }
+      lastBottom = bottom + 20;
+    }
+    return { top, height };
+  };
+  let room = space();
+  const fits = (key: string) => {
+    const act = allActs[key];
+    if (w.w < act.minWidth || room.height < act.minHeight) return false;
+    if (key === 'gym' && w.plats.length < 3) return false;
+    if (key === 'plane' && w.plats.some(p => p.x1 < 16 && p.x2 > w.w-16)) return false;
+    return true;
+  };
+  const choices = (key: string) => Array.from({length:allActs[key]?.variants ?? 3}, (_,i) => i)
+    .filter(i => key === forced || !previewVariants[key]?.includes(i));
+  const available = [...scripts.map(s => s.name), ...Object.keys(allActs).filter(key => fits(key) && choices(key).length)];
+  const pool = available.filter(key => key !== previous);
+  const name = available.includes(forced) ? forced : pool[Math.floor(Math.random()*pool.length)] ?? available[0];
+  if (!name) return null;
+  const options = choices(name);
+  const variant = name === forced && options.includes(Number(forcedIndex)) ? Number(forcedIndex) :
+    options[variantFor(options.length, options.indexOf(recent.get(name) ?? -1))];
+  recent.set(name, variant);
+  previous = name;
+  let script = scripts.find(s => s.name === name)?.script;
+  const act = allActs[name];
+  const scrollMode = act?.scroll ?? (['tag','swords','judo','barrels'].includes(name) ? 'pair' :
+    ['bike','parkour','swinging'].includes(name) ? 'ride' : 'chase');
+  canvas.dataset.routine = name;
+  canvas.dataset.variant = String(variant);
+  canvas.dataset.muse = muse;
+  host.appendChild(canvas);
+  let scrollAt = -Infinity, scrollBy = 0, scrollTop = body.scrollTop;
+  let visible = true;
+  let press: {x:number; y:number; at:number; id:number} | undefined;
+  let fallen = false;
+  const slackExit = (['up','side','bow'] as const)[Math.floor(Math.random()*3)];
+  const stage = (): ActFrame => ({
+    c, width:w.w, height:room.height, t:w.t, variant, ink, accent,
+    ledges:w.plats.map(p => ({ ...p,y:p.y-room.top })),
+    letters:Object.fromEntries(Object.entries(w.letters).map(([key, points]) =>
+      [key,points.map(p=>({x:p.x,y:p.y-room.top}))])),
+    actor(x,y,p,face=1,rot=0,scale=1.16,color=accent) {
+      const f = {...fig(x,y), pose:pose(p), face,rot,scale,color};
+      drawFig(c,f,color,muse);
+      w.figs.push({...f,y:y+room.top});
+    },
+  });
+  const scroll = () => {
+    const dy = body.scrollTop-scrollTop;
+    scrollTop = body.scrollTop;
+    if (!dy) return;
+    if (exit) {
+      if (dy > 0 && !fallen) {
+        fallen = true;
+        canvas.dataset.exit = 'rising';
+        exit.moves = w.figs.map(f=>exitFor(w,f,1));
+      }
+      return;
+    }
+    scrollAt = performance.now();
+    scrollBy = clamp(dy,-85,85);
+    canvas.dataset.scroll = scrollMode;
+  };
+  const down = (e: PointerEvent) => {
+    const rect=canvas.getBoundingClientRect();
+    if (w.figs.some(f=>Math.hypot(e.clientX-rect.left-f.x,e.clientY-rect.top-f.y+17)<25)) {
+      press={x:e.clientX,y:e.clientY,at:e.timeStamp,id:e.pointerId};
+    }
+  };
+  const up = (e: PointerEvent) => {
+    if (!press || e.pointerId!==press.id) return;
+    const distance=Math.hypot(e.clientX-press.x,e.clientY-press.y);
+    if (distance>35 && distance>0.35*(e.timeStamp-press.at)) leave();
+    press=undefined;
+  };
+  const frame = (now: number) => {
+    if (dead || document.hidden || !visible) return;
+    const progress = exit ? (now - exit.at) / EXIT_MS : 0;
+    if (progress >= 1) return stop();
+    const dt = clamp((now - (last || now)) / 1000, 0, 0.04);
+    last = now;
+    const rejoin = (now-scrollAt)/540;
+    if (!exit) w.t += dt;
+    c.clearRect(0, 0, w.w, w.h);
+    c.strokeStyle = accent; c.fillStyle = accent;
+    c.lineWidth = 1.5; c.lineCap = 'round';
+    c.globalAlpha = .97;
+    if (!exit && (now-measured > 1000 || scrollAt > measured)) {
+      measure(); room=space();
+      if (act && !fits(name)) leave();
+    }
+    if (exit && name==='slackline') {
+      c.save(); c.translate(0,room.top);
+      w.figs.length=0;
+      drawSlackExit(stage(),fallen?'fall':slackExit,progress);
+      c.restore();
+    } else if (exit) {
+      for (const move of exit.moves) move(progress);
+    } else if (rejoin < 1) {
+      if (scrollMode==='drop' && rejoin>.28) { leave(); return; }
+      w.figs.forEach((f,i) => {
+        const k=clamp((rejoin-(scrollMode==='pair'?i*.13:0))*1.4,0,1);
+        const bounce=Math.sin(k*Math.PI);
+        drawFig(c,{...f,y:clamp(f.y-bounce*scrollBy,36,w.h-4),
+          rot:f.rot+bounce*(scrollMode==='ride'?.28:-.4),
+          pose:pose({...armsUp,expression:'shock',hipL:bounce,hipR:-bounce})},f.color??accent,muse);
+      });
+      if (scrollMode==='chase') w.t=0;
+    } else if (act) {
+      if (w.t >= (durations[name] ?? 6)) { if (durations[name]) stop(); else leave(); return; }
+      w.figs.length=0;
+      c.save(); c.translate(0,room.top);
+      act.draw(stage());
+      c.restore();
+    } else if (script) {
+      if (w.figs.some(f=>f.y>w.h+14)) {
+        script.return(undefined);
+        w.figs.length=w.balls.length=w.draw.length=0;
+        script=ROUTINES[name](w) ?? undefined;
+      }
+      if (!script || script.next(dt * [1,.87,1.14][variant]).done) { leave(); return; }
+      step(w,dt);
+      for (const draw of w.draw) draw(c);
+      for (const ball of w.balls) drawProp(c,ball,accent,w.t);
+    }
+    if ((exit && name!=='slackline') || (!exit && !act && rejoin>=1)) {
+      for (const f of w.figs) drawFig(c,f,f.color ?? (f.hue ? '#ea7055' : accent),muse);
+    }
+    raf=requestAnimationFrame(frame);
+  };
+  const visibility = () => {
+    cancelAnimationFrame(raf);
+    if (dead) return;
+    if (!visible || document.hidden) { if (exit) stop(); return; }
+    last=0; raf=requestAnimationFrame(frame);
+  };
+  const onScreen=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting; visibility();});
+  const observer = new ResizeObserver(measure);
+  const stop = () => {
+    dead = true;
+    clearTimeout(exitTimer);
+    cancelAnimationFrame(raf);
+    observer.disconnect(); onScreen.disconnect();
+    document.removeEventListener('visibilitychange',visibility);
+    body.removeEventListener('scroll',scroll);
+    body.removeEventListener('pointerdown',down,true);
+    window.removeEventListener('pointerup',up,true);
+    script?.return(undefined);
+    canvas.remove();
+  };
+  const leave = () => {
+    if (exit || dead) return;
+    if (!visible || document.hidden || !w.figs.length) return stop();
+    const kind = act?.exit ?? (['wire','fall','run'] as const)[variant];
+    canvas.dataset.exit=kind;
+    const first=kind==='fall'?1:kind==='run'?2:0;
+    exit = { at:performance.now(), moves:w.figs.map((f,i)=>exitFor(w,f,(first+i)%3)) };
+    exitTimer=window.setTimeout(stop,EXIT_MS);
+    cancelAnimationFrame(raf); raf=requestAnimationFrame(frame);
+  };
+  observer.observe(body); onScreen.observe(canvas);
+  document.addEventListener('visibilitychange',visibility);
+  body.addEventListener('scroll',scroll,{passive:true});
+  body.addEventListener('pointerdown',down,true);
+  window.addEventListener('pointerup',up,true);
+  raf=requestAnimationFrame(frame);
+  return {stop,leave};
+}

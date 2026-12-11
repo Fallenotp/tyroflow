@@ -661,7 +661,7 @@ body.has-rail .shell { padding-left: 20px; box-sizing: border-box; }
 /* waiting for the AI: a light passes through the word letter by letter, a phrase turns over, a timer counts.
    With playful motion on, every few seconds the letters squeeze into a ball, bounce, and spring back out. */
 .waiting { display: inline-flex; flex-direction: column; gap: 3px; }
-.wait-word { display: inline-block; font-weight: 600; letter-spacing: 0.01em; color: var(--muted); transform-origin: 50% 60%; }
+.wait-word { display: inline-block; align-self: flex-start; font-weight: 600; letter-spacing: 0.01em; color: var(--muted); transform-origin: 50% 60%; }
 .wait-word i { display: inline-block; font-style: normal; animation: wait-sweep 1.8s linear calc(var(--i) * 70ms) infinite; }
 .wait-word.ball { animation: wait-bounce 7s ease-in-out infinite; }
 .wait-word.ball i { animation: wait-sweep 1.8s linear calc(var(--i) * 70ms) infinite, wait-ball 7s cubic-bezier(.3,1.5,.5,1) infinite; }
@@ -717,6 +717,9 @@ body.build-skip .box-holder.enter, body.build-skip .box-holder.enter * { animati
 .tour-offer { margin: 18px 0 0; font-size: 14px; color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .tour-offer button { border: 0; border-radius: 999px; padding: 8px 14px; font: 600 13px/1 inherit; cursor: pointer; background: var(--accent); color: #fff; }
 .tour-offer button.quiet { background: none; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; padding: 8px 6px; }
+.usage-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 14px; background: var(--raise); border-bottom: 1px solid var(--hair); font-size: 13px; line-height: 1.5; color: var(--text); }
+.usage-notice p { flex: 1 1 250px; margin: 0; }
+.usage-notice .set-btn { min-height: 44px; margin-left: auto; }
 .set-btn { border: 0; border-radius: 999px; padding: 9px 16px; font: 600 13px/1 inherit; cursor: pointer; background: var(--chip); color: var(--text); justify-self: end; }
 .driver-popover.tour-pop { background: var(--raise); color: var(--text); border-radius: 16px; padding: 18px; max-width: 340px; box-shadow: 0 18px 50px rgba(0,0,0,.45); font-family: inherit; }
 .driver-popover.tour-pop .driver-popover-title { font: 700 16px/1.3 inherit; color: var(--text); }
@@ -733,3 +736,18 @@ body.build-skip .box-holder.enter, body.build-skip .box-holder.enter * { animati
 .tour-choice { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 .driver-popover.tour-pop .tour-choice button { background: var(--chip); color: var(--text); border: 1.5px solid transparent; }
 .driver-popover.tour-pop .tour-choice button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+
+/* the stick figure's stage: laid over the chat, never in the way of a tap */
+.sidepane { position: relative; }
+.stick-stage { position: absolute; pointer-events: none; z-index: 3; }
+@media (max-width: 699px) {
+  .driver-popover.tour-pop-usage {
+    inset: 50% auto auto 50% !important;
+    transform: translate(-50%, -50%);
+    width: calc(100% - 32px);
+    min-width: 0;
+    max-height: calc(100dvh - 32px);
+    overflow: auto;
+  }
+  .tour-pop-usage .driver-popover-arrow { display: none; }
+}

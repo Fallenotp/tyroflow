@@ -6,10 +6,44 @@ export const cap = (name: string): Promise<any> =>
   (made[name] ??= (window as any).claude?.use ? (window as any).claude.use(name).catch(() => null) : Promise.resolve(null));
 
 // Calls to the helper on the person's own computer. Devices other than that computer send the passcode it shows.
-export const getCode = () => { try { return localStorage.getItem('tyroflow.code') || ''; } catch { return ''; } };
-export const setCode = (v: string) => { try { localStorage.setItem('tyroflow.code', v); } catch {} };
-export const api = (path: string, opts: RequestInit = {}) =>
-  fetch(path, { ...opts, headers: { ...(opts.headers || {}), 'x-tyroflow-code': getCode() } });
+export const signIn = (code: string) => fetch('/api/passcode/login', {
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }),
+});
+const saveKey = (kind: string, key: string, address?: string) => fetch('/api/credentials', {
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind, key, address }),
+});
+
+export function localPreferences(name: string) {
+  try {
+    const { key, ...preferences } = JSON.parse(localStorage.getItem(name) || '{}');
+    return preferences;
+  } catch { return {}; }
+}
+
+let migrated: Promise<unknown> | undefined;
+const migrate = () => (migrated ??= (async () => {
+  try {
+    const code = localStorage.getItem('tyroflow.code');
+    if (code) {
+      localStorage.removeItem('tyroflow.code');
+      await signIn(code);
+    }
+  } catch {}
+  for (const name of ['tyroflow.other', 'tyroflow.pdf']) {
+    try {
+      const { key, ...preferences } = JSON.parse(localStorage.getItem(name) || '{}');
+      if (typeof key !== 'string') continue;
+      if (key && (name === 'tyroflow.pdf' || preferences.baseUrl)) {
+        const reply = await saveKey(name === 'tyroflow.other' ? 'provider' : preferences.via || 'datalab', key, preferences.baseUrl);
+        if (!reply.ok) continue;
+      }
+      localStorage.setItem(name, JSON.stringify(preferences));
+    } catch {}
+  }
+})());
+
+export const api = async (path: string, opts: RequestInit = {}) => { await migrate(); return fetch(path, opts); };
+export const storeKey = async (kind: string, key: string, address?: string) => { await migrate(); return (await saveKey(kind, key, address)).ok; };
 
 // Hand a file to the person: inside Claude through its own save sheet, elsewhere as an ordinary download.
 export const saveFile = async (filename: string, data: Blob | string): Promise<'saved' | 'declined' | 'failed'> => {

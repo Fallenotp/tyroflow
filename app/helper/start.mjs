@@ -59,7 +59,7 @@ say('  Tyroflow is running.');
 say(`  On this computer:        http://127.0.0.1:${PORT}`);
 if (address) {
   say(`  On your phone or tablet: ${address}`);
-  say(`  Passcode for them:       ${health.code || '(shown in the chat settings)'}`);
+  say('  Passcode for them:       shown in the chat settings on this computer.');
   say('  (They must be signed in to the same Tailscale as this computer.)');
 } else {
   say('  Phone and tablet: install Tailscale on this computer and on them, sign in, then start Tyroflow again.');

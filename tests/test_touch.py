@@ -101,7 +101,18 @@ try:
     ok("tablet: dragging it picks the boxes inside, and the chart does not slide", "2 steps picked" in T("picked").inner_text() and abs(bx(pg,"Build a step")[0]-q[0])<3)
     q=bx(pg,"Build a step"); ck=bx(pg,"Check it"); drag(q[0]+30,q[1]+15,q[0]+30,q[1]+95)
     ok("tablet: dragging one picked box with a finger moves them all", abs(bx(pg,"Build a step")[1]-q[1]-80)<25 and abs(bx(pg,"Check it")[1]-ck[1]-80)<25)
-    touch("touchStart",[(900,120)]); pg.wait_for_timeout(60); touch("touchEnd",[]); pg.wait_for_timeout(400); ok("tablet: a tap on empty space lets go of the pick", T("picked").count()==0)
+    # The first-open notice changes the top of the chart. Tap visibly empty canvas.
+    blank = T("chart").evaluate("""chart => {
+        const b = chart.getBoundingClientRect();
+        for (let y = b.top + 45; y < b.bottom - 60; y += 25) {
+            for (let x = b.right - 90; x > b.left + 30; x -= 32) {
+                const el = document.elementFromPoint(x,y);
+                if (el?.matches('.gedit-flow-background-layer, .gedit-playground-pipeline, .gedit-playground')) return [x,y];
+            }
+        }
+    }""")
+    assert blank, "No open chart space available"
+    touch("touchStart",[blank]); pg.wait_for_timeout(60); touch("touchEnd",[]); pg.wait_for_timeout(400); ok("tablet: a tap on empty space lets go of the pick", T("picked").count()==0)
     y=bx(pg,"Your idea"); touch("touchStart",[(y[0]+30,y[1]+15)]); pg.wait_for_timeout(60); touch("touchEnd",[]); pg.wait_for_timeout(1100)
     ok("tablet: a quick tap on a box opens that step beside the chart", T("details").locator("h1").inner_text()=="Your idea" and T("chat-input").count()==0)
     T("talk-type").tap(); pg.wait_for_timeout(700)

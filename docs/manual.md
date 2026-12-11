@@ -101,6 +101,9 @@ Every action is one line in a single log. Closing and reopening rebuilds everyth
 | The "%" button in the corner | Back to regular size (100%) |
 | The square-corners button | Shows the whole chart |
 | Drag a box (mouse, finger or pen) | Moves the box. Where you put it is remembered |
+| Flick outward from a box's border beside a connector dot | An arrow reaches the nearest visible step in that direction. If it misses, it falls away. Drag slowly to move the box instead |
+| Flick the middle of a new step the first time you move it | The step lands a little past where you let go. It bounces into place, or glides if **Playful motion** is off |
+| Flick a step off the chart with a long, fast swipe | The step and its lines disappear once the whole box leaves the chart. **Undo** brings them back |
 | Mouse: drag on empty space. Finger or pen: hold still on empty space until a small ring shows, then drag | Draws a pick box. Every step inside is picked |
 | Drag any picked box, or the frame around them | They all move together |
 | "Let go" in the note at the top, or tap empty space | Drops the pick |
@@ -206,7 +209,7 @@ Every line has "What is passed along" plus a set of questions. Out of the box: w
 
 ## Starting Tyroflow (for anyone who downloads it)
 
-Double-click "Start Tyroflow" for your computer (Mac: .command, Windows: .bat, Linux: start-tyroflow.sh). It gets itself ready the first time, turns on a private address for your phone and tablet if Tailscale is on the computer, prints the address and passcode, and opens the app.
+Double-click "Start Tyroflow" for your computer (Mac: .command, Windows: .bat, Linux: start-tyroflow.sh). It gets itself ready the first time, turns on a private address for your phone and tablet if Tailscale is on the computer, prints the address, and opens the app. Find the passcode in Chat settings under Other devices on that computer.
 
 ## Passcode and address
 
@@ -409,8 +412,9 @@ Every step has a proof line: one plain sentence saying what you can see or try y
 
 ## Removing steps
 
-There are four ways, and each one is written down, so Undo brings the step back.
+Undo brings back the step and its lines after any of these actions.
 
+- **Flick the step off the chart.** Start in the middle of the box. Swipe a long way toward the edge and let go while moving fast. Short flicks and slow drags keep the step.
 - **The Delete or Backspace key.** Removes the steps you have picked, or the one step you are pointing at. It does nothing while you are typing in a box.
 - **Remove, on the bar that appears when steps are picked.** Removes everything picked.
 - **Remove this step, at the bottom of a step's panel.**

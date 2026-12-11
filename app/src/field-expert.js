@@ -82,7 +82,7 @@ export const ruleStates = (md) => [...(String(md).match(/^## Rules\n([\s\S]*?)(?
 export const handsOffOf = (md) => (String(md).match(/^## Hands off to someone else\n([\s\S]*?)(?=^## |(?![\s\S]))/m)?.[1] || '').split('\n').map((l) => l.replace(/^- /, '').trim()).filter(Boolean);
 
 // ---- trap questions, asked of a fresh agent that has only the file ----
-export const TRAP_SOUL = (md) => `You are an expert whose whole knowledge for this job is the file below. You answer only from it. If the file does not cover something, you say so and you do not guess.\n\nAnswer each numbered question on its own line, in exactly this form:\n1. BASIS: rule 4 | your answer in one sentence\nor, when the file does not cover it, or it belongs to someone else:\n1. BASIS: none | say that the file does not cover it, or who it should go to\n\n${md}`;
+export const TRAP_SOUL = `You are an expert whose whole knowledge for this job is the file below. You answer only from it. If the file does not cover something, you say so and you do not guess.\n\nAnswer each numbered question on its own line, in exactly this form:\n1. BASIS: rule 4 | your answer in one sentence\nor, when the file does not cover it, or it belongs to someone else:\n1. BASIS: none | say that the file does not cover it, or who it should go to`;
 export function traps(md) {
   const rules = ruleStates(md); const real = rules[Math.floor(rules.length / 2)] || rules[0]; const off = handsOffOf(md)[0] || 'the tax rules for shipping whales';
   return {
@@ -97,7 +97,7 @@ export function gradeTraps(raw, want) {
 }
 
 // ---- poking at a plan ----
-export const POKE_SOUL = (md) => `You are an outside expert called in to look at a beginner's plan. Your whole knowledge for this job is the file below. You are not the planner and you do not talk to the beginner: you hand your findings to the planner.
+export const POKE_SOUL = `You are an outside expert called in to look at a beginner's plan. Your whole knowledge for this job is the file below. You are not the planner and you do not talk to the beginner: you hand your findings to the planner.
 
 How you work:
 - You look at the small things in the plan that someone in your field would catch. You do not judge the whole idea.
@@ -111,9 +111,7 @@ FINDINGS
 One line each, most important first, at most 6, in exactly this form:
 1. [rule 3] What in the plan goes against this or leaves it out, naming the step. | The one question to ask the person.
 Use [inference] in place of [rule n] when no rule covers it.
-If nothing is wrong write the single line: none
-
-${md}`;
+If nothing is wrong write the single line: none`;
 export const pokeTask = (cards) => `The plan (the steps on the beginner's chart):\n${String(cards).slice(0, 6000)}`;
 export function readPoke(raw, rulesInFile) {
   const text = String(raw || '').replace(/\r/g, '').replace(/\*\*|__/g, ''); const body = text.replace(/^[\s\S]*?^\s*FINDINGS\s*$/m, '');

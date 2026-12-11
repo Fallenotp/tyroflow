@@ -2,7 +2,7 @@
 import { Grow } from './grow';
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { useNodeRender, usePlaygroundTools, useClientContext, TransformData } from '@flowgram.ai/free-layout-editor';
+import { useNodeRender, usePlaygroundTools, useClientContext, TransformData, WorkflowNodeEntity } from '@flowgram.ai/free-layout-editor';
 import {
   User, Clock, Flag, Play, Hourglass, GitBranch, CircleCheck, CircleX, CircleStop, Calendar, Briefcase,
   Moon, Monitor, Server, Database, Cloud, Shield, Share2, ExternalLink, Circle, ChevronDown, CircleHelp, Check, X, Trash2, Layers, Pencil, Sparkles, ArrowRight, ArrowLeft,
@@ -12,6 +12,7 @@ import { log, useRecord } from './record';
 import { KINDS, areaOf } from './kinds';
 import { useOpen, setOpen, isPhone, applyOp, useSurface, useKeepInView, showPanel, askChat , focusStep , askAI } from './live';
 import { entrance, building } from './buildup';
+import { FlickStroke, flickEdge, flickStep, grapple, isGrapple } from './chart-flick';
 
 const ICONS: Record<string, any> = {
   person: User, clock: Clock, flag: Flag, start: Play, active: Play, waiting: Hourglass, decision: GitBranch,
@@ -58,7 +59,7 @@ export function Box({ data }: { data: any }) {
   const surface = useSurface();
   const ed = rec.edits[id] || {};
   data = { ...data, label: ed.name ?? data?.label, sublabel: ed.short ?? data?.sublabel, explanation: ed.about ?? data?.explanation, how: ed.how ?? data?.how, watch: ed.watch ?? data?.watch, proof: ed.proof ?? data?.proof, shape: ed.shape ?? data?.shape, status: ed.status ?? data?.status, kind: ed.kind ?? data?.kind, lane: ed.area !== undefined ? (ed.area || undefined) : data?.lane };
-  const areas = [...new Set((surface.nodes || []).map((n: any) => (rec.edits[n.id]?.area !== undefined ? rec.edits[n.id].area : n.data?.lane) as string).filter(Boolean))];
+  const areas = Array.from(new Set<string>((surface.nodes || []).map((n: any) => (rec.edits[n.id]?.area !== undefined ? rec.edits[n.id].area : n.data?.lane) as string).filter(Boolean)));
   const others = (surface.nodes || []).filter((n: any) => n.id !== id).map((n: any) => ({ id: n.id, name: rec.edits[n.id]?.name ?? n.data?.label }));
   const save = (field: string, v: string) => { const t = v.trim(); const key = field === 'name' ? 'label' : field === 'short' ? 'sublabel' : field === 'about' ? 'explanation' : field; if ((t || field === 'how' || field === 'watch' || field === 'proof') && t !== ((data as any)[key] || '')) log('box.edit', { box: id, fields: { [field]: t } }); };
   const connect = (to: string) => { if (!to) return; const op = { op: 'add_line', from: id, to, words: 'next' }; log('chart.op', { op }); applyOp(op); };
@@ -86,43 +87,87 @@ export function Box({ data }: { data: any }) {
   // tap twice or hold still to edit. A mouse keeps the ordinary drag; double-click edits.
   useEffect(() => {
     const box = el.current; if (!box) return;
-    let s: any = null;
+    let s: {
+      id: number;
+      stroke: FlickStroke;
+      edge: ReturnType<typeof flickEdge>;
+      moved: boolean;
+      mouse: boolean;
+      nodes: { n: typeof node; p: { x: number; y: number } }[];
+    } | null = null;
     const mode = () => (document.querySelector('[data-testid="chart"]')?.getAttribute('data-mode') === 'narrow');
     const stop = (e: TouchEvent) => { if (e.touches.length === 1 && !(e.target as HTMLElement).closest('button, input')) e.stopPropagation(); };
     // On a tablet the browser's own drag-and-drop would grab the box and cancel the finger drag, so it is switched off for fingers and the pen.
     const wrap = box.closest('[draggable]');
+    const clear = () => {
+      s = null;
+      clearTimeout(press.current);
+      document.removeEventListener('pointerdown', interrupt, true);
+    };
+    const cancel = () => {
+      if (s?.moved) s.nodes.forEach(({ n, p }) => {
+        if (!n.disposed) n.getData(TransformData).update({ position: p });
+      });
+      clear();
+    };
+    const interrupt = (e: PointerEvent) => {
+      if (s && e.pointerType === 'touch' && e.pointerId !== s.id) cancel();
+    };
     const down = (e: PointerEvent) => {
       // A mouse or trackpad on a device that also has a touch screen (an iPad with a trackpad): the chart library's own
       // mouse drag does nothing there, so the pointer is handled here like a finger, for dragging only.
       const mouse = e.pointerType === 'mouse'; const padMouse = mouse && (navigator.maxTouchPoints || 0) > 0;
-      if (wrap) wrap.setAttribute('draggable', mouse && !padMouse ? 'true' : 'false');
-      if ((mouse && !padMouse) || (mouse && e.button !== 0) || (e.target as HTMLElement).closest('button, input')) return;
-      if (s) { s = null; clearTimeout(press.current); return; }   // a second finger: this is a pinch, not a drag
-      const sel = cctx.selection.selection as any[]; const group = sel.some((n) => n.id === id) && sel.length > 1 ? sel.filter((n) => n.getData) : [node];
-      s = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), moved: false, mouse, nodes: group.map((n: any) => { const q = n.getData(TransformData).position; return { n, p: { x: q.x, y: q.y } }; }) };
+      if (!e.isPrimary || e.button !== 0 || (e.target instanceof Element && e.target.closest('button, input'))) return;
+      const sel = cctx.selection.selection;
+      const group = sel.length > 1 && sel.some((n) => n.id === id)
+        ? sel.filter((n): n is WorkflowNodeEntity => n instanceof WorkflowNodeEntity) : [node];
+      const edge = group.length === 1 ? flickEdge(box, e) : undefined;
+      const nativeDrag = mouse && !padMouse && !edge;
+      wrap?.setAttribute('draggable', String(nativeDrag));
+      if (nativeDrag) return;
+      const nodes = group.map((n) => {
+        const { x, y } = n.getData(TransformData).position;
+        return { n, p: { x, y } };
+      });
+      s = { id: e.pointerId, stroke: new FlickStroke(e), edge, moved: false, mouse, nodes };
       try { box.setPointerCapture(e.pointerId); } catch {}
-      clearTimeout(press.current); if (!mouse) press.current = setTimeout(() => { if (s && !s.moved) { s = null; edit(); } }, 550);
+      document.addEventListener('pointerdown', interrupt, true);
+      if (!mouse) press.current = setTimeout(() => { if (s && !s.moved) { clear(); edit(); } }, 550);
+    };
+    const dragBy = (drag: NonNullable<typeof s>, dx: number, dy: number) => {
+      const z = cctx.playground.config.config.zoom || 1;
+      drag.nodes.forEach(({ n, p }) => n.getData(TransformData).update({ position: { x: p.x + dx / z, y: p.y + dy / z } }));
     };
     const move = (e: PointerEvent) => {
       if (!s || e.pointerId !== s.id) return;
-      const dx = e.clientX - s.x, dy = e.clientY - s.y;
+      s.stroke.move(e);
+      const dx = e.clientX - s.stroke.start.x, dy = e.clientY - s.stroke.start.y;
       if (!s.moved && Math.hypot(dx, dy) < 7) return;
       s.moved = true; clearTimeout(press.current); e.preventDefault();
-      const z = cctx.playground.config.config.zoom || 1;
-      s.nodes.forEach(({ n, p }: any) => n.getData(TransformData).update({ position: { x: p.x + dx / z, y: p.y + dy / z } }));
+      if (s.edge && s.stroke.release(e)) return;
+      dragBy(s, dx, dy);
     };
     const up = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse') touch.current.end = Date.now();   // the click a finger leaves behind is never a second press
-      if (!s || e.pointerId !== s.id) return; clearTimeout(press.current);
-      const was = s; s = null; touch.current.end = Date.now();
+      if (!s || e.pointerId !== s.id) return;
+      if (e.type === 'pointercancel') { cancel(); return; }
+      const was = s; clear();
       if (was.moved) {
-        const moves = was.nodes.map(({ n }: any) => { const p = n.getData(TransformData).position; return { id: n.id, x: Math.round(p.x), y: Math.round(p.y) }; });
-        log('chart.op', { op: { op: 'move', moves, narrow: mode() } });
+        touch.current.end = Date.now();
+        const flick = was.stroke.release(e), narrow = mode();
+        if (was.edge && flick && isGrapple(was.edge, flick)) {
+          dragBy(was, 0, 0);
+          grapple(cctx, box, was.edge, was.stroke, flick);
+        } else if (was.edge || !(flick && was.nodes.length === 1 && flickStep(cctx, box, flick, narrow))) {
+          if (was.edge) dragBy(was, e.clientX - was.stroke.start.x, e.clientY - was.stroke.start.y);
+          const moves = was.nodes.map(({ n }) => { const p = n.getData(TransformData).position; return { id: n.id, x: Math.round(p.x), y: Math.round(p.y) }; });
+          log('chart.op', { op: { op: 'move', moves, narrow } });
+        }
         // the click that follows a mouse drag must not also open or point at the box
         if (was.mouse) { const eat = (c: Event) => { c.stopPropagation(); c.preventDefault(); }; window.addEventListener('click', eat, { capture: true, once: true }); setTimeout(() => window.removeEventListener('click', eat, { capture: true } as any), 80); }
         return;
       }
-      if (e.type === 'pointercancel' || was.mouse) return;   // a plain mouse click is left to the ordinary click handling
+      if (was.mouse) return;   // a plain mouse click is left to the ordinary click handling
       const now = Date.now();
       if ((cctx.selection.selection as any[]).length > 1) cctx.selection.selection = [node] as any;   // a tap on one box lets go of a picked group
       if (now - lastTap.current < 380) { lastTap.current = 0; edit(); return; }
@@ -131,7 +176,7 @@ export function Box({ data }: { data: any }) {
     };
     box.addEventListener('touchstart', stop, { passive: true });
     box.addEventListener('pointerdown', down); box.addEventListener('pointermove', move); box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
-    return () => { clearTimeout(press.current); box.removeEventListener('touchstart', stop); box.removeEventListener('pointerdown', down); box.removeEventListener('pointermove', move); box.removeEventListener('pointerup', up); box.removeEventListener('pointercancel', up); };
+    return () => { cancel(); box.removeEventListener('touchstart', stop); box.removeEventListener('pointerdown', down); box.removeEventListener('pointermove', move); box.removeEventListener('pointerup', up); box.removeEventListener('pointercancel', up); };
   }, [id, open, node]);
 
   const kd = (e: any) => { e.stopPropagation(); if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); };

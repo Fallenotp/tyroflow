@@ -15,13 +15,13 @@ export const DEFAULT_FIELDS: Field[] = [
 ];
 export const BUILT_IN = ['goal', 'grade', 'onFail'];
 export type Note = { id: string; text: string; about?: string; pic?: string; link?: string; kind?: string; title?: string; checked?: boolean; missing?: number[]; sources?: { n: number; title: string; url: string; quote?: string; state: string; why?: string }[] };
-export type Msg = { who: 'you' | 'ai' | 'problem'; text: string; about: string; tokens?: any };
+export type Msg = { who: 'you' | 'ai' | 'problem'; text: string; about: string; t?: number; tokens?: any };
 export type Plan = { id: string; name: string; removed?: boolean; parent?: string; box?: string; from?: string };
 export type State = { papers: Record<string, Record<string, string>>;
   plans: Plan[];
   current: string;
   undone: any[];
-  edits: Record<string, { name?: string; short?: string; about?: string; how?: string; watch?: string; proof?: string; detail?: string; shape?: string; status?: string; owner?: string; days?: string; priority?: string; start?: string; due?: string }>;
+  edits: Record<string, { name?: string; short?: string; about?: string; how?: string; watch?: string; proof?: string; detail?: string; shape?: string; kind?: string; area?: string; status?: string; owner?: string; days?: string; priority?: string; start?: string; due?: string }>;
   words: Record<string, string>;
   fields: Field[];
   panelNames: Record<string, string>;
@@ -121,7 +121,7 @@ export function replay(events: Ev[]): State {
     else if (e.type === 'panel.text') s.panelText[e.id] = e.text;
     else if (e.type === 'line.edit') s.words[e.line] = e.label;
     else if (e.type === 'box.edit') s.edits[e.box] = { ...(s.edits[e.box] || {}), ...e.fields };
-    else if (e.type === 'chat.msg') s.chat.push({ who: e.who, text: e.text, about: e.about, tokens: e.tokens, by: e.by, pic: e.pic, doc: e.doc } as any);
+    else if (e.type === 'chat.msg') s.chat.push({ who: e.who, text: e.text, about: e.about, t: e.t, tokens: e.tokens, by: e.by, pic: e.pic, doc: e.doc } as any);
     else if (e.type === 'chat.session') { s.session = e.id; s.sessionAt = e.t; }
     else if (e.type === 'point') s.pointer = e.id ? { kind: e.kind, id: e.id, label: e.label } : null;
   }
