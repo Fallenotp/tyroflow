@@ -29,6 +29,7 @@ import { PlanningStrip } from './planning-strip';
 import { setSurface, registerApplier, applyOp, setOpen, useOpen, useSurface, setFileNote, useFileNote, registerFit, registerPan, sizeHeld, closeStep, onRemoveSteps } from './live';
 import { skipBuild, building, playful } from './buildup';
 import { log, currentState, subscribe } from './record';
+import { FlickStroke, flickStep } from './chart-flick';
 
 const SIDES = ['left', 'right', 'top', 'bottom'] as const;
 const ROLE_COLOR: Record<string, string> = { main: '#8a8a96', branch: '#f0a83a', async: '#0a84ff', return: '#34c759', error: '#ff5a52' };
@@ -80,7 +81,7 @@ function useProps(startNarrow: boolean) {
       // lines are moved from their handoff card (Goes from / Goes to), not by dragging them: a stray finger must never pull a line off its box
       canResetLine: () => false,
       // a stray Delete or Backspace key (or anything else inside the chart engine) must never take a step away behind the record's back:
-      // steps are removed with the app's own Remove button, which is written down and can be undone
+      // removals go through the app so they can be undone
       canDeleteNode: () => false,
       onContentChange(ctx, ev: any) {
         setSurface(ctx.document.toJSON());
@@ -347,13 +348,29 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
     const t2 = [1000, 1700].map((ms) => setTimeout(() => fitRef.current(), ms));
     const un = subscribe(() => setTimeout(all, 0));
     // when the person lets go of a box (or a group of boxes), remember where they put it
-    const drag = ctx.get<WorkflowDragService>(WorkflowDragService).onNodesDrag((ev: any) => {
+    let flick: { step: HTMLElement; stroke: FlickStroke } | undefined;
+    const drag = ctx.get<WorkflowDragService>(WorkflowDragService).onNodesDrag((ev) => {
+      if (ev.type === 'onDragStart') {
+        const target = ev.triggerEvent.target;
+        const step = target instanceof Element && (target.closest<HTMLElement>('.box')
+          ?? target.closest('.box-wrap')?.querySelector<HTMLElement>('.box'));
+        flick = step && ev.nodes.length === 1 && step.dataset.nodeId === ev.nodes[0].id
+          ? { step, stroke: new FlickStroke(ev.dragEvent) } : undefined;
+        return;
+      }
+      if (ev.type === 'onDragging') flick?.stroke.move(ev.dragEvent);
       if (ev.type !== 'onDragEnd') return;
+      const start = flick, release = ev.dragEvent.isTrusted && start?.stroke.release(ev.dragEvent);
+      flick = undefined;
+      const plan = currentState().current;
       setTimeout(() => {
+        if (currentState().current !== plan) return;
+        const narrow = mode.current === 'narrow';
+        if (start?.step.isConnected && release && flickStep(ctx, start.step, release, narrow)) return;
         const json = ctx.document.toJSON() as any; const ids = new Set(ev.nodes.map((n: any) => n.id));
         const moves = json.nodes.filter((n: any) => ids.has(n.id)).map((n: any) => ({ id: n.id, x: Math.round(n.meta.position.x), y: Math.round(n.meta.position.y) }));
         const was = new Map(ev.nodes.map((n: any, i: number) => [n.id, ev.startPositions?.[i]]));
-        if (moves.some((m: any) => { const s: any = was.get(m.id); return !s || Math.abs(s.x - m.x) > 2 || Math.abs(s.y - m.y) > 2; })) log('chart.op', { op: { op: 'move', moves, narrow: mode.current === 'narrow' } });
+        if (moves.some((m: any) => { const s: any = was.get(m.id); return !s || Math.abs(s.x - m.x) > 2 || Math.abs(s.y - m.y) > 2; })) log('chart.op', { op: { op: 'move', moves, narrow } });
       }, 30);
     });
     return () => { registerApplier(null); clearTimeout(t); t2.forEach(clearTimeout); un(); drag.dispose(); };
