@@ -1,3 +1,5 @@
+import 'muse_names.dart';
+
 enum AppearanceTheme {
   system('Device'),
   light('Light'),
@@ -36,12 +38,17 @@ class ReaderAppearance {
     this.font = ReaderFont.round,
     this.spacing = ReaderSpacing.normal,
     this.playful = true,
+    this.muse = 'Plain',
+    this.tourSeen = false,
+    this.smallComposer = false,
+    this.paperDetails = false,
   });
 
   factory ReaderAppearance.fromMap(Map<String, Object?> saved) {
     final value = saved['size'];
     final spacing = saved['spacing'];
     final playful = saved['playful'];
+    final muse = saved['muse'];
     return ReaderAppearance(
       theme:
           AppearanceTheme.values.asNameMap()[saved['theme']] ??
@@ -55,6 +62,10 @@ class ReaderAppearance {
         orElse: () => ReaderSpacing.normal,
       ),
       playful: playful is bool ? playful : true,
+      muse: muse is String && approvedMuses.contains(muse) ? muse : 'Plain',
+      tourSeen: saved['tourSeen'] == true,
+      smallComposer: saved['smallComposer'] == true,
+      paperDetails: saved['paperDetails'] == true,
     );
   }
 
@@ -63,6 +74,10 @@ class ReaderAppearance {
   final ReaderFont font;
   final ReaderSpacing spacing;
   final bool playful;
+  final String muse;
+  final bool tourSeen;
+  final bool smallComposer;
+  final bool paperDetails;
 
   ReaderAppearance copyWith({
     AppearanceTheme? theme,
@@ -70,12 +85,20 @@ class ReaderAppearance {
     ReaderFont? font,
     ReaderSpacing? spacing,
     bool? playful,
+    String? muse,
+    bool? tourSeen,
+    bool? smallComposer,
+    bool? paperDetails,
   }) => ReaderAppearance(
     theme: theme ?? this.theme,
     size: size?.clamp(.8, 1.5).toDouble() ?? this.size,
     font: font ?? this.font,
     spacing: spacing ?? this.spacing,
     playful: playful ?? this.playful,
+    muse: muse ?? this.muse,
+    tourSeen: tourSeen ?? this.tourSeen,
+    smallComposer: smallComposer ?? this.smallComposer,
+    paperDetails: paperDetails ?? this.paperDetails,
   );
 
   Map<String, Object?> toMap() => {
@@ -84,5 +107,9 @@ class ReaderAppearance {
     'font': font.name,
     'spacing': spacing.value,
     'playful': playful,
+    'muse': muse,
+    if (tourSeen) 'tourSeen': true,
+    if (smallComposer) 'smallComposer': true,
+    if (paperDetails) 'paperDetails': true,
   };
 }

@@ -27,11 +27,18 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
   final chartKey = GlobalKey();
   final recent = <PointerEvent>[];
   PointerDownEvent? start;
+  (Node<ChartStep>, Port)? grapple;
   static final sample = jsonDecode(sampleSurfaceJson) as Fields;
   ChartData? chart;
   var direction = ChartDirection.automatic;
   bool? narrow;
+  double? layoutWidth;
+  Timer? resizeFit;
   bool showKey = false;
+  bool showSteps = false;
+  String? expandedStep;
+  final laneChanges = ValueNotifier(0);
+  final stopWatchingNodes = <VoidCallback>[];
   AnimationController? motion;
 
   @override
@@ -43,7 +50,12 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
   @override
   void dispose() {
     widget.record.removeListener(_refresh);
+    resizeFit?.cancel();
     motion?.dispose();
+    for (final stop in stopWatchingNodes) {
+      stop();
+    }
+    laneChanges.dispose();
     controller.dispose();
     super.dispose();
   }
@@ -62,6 +74,10 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
       widget.record.planEvents,
       narrow: narrow!,
     );
+    for (final stop in stopWatchingNodes) {
+      stop();
+    }
+    stopWatchingNodes.clear();
     controller.loadGraph(
       NodeGraph(
         viewport: controller.viewport,
@@ -71,7 +87,7 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
               id: step.id,
               type: 'step',
               position: step.position,
-              size: Size(step.width, 96),
+              size: Size(step.width, 100),
               data: step,
               ports: [
                 for (final entry in ports.entries) ...[
@@ -99,30 +115,50 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
               sourcePortId: 'out-${line.fromSide}',
               targetNodeId: line.to,
               targetPortId: 'in-${line.toSide}',
-              label: line.label.isEmpty
-                  ? null
-                  : ConnectionLabel.center(text: line.label, id: line.id),
-              color: line.role == 'error' ? const Color(0xfff0726c) : null,
+              data: line,
+              label: ConnectionLabel.center(
+                text: line.label.isEmpty ? 'add words' : line.label,
+                id: line.id,
+              ),
+              color: _lineColor(line.role),
             ),
         ],
       ),
     );
+    for (final node in controller.nodes.values.where(
+      (n) => n.data.lane.isNotEmpty,
+    )) {
+      stopWatchingNodes.add(
+        node.observeSceneChanges(() => laneChanges.value++),
+      );
+    }
     setState(() => chart = next);
   }
 
-  void _setDirection(double width) {
+  void _layout(double width) {
     final down = switch (direction) {
       ChartDirection.automatic => width < 560,
       ChartDirection.down => true,
       ChartDirection.across => false,
     };
-    if (narrow == down) return;
+    final changedDirection = narrow != down;
+    final changedWidth =
+        layoutWidth == null || (layoutWidth! - width).abs() > 2;
+    if (!changedDirection && !changedWidth) return;
     narrow = down;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || narrow != down) return;
-      _refresh();
-      if (chart != null) controller.fitToView();
-    });
+    layoutWidth = width;
+    resizeFit?.cancel();
+    if (changedDirection) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || narrow != down) return;
+        _refresh();
+        controller.fitToView();
+      });
+    } else {
+      resizeFit = Timer(const Duration(milliseconds: 150), () {
+        if (chart?.steps.isNotEmpty == true) controller.fitToView();
+      });
+    }
   }
 
   void _op(Fields op) => widget.record.log('chart.op', {'op': op});
@@ -155,12 +191,15 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
     }
     final animation = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 560),
+      duration: const Duration(milliseconds: 760),
     );
+    final longest = next.entries.fold(1.0, (longest, entry) =>
+        math.max(longest, (entry.value - from[entry.key]!).distance));
     motion = animation
       ..addListener(() {
-        final progress = Curves.easeOutBack.transform(animation.value);
         for (final entry in next.entries) {
+          final distance = (entry.value - from[entry.key]!).distance;
+          final progress = tidyProgress(animation.value, distance, longest);
           controller.setNodePosition(
             entry.key,
             Offset.lerp(from[entry.key], entry.value, progress)!,
@@ -198,35 +237,96 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
     }
   }
 
+  (Offset, double) _release(PointerDownEvent origin) {
+    if (recent.length < 2 || recent.last is! PointerUpEvent) return (Offset.zero, 0);
+    final end = recent.last;
+    final first = recent.first;
+    final elapsed = math.max(16000, (end.timeStamp - first.timeStamp).inMicroseconds);
+    return ((end.position - first.position) * (1000000 / elapsed),
+      (end.position - origin.position).distance);
+  }
+
   void _dropped(Node<ChartStep> node) {
     final origin = start;
     scheduleMicrotask(() {
-      if (!mounted || !controller.nodes.containsKey(node.id)) return;
+      if (!mounted || controller.nodes[node.id] != node) return;
       final position = node.position.value;
       final box = chartKey.currentContext?.findRenderObject() as RenderBox?;
-      if (origin != null && recent.length > 1 && box != null) {
-        final end = recent.last;
-        final first = recent.first;
-        final elapsed = math.max(
-          16000,
-          (end.timeStamp - first.timeStamp).inMicroseconds,
-        );
-        final speed =
-            (end.position - first.position).distance * 1000000 / elapsed;
-        final travel = (end.position - origin.position).distance;
-        final topLeft = controller
-            .graphToScreen(GraphPosition(position))
-            .offset;
+      if (origin != null && box != null) {
+        final (velocity, travel) = _release(origin);
+        final top = controller.graphToScreen(GraphPosition(position)).offset;
         final zoom = controller.viewport.zoom;
-        final step = topLeft & (node.size.value * zoom);
-        if (shouldFlick(Offset.zero & box.size, step, travel, speed)) {
+        final step = top & (node.size.value * zoom);
+        if (shouldFlick(Offset.zero & box.size, step, travel, velocity.distance)) {
           _op({'op': 'remove_box', 'id': node.id});
           return;
         }
+        if (travel >= 25 && velocity.distance >= 380 &&
+            (Offset.zero & box.size).contains(step.center) &&
+            !MediaQuery.disableAnimationsOf(context)) {
+          _glide(node, velocity, step, box.size, zoom);
+          return;
+        }
       }
-      if (chart?.steps[node.id]?.position != position) {
-        _move({node.id: position});
+      if (chart?.steps[node.id]?.position != position) _move({node.id: position});
+    });
+  }
+
+  void _glide(Node<ChartStep> node, Offset speed, Rect step, Size bounds, double zoom) {
+    final from = node.position.value;
+    final screen = step.topLeft;
+    var landed = from;
+    motion?.dispose();
+    final animation = AnimationController(vsync: this, duration: const Duration(milliseconds: 280));
+    motion = animation
+      ..addListener(() {
+        if (controller.nodes[node.id] != node) return;
+        final drift = flickTravel(speed, animation.value * .28);
+        final x = (screen.dx + drift.dx).clamp(
+          math.min(0, screen.dx), math.max(screen.dx, bounds.width - step.width));
+        final y = (screen.dy + drift.dy).clamp(
+          math.min(0, screen.dy), math.max(screen.dy, bounds.height - step.height));
+        landed = from + (Offset(x.toDouble(), y.toDouble()) - screen) / zoom;
+        controller.setNodePosition(node.id, landed);
+      });
+    animation.forward().whenCompleteOrCancel(() {
+      if (mounted && motion == animation && animation.isCompleted &&
+          controller.nodes[node.id] == node && chart?.steps[node.id]?.position != landed) {
+        _move({node.id: landed});
       }
+    });
+  }
+
+  void _throwLine(Node<ChartStep>? target) {
+    final edge = grapple;
+    final origin = start;
+    grapple = null;
+    if (edge == null || origin == null || target != null) return;
+    final (source, port) = edge;
+    scheduleMicrotask(() {
+      if (!mounted || controller.nodes[source.id] != source) return;
+      final (velocity, travel) = _release(origin);
+      if (travel < 35 || velocity.distance < 750) return;
+      final from = source.position.value + source.size.value.center(Offset.zero);
+      final closest = grappleTarget(from, velocity, {
+        for (final node in controller.nodes.values)
+          if (node.id != source.id && !controller.connections.any(
+            (line) => line.sourceNodeId == source.id && line.targetNodeId == node.id))
+            node.id: node.position.value + node.size.value.center(Offset.zero),
+      });
+      if (closest == null) return;
+      final delta = controller.nodes[closest]!.position.value - source.position.value;
+      final endSide = delta.dx.abs() > delta.dy.abs()
+          ? (delta.dx > 0 ? 'left' : 'right')
+          : (delta.dy > 0 ? 'top' : 'bottom');
+      _op({
+        'op': 'add_line',
+        'id': widget.record.id(),
+        'from': source.id,
+        'to': closest,
+        'fromSide': port.id.split('-').last,
+        'toSide': endSide,
+      });
     });
   }
 
@@ -246,14 +346,161 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
     });
   }
 
+  static Color? _lineColor(String role) => switch (role) {
+    'error' => const Color(0xfff0726c),
+    'branch' => const Color(0xfff59e0b),
+    'async' => const Color(0xff60a5fa),
+    'return' => const Color(0xff30d158),
+    _ => null,
+  };
+
+  Future<void> _readLine(ChartLine line, ChartData data) async {
+    final from = data.steps[line.from]?.name ?? 'Another step';
+    final to = data.steps[line.to]?.name ?? 'Another step';
+    var words = line.label;
+    widget.record.log('point', {
+      'kind': 'line',
+      'id': line.id,
+      'label': '$from to $to',
+    });
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('$from → $to'),
+        content: TextFormField(
+          initialValue: words,
+          decoration: const InputDecoration(labelText: 'What gets handed over'),
+          onChanged: (value) => words = value,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && saved == true && words.trim() != line.label) {
+      widget.record.log('line.edit', {'line': line.id, 'label': words.trim()});
+    }
+  }
+
+  void _closeSteps() {
+    setState(() => showSteps = false);
+    controller.fitToView();
+  }
+
+  Widget _steps(ChartData data, double width, Map<String, Color> colors) {
+    final ordered = data.tidyPositions().keys.map((id) => data.steps[id]!);
+    return Positioned(
+      top: 0,
+      bottom: 0,
+      left: 0,
+      width: math.min(320, width * .86),
+      child: Material(
+        key: const ValueKey('steplist'),
+        color: colors['chip'],
+        borderRadius: const BorderRadius.horizontal(right: Radius.circular(20)),
+        clipBehavior: Clip.antiAlias,
+        elevation: 6,
+        child: Column(
+          children: [
+            ListTile(
+              title: const Text(
+                'Steps, in order',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+              trailing: QuietButton(
+                id: 'steps-close',
+                icon: Icons.close,
+                label: 'Hide the list',
+                onPressed: _closeSteps,
+              ),
+            ),
+            if (data.steps.isEmpty) const Text('No steps yet.'),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 68),
+                children: [
+                  for (final (index, step) in ordered.indexed) ...[
+                    ListTile(
+                      key: ValueKey('steprow-${step.name}'),
+                      leading: CircleAvatar(
+                        backgroundColor: colors['${step.kind}-fill'],
+                        child: Text(
+                          step.fields['status'] == 'done'
+                              ? '✓'
+                              : '${index + 1}',
+                        ),
+                      ),
+                      title: Text(step.name),
+                      subtitle: step.short.isEmpty ? null : Text(step.short),
+                      trailing: Icon(
+                        expandedStep == step.id
+                            ? Icons.expand_less
+                            : Icons.expand_more,
+                      ),
+                      onTap: () {
+                        controller.centerOnNode(step.id);
+                        widget.record.log('point', {
+                          'kind': 'box',
+                          'id': step.id,
+                          'label': step.name,
+                        });
+                        setState(
+                          () => expandedStep = expandedStep == step.id
+                              ? null
+                              : step.id,
+                        );
+                      },
+                    ),
+                    if (expandedStep == step.id)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              (step.fields['about'] ??
+                                          step.fields['explanation'])
+                                      as String? ??
+                                  'Nothing written about this step yet.',
+                            ),
+                            TextButton.icon(
+                              key: ValueKey('stepdetails-${step.name}'),
+                              onPressed: () => widget.openStep(step),
+                              icon: const Icon(
+                                Icons.menu_book_outlined,
+                                size: 16,
+                              ),
+                              label: const Text('Open its details'),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      _setDirection(constraints.maxWidth);
+      _layout(constraints.maxWidth);
       final data = chart;
       if (data == null) return const SizedBox.expand();
       final colors = colorsOf(context);
       final dark = Theme.of(context).brightness == Brightness.dark;
+      final theme = dark ? NodeFlowTheme.dark : NodeFlowTheme.light;
       return Listener(
         key: chartKey,
         onPointerDown: _samplePointer,
@@ -266,7 +513,55 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
             NodeFlowEditor<ChartStep, ChartLine>(
               key: const ValueKey('chart'),
               controller: controller,
-              theme: dark ? NodeFlowTheme.dark : NodeFlowTheme.light,
+              theme: theme.copyWith(
+                backgroundColor: colors['panel'],
+                labelTheme: LabelTheme(
+                  textStyle: TextStyle(
+                    color: colors['muted'],
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  backgroundColor: colors['chip'],
+                  borderRadius: BorderRadius.circular(99),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 4,
+                  ),
+                ),
+              ),
+              labelBuilder: (context, connection, label, position, _) {
+                final line = connection.data;
+                if (line == null) return null;
+                return Positioned(
+                  left: position.left,
+                  top: position.top,
+                  child: Material(
+                    color: colors['chip'],
+                    borderRadius: BorderRadius.circular(99),
+                    child: InkWell(
+                      key: ValueKey('line-${line.id}'),
+                      borderRadius: BorderRadius.circular(99),
+                      onTap: () => _readLine(line, data),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 4,
+                        ),
+                        child: Text(
+                          label.text,
+                          style: TextStyle(
+                            color: line.label.isEmpty
+                                ? colors['accent']
+                                : _lineColor(line.role) ?? colors['muted'],
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
               events: NodeFlowEvents<ChartStep, ChartLine>(
                 onInit: controller.fitToView,
                 node: NodeEvents<ChartStep>(
@@ -276,11 +571,21 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
                 ),
                 connection: ConnectionEvents<ChartStep, ChartLine>(
                   onCreated: _connected,
+                  onConnectStart: (node, port) {
+                    grapple = port.id.startsWith('out-') ? (node, port) : null;
+                  },
+                  onConnectEnd: (target, _, _) => _throwLine(target),
                   onDeleted: (line) =>
                       _op({'op': 'remove_line', 'id': line.id}),
                 ),
               ),
               nodeBuilder: (context, node) => _StepCard(step: node.data),
+            ),
+            IgnorePointer(
+              child: CustomPaint(
+                key: const ValueKey('chart-lanes'),
+                painter: _ChartLanes(controller, laneChanges, colors),
+              ),
             ),
             if (data.steps.isEmpty)
               const IgnorePointer(
@@ -322,7 +627,7 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
               bottom: 12,
               child: Container(
                 constraints: BoxConstraints(
-                  maxWidth: constraints.maxWidth - 24,
+                  maxWidth: math.max(0, constraints.maxWidth - 80),
                 ),
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
@@ -408,11 +713,138 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
                 ),
               ),
             ),
+            Positioned(
+              left: 14,
+              bottom: 14,
+              child: QuietButton(
+                id: 'steps-btn',
+                label: showSteps
+                    ? 'Hide the list of steps'
+                    : 'Show the list of steps',
+                icon: Icons.format_list_numbered,
+                filled: true,
+                size: 48,
+                glyph: 18,
+                onPressed: showSteps
+                    ? _closeSteps
+                    : () => setState(() => showSteps = true),
+              ),
+            ),
+            if (showSteps) _steps(data, constraints.maxWidth, colors),
           ],
         ),
       );
     },
   );
+}
+
+class _ChartLanes extends CustomPainter {
+  _ChartLanes(this.controller, ChangeNotifier changes, this.colors)
+    : super(
+        repaint: Listenable.merge([
+          controller.cameraViewportListenable,
+          changes,
+        ]),
+      );
+
+  final NodeFlowController<ChartStep, ChartLine> controller;
+  final Map<String, Color> colors;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final groups = <String, Rect>{};
+    final pads = <String, double>{};
+    final zoom = controller.viewport.zoom;
+    for (final node in controller.nodes.values) {
+      final lane = node.data.lane;
+      if (lane.isEmpty) continue;
+      final top = controller
+          .graphToScreen(GraphPosition(node.visualPosition.value))
+          .offset;
+      final bounds = top & (node.size.value * zoom);
+      pads.putIfAbsent(
+        lane,
+        () => (bounds.height * .3).clamp(6, 15).toDouble(),
+      );
+      groups.update(
+        lane,
+        (old) => old.expandToInclude(bounds),
+        ifAbsent: () => bounds,
+      );
+    }
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    for (final entry in groups.entries) {
+      final pad = pads[entry.key]!;
+      final box = entry.value.inflate(pad).translate(0, -pad * .4);
+      final rounded = RRect.fromRectAndRadius(box, const Radius.circular(14));
+      canvas.drawRRect(
+        rounded,
+        Paint()..color = colors['text']!.withValues(alpha: .04),
+      );
+      _dash(
+        canvas,
+        Path()..addRRect(rounded),
+        colors['text']!.withValues(alpha: .22),
+        1,
+      );
+      final text = TextPainter(
+        text: TextSpan(
+          text: entry.key,
+          style: TextStyle(
+            color: colors['muted'],
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+        ellipsis: '…',
+      )..layout(maxWidth: math.max(0, box.width - 20));
+      text.paint(canvas, box.topLeft + const Offset(10, 4));
+      text.dispose();
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_ChartLanes oldDelegate) => true;
+}
+
+void _dash(Canvas canvas, Path path, Color color, double width) {
+  final paint = Paint()
+    ..color = color
+    ..strokeWidth = width
+    ..style = PaintingStyle.stroke;
+  for (final metric in path.computeMetrics()) {
+    for (var start = 0.0; start < metric.length; start += 8) {
+      canvas.drawPath(
+        metric.extractPath(start, math.min(start + 4, metric.length)),
+        paint,
+      );
+    }
+  }
+}
+
+class _CardBorder extends CustomPainter {
+  const _CardBorder(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) => _dash(
+    canvas,
+    Path()..addRRect(
+      RRect.fromRectAndRadius(
+        (Offset.zero & size).deflate(.75),
+        const Radius.circular(14),
+      ),
+    ),
+    color,
+    1.5,
+  );
+
+  @override
+  bool shouldRepaint(_CardBorder oldDelegate) => oldDelegate.color != color;
 }
 
 class _StepCard extends StatelessWidget {
@@ -423,31 +855,90 @@ class _StepCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = colorsOf(context);
     final stroke = colors['${step.kind}-stroke'] ?? colors['external-stroke']!;
+    final icon = switch (step.kind) {
+      'frontend' => Icons.monitor_outlined,
+      'backend' => Icons.dns_outlined,
+      'database' => Icons.storage_outlined,
+      'cloud' => Icons.cloud_outlined,
+      'security' => Icons.shield_outlined,
+      _ => Icons.inventory_2_outlined,
+    };
     return Container(
       key: ValueKey('box-${step.name}'),
-      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: colors['${step.kind}-fill'] ?? colors['external-fill'],
-        border: Border.all(color: stroke.withValues(alpha: 0.55), width: 1.5),
-        borderRadius: BorderRadius.circular(20),
+        color: colors['panel'],
+        borderRadius: BorderRadius.circular(14),
       ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            step.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+      child: CustomPaint(
+        foregroundPainter: step.human ? _CardBorder(stroke) : null,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: step.human
+                ? null
+                : colors['${step.kind}-fill'] ?? colors['external-fill'],
+            border: step.human ? null : Border.all(color: stroke, width: 1.5),
+            borderRadius: BorderRadius.circular(14),
           ),
-          if (step.short.isNotEmpty)
-            Text(
-              step.short,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 14, color: colors['muted']),
-            ),
-        ],
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned(
+                left: 10,
+                top: 10,
+                child: Icon(
+                  icon,
+                  key: ValueKey('mark-${step.name}'),
+                  size: 16,
+                  color: stroke,
+                ),
+              ),
+              if (step.fields['status'] case 'done' || 'doing')
+                Positioned(
+                  right: 10,
+                  top: 10,
+                  child: Icon(
+                    step.fields['status'] == 'done'
+                        ? Icons.check
+                        : Icons.circle,
+                    size: 12,
+                    color: colors['accent'],
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 16, 12, 10),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      step.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (step.short.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          step.short,
+                          maxLines: 2,
+                          textAlign: TextAlign.center,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colors['muted'],
+                            height: 1.3,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

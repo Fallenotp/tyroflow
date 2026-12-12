@@ -5,6 +5,18 @@ import 'look.dart';
 import 'plan_data.dart';
 import 'record.dart';
 
+enum StepQuestion {
+  proof(
+    'Write the proof line for this step in plain English and put it on the step.',
+  ),
+  fullPage(
+    'Write this step up in full detail for me, in plain English, and put it on the step.',
+  );
+
+  const StepQuestion(this.message);
+  final String message;
+}
+
 class StepPanel extends StatefulWidget {
   const StepPanel({
     required this.record,
@@ -19,7 +31,7 @@ class StepPanel extends StatefulWidget {
   final String? stepId;
   final VoidCallback close;
   final ValueChanged<ChartStep> chat;
-  final void Function(ChartStep, String) ask;
+  final void Function(ChartStep, StepQuestion) ask;
 
   @override
   State<StepPanel> createState() => _StepPanelState();
@@ -129,6 +141,14 @@ class _StepPanelState extends State<StepPanel> {
       final checks = data.checks(step.id).toList();
       final incoming = data.into(step.id);
       final outgoing = data.outOf(step.id);
+      final kind = switch (step.kind) {
+        'frontend' => 'What people see',
+        'backend' => 'Work behind the scenes',
+        'database' => 'Stored information',
+        'cloud' => 'Online service',
+        'security' => 'Safety check',
+        _ => 'Outside step',
+      };
       return ListView(
         key: const ValueKey('details'),
         padding: const EdgeInsets.fromLTRB(23, 18, 23, 24),
@@ -164,10 +184,30 @@ class _StepPanelState extends State<StepPanel> {
             ],
           ),
           const SizedBox(height: 16),
-          Text(
-            area.isEmpty ? 'No area yet' : 'In the area $area',
+          Row(
             key: const ValueKey('details-kind'),
-            style: TextStyle(color: colors['muted']),
+            children: [
+              Container(
+                width: 20,
+                height: 13,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(4),
+                  color: colors['${step.kind}-fill'],
+                  border: Border.all(
+                    color: colors['${step.kind}-stroke'] ?? colors['muted']!,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 7),
+              Flexible(
+                child: Text(
+                  area.isEmpty
+                      ? '$kind · in no area yet'
+                      : '$kind · in the area $area',
+                  style: TextStyle(color: colors['muted'], fontSize: 13),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           Text(about ?? 'Nothing written about this step yet.'),
@@ -192,33 +232,34 @@ class _StepPanelState extends State<StepPanel> {
                 ),
                 TextButton(
                   key: const ValueKey('proof-ask'),
-                  onPressed: () => widget.ask(
-                    step,
-                    'Write the proof line for this step in plain English and put it on the step.',
-                  ),
+                  onPressed: () => widget.ask(step, StepQuestion.proof),
                   child: const Text('Ask the AI to write it'),
                 ),
               ],
             ),
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 7,
-            runSpacing: 4,
-            children: [
-              for (final (id, label) in [
-                ('todo', 'Not started'),
-                ('doing', 'In progress'),
-                ('done', 'Done'),
-              ])
-                ChoiceChip(
-                  key: ValueKey('status-$id'),
-                  label: Text(label),
-                  selected: (step.fields['status'] ?? 'todo') == id,
-                  onSelected: (selected) {
-                    if (selected) _set(step, 'status', id);
-                  },
-                ),
-            ],
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              children: [
+                for (final (id, label) in [
+                  ('todo', 'Not started'),
+                  ('doing', 'In progress'),
+                  ('done', 'Done'),
+                ])
+                  ChoiceChip(
+                    key: ValueKey('status-$id'),
+                    label: Text(label),
+                    selected: (step.fields['status'] ?? 'todo') == id,
+                    showCheckmark: false,
+                    onSelected: (selected) {
+                      if (selected) _set(step, 'status', id);
+                    },
+                  ),
+              ],
+            ),
           ),
           _heading('Who and how important'),
           _StepField(
@@ -310,34 +351,34 @@ class _StepPanelState extends State<StepPanel> {
             spacing: 8,
             runSpacing: 5,
             children: [
-              TextButton(
+              TextButton.icon(
                 key: const ValueKey('details-ask'),
-                onPressed: () => widget.ask(
-                  step,
-                  'Write this step up in full detail for me, in plain English, and put it on the step.',
-                ),
-                child: Text(
+                onPressed: () => widget.ask(step, StepQuestion.fullPage),
+                icon: const Icon(Icons.auto_awesome, size: 15),
+                label: Text(
                   detail.isEmpty
                       ? 'Ask the AI to write it up in detail'
                       : 'Write it up again',
                 ),
               ),
-              TextButton(
+              TextButton.icon(
                 key: const ValueKey('details-edit'),
                 onPressed: () => _edit(step),
-                child: const Text('Edit'),
+                icon: const Icon(Icons.edit_outlined, size: 15),
+                label: const Text('Edit'),
               ),
-              TextButton(
+              TextButton.icon(
                 key: const ValueKey('details-page'),
                 onPressed: () => _edit(step, detailOnly: true),
-                child: const Text('Blank page'),
+                icon: const Icon(Icons.description_outlined, size: 15),
+                label: const Text('Blank page'),
               ),
               TextButton(
                 key: const ValueKey('step-chat'),
                 onPressed: () => widget.chat(step),
                 child: const Text('Talk about this step'),
               ),
-              TextButton(
+              TextButton.icon(
                 key: const ValueKey('details-remove'),
                 onPressed: () {
                   widget.record.log('chart.op', {
@@ -345,7 +386,8 @@ class _StepPanelState extends State<StepPanel> {
                   });
                   widget.close();
                 },
-                child: const Text('Remove this step'),
+                icon: const Icon(Icons.delete_outline, size: 15),
+                label: const Text('Remove this step'),
               ),
             ],
           ),

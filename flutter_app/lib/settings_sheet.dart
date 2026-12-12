@@ -36,7 +36,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, available) {
       final window = available.biggest;
-      final phone = window.width < 560;
+      final phone = window.width < 700;
       final theme = Theme.of(context);
       final colors = theme.colorScheme;
       final [navigation, content] = [

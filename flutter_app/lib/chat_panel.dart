@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show LineMetrics;
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import 'chart_data.dart';
 import 'chat.dart';
 import 'generated/sample_surface.dart';
 import 'look.dart';
+import 'muse_peek.dart';
 import 'voice_bytes.dart';
 import 'voice_capture.dart';
 
@@ -18,6 +20,8 @@ class ChatPanel extends StatefulWidget {
     required this.stepId,
     required this.whole,
     this.settings,
+    this.showTour,
+    this.skipTour,
     super.key,
   });
 
@@ -25,6 +29,8 @@ class ChatPanel extends StatefulWidget {
   final String? stepId;
   final VoidCallback whole;
   final VoidCallback? settings;
+  final VoidCallback? showTour;
+  final VoidCallback? skipTour;
 
   @override
   State<ChatPanel> createState() => _ChatPanelState();
@@ -44,6 +50,16 @@ class _ChatPanelState extends State<ChatPanel> {
   String? listeningToScope;
   String? voiceNote;
   bool dictated = false;
+  final conversation = GlobalKey();
+  final museLine = GlobalKey();
+  Object? museMessage;
+  String? museText;
+  bool wasWritingPage = false;
+  BoxConstraints? measuredConstraints;
+  String? measuredText;
+  TextStyle? measuredStyle;
+  TextScaler? measuredScale;
+  List<LineMetrics> measuredLines = const [];
 
   @override
   void didUpdateWidget(ChatPanel oldWidget) {
@@ -314,6 +330,60 @@ class _ChatPanelState extends State<ChatPanel> {
     },
   );
 
+  List<Offset> _museAnchors() {
+    final body = conversation.currentContext?.findRenderObject();
+    final paragraph = museLine.currentContext?.findRenderObject();
+    final text = museText;
+    if (body is! RenderBox ||
+        !body.hasSize ||
+        paragraph is! RenderBox ||
+        !paragraph.hasSize ||
+        text == null)
+      return [];
+    final position = paragraph.localToGlobal(Offset.zero, ancestor: body);
+    final constraints = BoxConstraints(maxWidth: paragraph.size.width);
+    final style = DefaultTextStyle.of(museLine.currentContext!).style
+        .copyWith(height: ReaderAppearanceView.spacingOf(context, 1.5));
+    final scale = MediaQuery.textScalerOf(context);
+    if (measuredConstraints != constraints ||
+        measuredText != text ||
+        measuredStyle != style ||
+        measuredScale != scale) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: scale,
+      )..layout(maxWidth: constraints.maxWidth);
+      measuredLines = painter.computeLineMetrics();
+      painter.dispose();
+      measuredText = text;
+      measuredConstraints = constraints;
+      measuredStyle = style;
+      measuredScale = scale;
+    }
+    final lines = measuredLines;
+    if (lines.length < 3) return [];
+    final first = lines.first;
+    final second = lines[1];
+    final third = lines[2];
+    final last = lines.last;
+    final anchors = [
+      position +
+          Offset(
+            second.left + second.width / 2,
+            second.baseline - second.ascent,
+          ),
+      position + Offset(third.left + third.width, third.baseline),
+      position +
+          Offset(last.left + last.width / 2, last.baseline + last.descent),
+      position +
+          Offset(first.left + first.width * .4, first.baseline - first.ascent),
+    ];
+    return anchors.every((point) => (Offset.zero & body.size).contains(point))
+        ? anchors
+        : [];
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
@@ -339,6 +409,18 @@ class _ChatPanelState extends State<ChatPanel> {
           : null;
       final about = _scope;
       final messages = session.messages(about);
+      final writingPage = session.writingPageAbout == about;
+      if (writingPage && !wasWritingPage) {
+        final anchor = messages.lastWhere(
+          (entry) =>
+              entry['text'] is String &&
+              (entry['text'] as String).length >= 100,
+          orElse: () => const {},
+        );
+        museMessage = anchor['k'];
+        museText = anchor['text'] as String?;
+      }
+      wasWritingPage = writingPage;
       final palette = colorsOf(context);
       final enabled =
           session.ready && !session.busy && !voiceBusy && !listening;
@@ -347,76 +429,132 @@ class _ChatPanelState extends State<ChatPanel> {
         children: [
           _title(step, quote),
           Expanded(
-            child:
-                session.ready &&
-                    messages.isEmpty &&
-                    !session.busy &&
-                    step == null &&
-                    quote == null
-                ? Align(
-                    alignment: const Alignment(-1, -0.18),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 340),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(38, 8, 18, 24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
+            child: ClipRect(
+              child: Stack(
+                key: conversation,
+                fit: StackFit.expand,
+                children: [
+                  messages.isEmpty &&
+                          !session.busy &&
+                          step == null &&
+                          quote == null
+                      ? Align(
+                          alignment: Alignment.centerLeft,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 380),
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.fromLTRB(26, 8, 22, 24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'What do you want to make?',
+                                    style: TextStyle(
+                                      fontSize: 26,
+                                      fontWeight: FontWeight.w800,
+                                      height: 1.15,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'Say it however it comes out. I will ask questions and draw it as we go.',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      height: ReaderAppearanceView.spacingOf(
+                                        context,
+                                        1.5,
+                                      ),
+                                      color: palette['muted'],
+                                    ),
+                                  ),
+                                  if (widget.showTour != null &&
+                                      !ReaderAppearanceView.of(context)
+                                          .tourSeen)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 18),
+                                      child: Wrap(
+                                        key: const ValueKey('tour-offer'),
+                                        spacing: 8,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          Text(
+                                            'First time here?',
+                                            style: TextStyle(
+                                              color: palette['muted'],
+                                              fontSize: 14,
+                                            ),
+                                          ),
+                                          FilledButton(
+                                            key: const ValueKey('tour-yes'),
+                                            onPressed: widget.showTour,
+                                            child: const Text('Show me around'),
+                                          ),
+                                          TextButton(
+                                            key: const ValueKey('tour-skip'),
+                                            onPressed: widget.skipTour,
+                                            child: const Text(
+                                              'Skip',
+                                              style: TextStyle(
+                                                decoration:
+                                                    TextDecoration.underline,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        )
+                      : ListView(
+                          controller: scroll,
+                          reverse: true,
+                          padding: const EdgeInsets.all(22),
                           children: [
-                            const Text(
-                              'What do you want to make?',
-                              style: TextStyle(
-                                fontSize: 26,
-                                fontWeight: FontWeight.w800,
-                                height: 1.15,
+                            if (session.busy)
+                              _bubble('Thinking....', false, palette),
+                            for (final message in messages.reversed)
+                              _bubble(
+                                message['text'] as String? ?? '',
+                                message['who'] == 'you',
+                                palette,
+                                key:
+                                    museMessage != null &&
+                                        museMessage == message['k']
+                                    ? museLine
+                                    : null,
                               ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              'Say it however it comes out. I will ask questions and draw it as we go.',
-                              style: TextStyle(
-                                fontSize: 16,
-                                height: ReaderAppearanceView.spacingOf(
-                                  context,
-                                  1.5,
-                                ),
-                                color: palette['muted'],
+                            if (!session.ready)
+                              Text(
+                                'The chat is not connected. It connects to your own AI when the app is opened from the helper on your computer.',
+                                key: const ValueKey('chat-off'),
+                                style: TextStyle(color: palette['muted']),
                               ),
-                            ),
+                            if (session.ready &&
+                                messages.isEmpty &&
+                                !session.busy &&
+                                (step != null || quote != null))
+                              Text(
+                                quote != null
+                                    ? 'Nothing said about these words yet.'
+                                    : 'Nothing said about this step yet.',
+                              ),
                           ],
                         ),
-                      ),
+                  if (museMessage != null)
+                    MusePeek(
+                      muse: ReaderAppearanceView.museOf(context),
+                      anchors: _museAnchors,
+                      scale: MediaQuery.textScalerOf(context).scale(15) / 24,
+                      playing: writingPage,
                     ),
-                  )
-                : ListView(
-                    controller: scroll,
-                    reverse: true,
-                    padding: const EdgeInsets.all(22),
-                    children: [
-                      if (session.busy) _bubble('Thinking....', false, palette),
-                      for (final message in messages.reversed)
-                        _bubble(
-                          message['text'] as String? ?? '',
-                          message['who'] == 'you',
-                          palette,
-                        ),
-                      if (!session.ready)
-                        Text(
-                          'The chat is not connected. It connects to your own AI when the app is opened from the helper on your computer.',
-                          key: const ValueKey('chat-off'),
-                          style: TextStyle(color: palette['muted']),
-                        ),
-                      if (session.ready &&
-                          messages.isEmpty &&
-                          !session.busy &&
-                          (step != null || quote != null))
-                        Text(
-                          quote != null
-                              ? 'Nothing said about these words yet.'
-                              : 'Nothing said about this step yet.',
-                        ),
-                    ],
-                  ),
+                ],
+              ),
+            ),
           ),
           if (voiceNote case final String note)
             Padding(
@@ -435,7 +573,9 @@ class _ChatPanelState extends State<ChatPanel> {
                   },
                   enabled: enabled,
                   minLines: 1,
-                  maxLines: 6,
+                  maxLines: ReaderAppearanceView.of(context).smallComposer
+                      ? 1
+                      : 6,
                   textInputAction: TextInputAction.send,
                   onSubmitted: (_) => _send(data, step, quote, about),
                   decoration: InputDecoration(
@@ -514,7 +654,12 @@ class _ChatPanelState extends State<ChatPanel> {
     },
   );
 
-  Widget _bubble(String text, bool you, Map<String, Color> palette) => Align(
+  Widget _bubble(
+    String text,
+    bool you,
+    Map<String, Color> palette, {
+    Key? key,
+  }) => Align(
     alignment: you ? Alignment.centerRight : Alignment.centerLeft,
     child: Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -528,6 +673,7 @@ class _ChatPanelState extends State<ChatPanel> {
       ),
       child: SelectableText(
         text,
+        key: key,
         style: TextStyle(
           height: ReaderAppearanceView.spacingOf(context, 1.5),
           color: you ? Colors.white : palette['text'],

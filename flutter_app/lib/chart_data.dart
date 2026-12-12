@@ -16,6 +16,8 @@ class ChartStep {
   String get short =>
       fields['short'] as String? ?? fields['sublabel'] as String? ?? '';
   String get kind => fields['kind'] as String? ?? 'external';
+  String get lane => (fields['area'] ?? fields['lane']) as String? ?? '';
+  bool get human => fields['by'] == 'human' || fields['madeBy'] == 'human';
   double get width => (fields['w'] as num? ?? 175).toDouble();
 }
 
@@ -209,10 +211,14 @@ class ChartData {
         id,
         from.id,
         to.id,
-        operation['label'] as String? ?? '',
+        (operation['words'] ?? operation['label']) as String? ?? '',
         operation['fails'] == true ? 'error' : 'main',
-        operation['fromSide'] as String? ?? sourceSide,
-        operation['toSide'] as String? ?? targetSide,
+        (operation['fromPort'] as String?)?.split('-').last ??
+            operation['fromSide'] as String? ??
+            sourceSide,
+        (operation['toPort'] as String?)?.split('-').last ??
+            operation['toSide'] as String? ??
+            targetSide,
       ),
     );
     return true;
@@ -313,3 +319,33 @@ class ChartData {
 
 bool shouldFlick(Rect chart, Rect step, double travel, double speed) =>
     travel >= 145 && speed >= 1250 && !chart.overlaps(step);
+
+double tidyProgress(double time, double distance, double longest) {
+  if (time >= 1 || distance < 1) return 1;
+  final delay = .16 * distance / longest;
+  final progress = math.max(0.0, (time - delay) / (1 - delay));
+  final tug = math.min(.07, 16 / distance);
+  if (progress < .2) return -tug * math.sin(progress / .2 * math.pi / 2);
+  final settle = (progress - .2) / .8;
+  return -tug + (1 + tug) * (1 - math.exp(-7 * settle) * math.cos(8 * settle));
+}
+
+Offset flickTravel(Offset velocity, double seconds) {
+  const keep = .85;
+  return velocity * ((1 - math.pow(keep, seconds * 60)) / (60 * (1 - keep)));
+}
+
+String? grappleTarget(Offset origin, Offset direction, Map<String, Offset> targets) {
+  if (direction.distance == 0) return null;
+  final unit = direction / direction.distance;
+  String? target;
+  var nearest = double.infinity;
+  for (final entry in targets.entries) {
+    final delta = entry.value - origin;
+    final projected = delta.dx * unit.dx + delta.dy * unit.dy;
+    if (projected < delta.distance * .82 || projected <= 0 || delta.distance >= nearest) continue;
+    nearest = delta.distance;
+    target = entry.key;
+  }
+  return target;
+}

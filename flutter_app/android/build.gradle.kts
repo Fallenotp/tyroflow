@@ -1,3 +1,10 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
+
+plugins {
+    id("org.jetbrains.kotlin.android") apply false
+}
+
 allprojects {
     repositories {
         google()
@@ -17,6 +24,11 @@ subprojects {
 }
 subprojects {
     project.evaluationDependsOn(":app")
+    if (name == "audio_io") {
+        tasks.withType<KotlinJvmCompile>().configureEach {
+            compilerOptions.jvmTarget.set(JvmTarget.JVM_21)
+        }
+    }
 }
 
 tasks.register<Delete>("clean") {

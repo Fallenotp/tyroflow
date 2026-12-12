@@ -137,6 +137,8 @@ class ChatSession extends ChangeNotifier {
   bool canDictate = false;
   bool canSpeak = false;
   bool busy = false;
+  String? writingPageAbout;
+  bool get writingPage => writingPageAbout != null;
   bool _disposed = false;
 
   List<Event> messages(String about) => record.planEvents
@@ -169,6 +171,7 @@ class ChatSession extends ChangeNotifier {
     String draft, {
     required String about,
     required String context,
+    bool writePage = false,
   }) async {
     final message = draft.trim();
     if (_disposed || busy || message.isEmpty) return null;
@@ -186,6 +189,7 @@ class ChatSession extends ChangeNotifier {
         )
         .toList(growable: false);
     busy = true;
+    writingPageAbout = writePage ? about : null;
     record.log('chat.msg', {'who': 'you', 'about': about, 'text': message});
     notifyListeners();
     try {
@@ -220,6 +224,7 @@ class ChatSession extends ChangeNotifier {
       if (!_disposed) _problem(plan, about, 'The helper did not answer.');
     } finally {
       busy = false;
+      writingPageAbout = null;
       if (!_disposed) notifyListeners();
     }
     return null;

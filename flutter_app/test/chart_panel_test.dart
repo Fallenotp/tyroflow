@@ -24,6 +24,16 @@ void main() {
 
     expect(widget('box-Your idea'), findsOneWidget);
     expect(widget('box-Working app'), findsOneWidget);
+    expect(widget('mark-Your idea'), findsOneWidget);
+    expect(widget('chart-lanes'), findsOneWidget);
+    await tester.tap(widget('steps-btn'));
+    await tester.pumpAndSettle();
+    expect(find.text('Steps, in order'), findsOneWidget);
+    await tester.tap(widget('steprow-Your idea'));
+    await tester.pumpAndSettle();
+    expect(widget('stepdetails-Your idea'), findsOneWidget);
+    await tester.tap(widget('steps-close'));
+    await tester.pumpAndSettle();
 
     await tester.tap(widget('add-box'));
     await tester.pumpAndSettle();
@@ -48,5 +58,44 @@ void main() {
     await tester.pumpAndSettle();
     expect((record.events.last['op'] as Map)['narrow'], isTrue);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('resizing a chart panel keeps the sample in view', (
+    tester,
+  ) async {
+    final width = ValueNotifier(1350.0);
+    final record = TyroflowRecord();
+    addTearDown(width.dispose);
+    addTearDown(record.dispose);
+    await tester.binding.setSurfaceSize(const Size(1440, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: ValueListenableBuilder(
+              valueListenable: width,
+              child: ChartPanel(record: record, openStep: (_) {}),
+              builder: (_, value, child) =>
+                  SizedBox(width: value, child: child),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Opening another panel reduces the chart width without changing direction.
+    width.value = 650;
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+
+    final chart = tester.getRect(widget('chart'));
+    for (final step in ['Your idea', 'Working app']) {
+      final box = tester.getRect(widget('box-$step'));
+      expect(chart.contains(box.center), isTrue, reason: '$step is in view');
+    }
   });
 }

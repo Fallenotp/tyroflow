@@ -1,0 +1,94 @@
+name: All apps
+
+# Tests and builds the Flutter version of Tyroflow on GitHub's own machines,
+# so the Mac never has to run Flutter builds. Windows has its own workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch to build
+        default: codex/apps
+  push:
+    branches: ["codex/apps", "codex/apps2"]
+    paths: ["flutter_app/**", ".github/workflows/all-apps.yml"]
+
+env:
+  FLUTTER_TAG: 3.50.2
+  APP: flutter_app
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: test
+            os: ubuntu-latest
+          - target: web
+            os: ubuntu-latest
+          - target: android
+            os: ubuntu-latest
+          - target: linux
+            os: ubuntu-latest
+          - target: macos
+            os: macos-latest
+          - target: ios
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !docs/audit/photos/
+      - name: Get Flutter
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_TAG" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter" || git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Linux build tools
+        if: matrix.target == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+      - name: Java for Android
+        if: matrix.target == 'android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Get packages
+        working-directory: ${{ env.APP }}
+        run: flutter pub get
+      - name: Analyze and test
+        if: matrix.target == 'test'
+        working-directory: ${{ env.APP }}
+        run: |
+          flutter analyze --no-fatal-infos
+          flutter test --reporter expanded
+      - name: Build
+        if: matrix.target != 'test'
+        working-directory: ${{ env.APP }}
+        run: |
+          case "${{ matrix.target }}" in
+            web) flutter build web --release ;;
+            android) flutter build apk --release ;;
+            linux) [ -d linux ] || flutter create --platforms=linux . ; flutter build linux --release ;;
+            macos) [ -d macos ] || flutter create --platforms=macos . ; flutter build macos --release ;;
+            ios) [ -d ios ] || flutter create --platforms=ios . ; flutter build ios --release --no-codesign ;;
+          esac
+      - name: Collect the app
+        if: matrix.target != 'test'
+        run: |
+          mkdir -p out
+          case "${{ matrix.target }}" in
+            web) cp -R $APP/build/web out/ ;;
+            android) cp $APP/build/app/outputs/flutter-apk/*.apk out/ ;;
+            linux) cp -R $APP/build/linux/x64/release/bundle out/ ;;
+            macos) cp -R $APP/build/macos/Build/Products/Release/*.app out/ ;;
+            ios) cp -R $APP/build/ios/iphoneos/*.app out/ ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: matrix.target != 'test'
+        with:
+          name: tyroflow-${{ matrix.target }}
+          path: out/

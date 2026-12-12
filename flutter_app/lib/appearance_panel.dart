@@ -1,12 +1,34 @@
 import 'package:flutter/material.dart';
 
+import 'muse_names.dart';
 import 'reader_appearance.dart';
 
 class AppearancePanel extends StatelessWidget {
-  const AppearancePanel({required this.value, required this.change, super.key});
+  const AppearancePanel({
+    required this.value,
+    required this.change,
+    this.tour,
+    super.key,
+  });
 
   final ReaderAppearance value;
   final ValueChanged<ReaderAppearance> change;
+  final VoidCallback? tour;
+
+  Widget _row(String label, Widget control, {double width = 210}) =>
+      LayoutBuilder(
+        builder: (context, constraints) => constraints.maxWidth < width + 92
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [Text(label), const SizedBox(height: 5), control],
+              )
+            : Row(
+                children: [
+                  Expanded(child: Text(label)),
+                  SizedBox(width: width, child: control),
+                ],
+              ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -25,38 +47,85 @@ class AppearancePanel extends StatelessWidget {
           onChanged: (next) => change(value.copyWith(playful: next)),
         ),
         const Divider(),
-        const Text('Theme'),
-        const SizedBox(height: 5),
-        SegmentedButton<AppearanceTheme>(
-          showSelectedIcon: false,
-          segments: [
-            for (final theme in AppearanceTheme.values)
-              ButtonSegment(
-                value: theme,
-                label: Text(theme.label, key: ValueKey('theme-${theme.name}')),
+        if (tour != null) ...[
+          Row(
+            children: [
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('The tour'),
+                    Text(
+                      'A one-minute walk round the screen, with a few choices to make on the way.',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ],
+                ),
               ),
-          ],
-          selected: {value.theme},
-          onSelectionChanged: (next) =>
-              change(value.copyWith(theme: next.single)),
-        ),
-        const Divider(),
-        Text('Text size', style: TextStyle(color: muted)),
+              OutlinedButton(
+                key: const ValueKey('set-tour'),
+                onPressed: tour,
+                child: const Text('Take the tour'),
+              ),
+            ],
+          ),
+          const Divider(),
+        ],
         Row(
           children: [
-            const Text('A'),
-            Expanded(
-              child: Slider(
-                key: const ValueKey('text-size'),
-                min: .8,
-                max: 1.5,
-                divisions: 14,
-                value: value.size,
-                onChanged: (size) => change(value.copyWith(size: size)),
-              ),
+            const Expanded(child: Text('Pick your muse')),
+            DropdownButton<String>(
+              key: const ValueKey('muse-choice'),
+              value: value.muse,
+              items: [
+                for (final muse in approvedMuses)
+                  DropdownMenuItem(value: muse, child: Text(muse)),
+              ],
+              onChanged: (muse) {
+                if (muse != null) change(value.copyWith(muse: muse));
+              },
             ),
-            const Text('A', style: TextStyle(fontSize: 20)),
           ],
+        ),
+        const Divider(),
+        _row(
+          'Theme',
+          SegmentedButton<AppearanceTheme>(
+            showSelectedIcon: false,
+            segments: [
+              for (final theme in AppearanceTheme.values)
+                ButtonSegment(
+                  value: theme,
+                  label: Text(
+                    theme.label,
+                    key: ValueKey('theme-${theme.name}'),
+                  ),
+                ),
+            ],
+            selected: {value.theme},
+            onSelectionChanged: (next) =>
+                change(value.copyWith(theme: next.single)),
+          ),
+        ),
+        const Divider(),
+        _row(
+          'Text size',
+          Row(
+            children: [
+              const Text('A'),
+              Expanded(
+                child: Slider(
+                  key: const ValueKey('text-size'),
+                  min: .8,
+                  max: 1.5,
+                  divisions: 14,
+                  value: value.size,
+                  onChanged: (size) => change(value.copyWith(size: size)),
+                ),
+              ),
+              const Text('A', style: TextStyle(fontSize: 20)),
+            ],
+          ),
         ),
         const Divider(),
         Row(
@@ -76,23 +145,25 @@ class AppearancePanel extends StatelessWidget {
           ],
         ),
         const Divider(),
-        const Text('Line spacing'),
-        const SizedBox(height: 5),
-        SegmentedButton<ReaderSpacing>(
-          showSelectedIcon: false,
-          segments: [
-            for (final spacing in ReaderSpacing.values)
-              ButtonSegment(
-                value: spacing,
-                label: Text(
-                  spacing.label,
-                  key: ValueKey('spacing-${spacing.value}'),
+        _row(
+          'Line spacing',
+          SegmentedButton<ReaderSpacing>(
+            showSelectedIcon: false,
+            segments: [
+              for (final spacing in ReaderSpacing.values)
+                ButtonSegment(
+                  value: spacing,
+                  label: Text(
+                    spacing.label,
+                    key: ValueKey('spacing-${spacing.value}'),
+                  ),
                 ),
-              ),
-          ],
-          selected: {value.spacing},
-          onSelectionChanged: (next) =>
-              change(value.copyWith(spacing: next.single)),
+            ],
+            selected: {value.spacing},
+            onSelectionChanged: (next) =>
+                change(value.copyWith(spacing: next.single)),
+          ),
+          width: 240,
         ),
         TextButton.icon(
           key: const ValueKey('text-reset'),
@@ -125,8 +196,18 @@ class ReaderAppearanceView extends StatelessWidget {
   final ReaderAppearance value;
   final Widget child;
 
+  static ReaderAppearance of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_ReaderLook>()?.value ??
+      const ReaderAppearance();
+
+  static String museOf(BuildContext context) => of(context).muse;
+
   static double spacingOf(BuildContext context, double fallback) =>
-      context.dependOnInheritedWidgetOfExactType<_ReaderLook>()?.spacing ??
+      context
+          .dependOnInheritedWidgetOfExactType<_ReaderLook>()
+          ?.value
+          .spacing
+          .height ??
       fallback;
 
   @override
@@ -135,7 +216,7 @@ class ReaderAppearanceView extends StatelessWidget {
     final current = Theme.of(context);
     final font = value.font.family;
     return _ReaderLook(
-      spacing: value.spacing.height,
+      value: value,
       child: MediaQuery(
         data: media.copyWith(
           textScaler: TextScaler.linear(
@@ -160,11 +241,10 @@ class ReaderAppearanceView extends StatelessWidget {
 }
 
 class _ReaderLook extends InheritedWidget {
-  const _ReaderLook({required this.spacing, required super.child});
+  const _ReaderLook({required this.value, required super.child});
 
-  final double spacing;
+  final ReaderAppearance value;
 
   @override
-  bool updateShouldNotify(_ReaderLook oldWidget) =>
-      spacing != oldWidget.spacing;
+  bool updateShouldNotify(_ReaderLook oldWidget) => value != oldWidget.value;
 }

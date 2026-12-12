@@ -1,0 +1,53 @@
+name: Windows app
+
+# Builds the Flutter version of Tyroflow for Windows on GitHub's own Windows machine.
+# A Mac cannot build Windows apps, so this runs in the cloud instead.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch to build
+        default: codex/apps
+  push:
+    branches: [main, "codex/apps", "codex/apps2"]
+    paths: ["**/pubspec.yaml", "**/lib/**", "**/windows/**", ".github/workflows/windows-app.yml"]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Let git skip a file name Windows cannot store
+        run: git config --global core.protectNTFS false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !docs/audit/photos/
+      - name: Find the Flutter app
+        id: app
+        shell: bash
+        run: |
+          dir=$(git ls-files '*pubspec.yaml' | grep -v -E '(^|/)(sources|build|\.dart_tool)/' | head -1 | xargs -r dirname || true)
+          if [ -z "$dir" ]; then echo "No Flutter app in this branch yet."; echo "dir=" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+      - name: Get Flutter (same version as the Mac build)
+        if: steps.app.outputs.dir != ''
+        shell: bash
+        run: |
+          git clone --depth 1 --branch 3.50.2 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter" || git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build for Windows
+        if: steps.app.outputs.dir != ''
+        working-directory: ${{ steps.app.outputs.dir }}
+        shell: bash
+        run: |
+          [ -d windows ] || flutter create --platforms=windows .
+          flutter pub get
+          flutter build windows --release
+      - uses: actions/upload-artifact@v4
+        if: steps.app.outputs.dir != ''
+        with:
+          name: tyroflow-windows
+          path: ${{ steps.app.outputs.dir }}/build/windows/x64/runner/Release/

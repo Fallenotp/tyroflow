@@ -9,6 +9,29 @@ import 'package:tyroflow/record.dart';
 final sample = jsonDecode(sampleSurfaceJson) as Map<String, Object?>;
 
 void main() {
+  test('tidy tugs, staggers longer paths, overshoots and settles', () {
+    expect(tidyProgress(.12, 400, 400), 0);
+    expect(tidyProgress(.12, 100, 400), lessThan(0));
+    expect(tidyProgress(.52, 100, 400), greaterThan(1));
+    expect(tidyProgress(1, 400, 400), 1);
+  });
+
+  test('a flick keeps 85 percent of speed per frame', () {
+    const release = Offset(600, 0);
+    expect(flickTravel(release, 1 / 60).dx, closeTo(10, .0001));
+    expect(flickTravel(release, 2 / 60).dx, closeTo(18.5, .0001));
+  });
+
+  test('grapple chooses the closest step in the throw direction', () {
+    expect(grappleTarget(Offset.zero, const Offset(1, 0), const {
+      'behind': Offset(-20, 0), 'above': Offset(0, -20),
+      'far': Offset(240, 12), 'near': Offset(125, 7),
+    }), 'near');
+    expect(grappleTarget(Offset.zero, const Offset(0, 1), const {
+      'above': Offset(0, -20), 'right': Offset(60, 0),
+    }), isNull);
+  });
+
   test('the sample uses the React chart in both directions', () {
     final across = ChartData.replay(sample, [], narrow: false);
     final down = ChartData.replay(sample, [], narrow: true);

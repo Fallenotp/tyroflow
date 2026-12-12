@@ -35,7 +35,7 @@ class _PlanPanelState extends State<PlanPanel> {
   String page = '';
   String picked = '';
   bool short = false;
-  bool details = false;
+  bool? detailsChoice;
   bool editing = false;
   bool copied = false;
   Timer? copyTimer;
@@ -98,6 +98,8 @@ class _PlanPanelState extends State<PlanPanel> {
           : data.papers[current.paper]!;
       final name = current?.file.split('/').last ?? 'plan.md';
       final colors = colorsOf(context);
+      final details =
+          detailsChoice ?? ReaderAppearanceView.of(context).paperDetails;
       final toolbar = [
         _PlanButton(
           id: 'plan-simple',
@@ -121,8 +123,11 @@ class _PlanPanelState extends State<PlanPanel> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+          Container(
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: colors['hair']!)),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: LayoutBuilder(
               builder: (context, constraints) {
                 if (constraints.maxWidth >= 200 && constraints.maxWidth < 420) {
@@ -162,8 +167,8 @@ class _PlanPanelState extends State<PlanPanel> {
                   TextButton(
                     key: const ValueKey('paper-details'),
                     onPressed: () => setState(() {
-                      details = !details;
-                      if (!details) editing = false;
+                      detailsChoice = !details;
+                      if (details) editing = false;
                     }),
                     child: Text(details ? 'Hide details' : 'Show details'),
                   ),
@@ -312,11 +317,15 @@ class _PlanButton extends StatelessWidget {
         key: ValueKey(id),
         onPressed: press,
         style: TextButton.styleFrom(
-          backgroundColor: colorsOf(context)['chip'],
-          foregroundColor: colorsOf(context)['text'],
+          foregroundColor: colorsOf(context)['muted'],
+          side: BorderSide(color: colorsOf(context)['hair']!),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          minimumSize: const Size(0, 32),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          textStyle: const TextStyle(fontSize: 13),
           padding: EdgeInsets.symmetric(
-            horizontal: compact ? 4 : 12,
-            vertical: 8,
+            horizontal: compact ? 4 : 10,
+            vertical: 5,
           ),
         ),
         child: Row(

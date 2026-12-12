@@ -460,7 +460,7 @@ class _TyroflowShellState extends State<TyroflowShell> {
   }
 
   Widget _panes(List<Panel> visible, bool phone) {
-    if (phone) return _pane(visible.single, true, false);
+    if (phone) return _enterPane(visible.single, true, false);
     return LayoutBuilder(
       builder: (context, box) {
         final available = box.maxWidth - (visible.length - 1) * 11;
@@ -477,8 +477,9 @@ class _TyroflowShellState extends State<TyroflowShell> {
           children: [
             for (var i = 0; i < visible.length; i++) ...[
               SizedBox(
+                key: ValueKey(visible[i]),
                 width: widths[i],
-                child: _pane(visible[i], false, visible.length > 1),
+                child: _enterPane(visible[i], false, visible.length > 1),
               ),
               if (i + 1 < visible.length)
                 _separator(i, widths, available, visible),
@@ -486,6 +487,22 @@ class _TyroflowShellState extends State<TyroflowShell> {
           ],
         );
       },
+    );
+  }
+
+  Widget _enterPane(Panel panel, bool phone, bool canClose) {
+    final child = _pane(panel, phone, canClose);
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(panel),
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeInOut,
+      child: child,
+      builder: (_, progress, child) => Opacity(
+        opacity: progress,
+        child: Transform.translate(offset: Offset(0, 6 * (1 - progress)), child: child),
+      ),
     );
   }
 
@@ -552,7 +569,7 @@ class _TyroflowShellState extends State<TyroflowShell> {
     });
   }
 
-  void _showStepChat(ChartStep step, bool phone, [String? prompt]) {
+  void _showStepChat(ChartStep step, bool phone, [StepQuestion? prompt]) {
     setState(() {
       chatStep = step.id;
       record.log('point', {'kind': 'box', 'id': step.id, 'label': step.name});
@@ -561,8 +578,9 @@ class _TyroflowShellState extends State<TyroflowShell> {
     if (prompt != null && chat.ready) {
       unawaited(
         chat.send(
-          prompt,
+          prompt.message,
           about: 'box:${step.id}',
+          writePage: prompt == StepQuestion.fullPage,
           context:
               'The person is pointing at "${step.name}" [id ${step.id}]. ${step.short}',
         ),
@@ -653,7 +671,11 @@ class _TyroflowShellState extends State<TyroflowShell> {
                 'Look and text',
                 AppearancePanel(
                   value: value,
-                  change: widget.changeReader ?? (next) => reader.value = next,
+                  change: _saveReader,
+                  tour: () {
+                    Navigator.of(context).pop();
+                    unawaited(_showTour());
+                  },
                 ),
               ),
               SettingsSection(
@@ -667,6 +689,124 @@ class _TyroflowShellState extends State<TyroflowShell> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  void _saveReader(ReaderAppearance value) {
+    final change = widget.changeReader;
+    if (change == null) {
+      widget.reader?.value = value;
+    } else {
+      change(value);
+    }
+  }
+
+  void _skipTour() {
+    final reader = widget.reader;
+    if (reader != null) _saveReader(reader.value.copyWith(tourSeen: true));
+  }
+
+  Future<void> _showTour() async {
+    final reader = widget.reader;
+    if (reader == null) return;
+    _skipTour();
+    var index = 0;
+    const stops = [
+      (
+        'Talk here',
+        'Say your idea however it comes out. Your AI asks questions and draws the plan as you go.',
+      ),
+      (
+        'Your plan is drawn here',
+        'Each box is a step. Press one to read what it does. Press a line to see what one step hands to the next.',
+      ),
+      (
+        'What is on screen',
+        'The tabs open the chat, the scratch pad and the written plan.',
+      ),
+      (
+        'The broom',
+        'If the chart gets messy, this puts every step back in a neat, even order.',
+      ),
+      (
+        'How should it move?',
+        'Playful gives each step its own entrance. Calm keeps it simple.',
+      ),
+      (
+        'The box you type in',
+        'It can grow as a long message gets longer, or it can stay small.',
+      ),
+      (
+        'How the plan pages are named',
+        'Use plain names such as Rules and Jobs to do, or show the file names too.',
+      ),
+      (
+        'Everything can be changed later',
+        'You can take this tour again from Settings. Say your idea and watch it get drawn.',
+      ),
+    ];
+    await showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) {
+          final value = reader.value;
+          final (title, copy) = stops[index];
+          final choices = switch (index) {
+            4 => ('Playful', 'Calm', !value.playful),
+            5 => ('Grow as I type', 'Keep it small', value.smallComposer),
+            6 => ('Plain names', 'Show the file names too', value.paperDetails),
+            _ => null,
+          };
+          return AlertDialog(
+            key: const ValueKey('tour-pop'),
+            title: Text(title),
+            scrollable: true,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(copy),
+                if (choices case (final first, final second, final selected))
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final option in [false, true])
+                        ChoiceChip(
+                          label: Text(option ? second : first),
+                          selected: option == selected,
+                          onSelected: (_) => update(
+                            () => _saveReader(switch (index) {
+                              4 => value.copyWith(playful: !option),
+                              5 => value.copyWith(smallComposer: option),
+                              _ => value.copyWith(paperDetails: option),
+                            }),
+                          ),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+            actions: [
+              Text('${index + 1} of ${stops.length}'),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Close'),
+              ),
+              if (index > 0)
+                TextButton(
+                  onPressed: () => update(() => index--),
+                  child: const Text('Back'),
+                ),
+              FilledButton(
+                onPressed: index == stops.length - 1
+                    ? () => Navigator.of(context).pop()
+                    : () => update(() => index++),
+                child: Text(index == stops.length - 1 ? 'Done' : 'Next'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -697,6 +837,8 @@ class _TyroflowShellState extends State<TyroflowShell> {
             session: chat,
             stepId: chatStep,
             settings: widget.reader == null ? null : _showSettings,
+            showTour: widget.reader == null ? null : _showTour,
+            skipTour: widget.reader == null ? null : _skipTour,
             whole: () => setState(() {
               chatStep = null;
               record.log('point', {'id': null});
