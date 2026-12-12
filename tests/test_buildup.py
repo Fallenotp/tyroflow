@@ -69,8 +69,10 @@ def run():
                 page.mouse.click(chart["x"] + chart["width"] - 90,
                                  chart["y"] + chart["height"] - 100)
                 page.wait_for_function(f"names => !({MOTION})(names).some(Boolean)", arg=NAMES)
-                assert all(test("box-" + name).is_visible() for name in NAMES)
-                assert '"add_line"' in record.read_text()
+                for name in NAMES:
+                    test("box-" + name).wait_for()
+                test("line-pick_to_pay").wait_for()
+                test("line-pay_to_thanks").wait_for()
                 print("PASS a tap lands the steps and their lines")
                 test("chat-set-btn").click()
                 assert test("set-playful").is_checked()
