@@ -3,7 +3,9 @@
 import os
 from pathlib import Path
 import subprocess
+import time
 from tempfile import TemporaryDirectory
+from urllib.request import urlopen
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -43,6 +45,7 @@ def verify(page, output):
     expect(test("pane-canvas")).to_be_visible()
     test("chat-input").fill("hello")
     test("chat-send").click()
+    expect(test("pane-chat")).to_contain_text("Sure. What should it do first?", timeout=30000)
     expect(test("chat-input")).to_be_enabled()
     args = (output / "args.txt").read_text()
     assert "Panels on screen now, left to right: Chat, Flowchart." in args
@@ -52,7 +55,7 @@ def verify(page, output):
 
     test("chat-input").fill("open the scratch pad and close chat")
     test("chat-send").click()
-    expect(test("pane-scratch")).to_be_visible()
+    expect(test("pane-scratch")).to_be_visible(timeout=30000)
     expect(test("pane-chat")).to_have_count(0)
     expect(test("talk-type")).to_be_visible()
     test("talk-type").click()
@@ -61,7 +64,7 @@ def verify(page, output):
 
     test("chat-input").fill("drop the middle panel")
     test("chat-send").click()
-    expect(test("pane-canvas")).to_have_count(0)
+    expect(test("pane-canvas")).to_have_count(0, timeout=30000)
     test("pane-x-scratch").click()
     expect(test("pane-x-chat")).to_have_count(0)
     expect(test("pane-chat")).to_be_visible()
@@ -85,6 +88,15 @@ if __name__ == "__main__":
             env=env, stdout=log, stderr=subprocess.STDOUT,
         ) as helper, sync_playwright() as playwright:
             try:
+                deadline = time.monotonic() + 30
+                while True:
+                    try:
+                        with urlopen(URL, timeout=0.5):
+                            break
+                    except OSError:
+                        if helper.poll() is not None or time.monotonic() >= deadline:
+                            raise
+                        time.sleep(0.15)
                 browser = playwright.chromium.launch(
                     executable_path=os.environ.get("PANEL_BACKS_CHROMIUM"),
                     timeout=30000,

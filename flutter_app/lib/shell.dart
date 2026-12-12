@@ -74,8 +74,14 @@ class _TyroflowShellState extends State<TyroflowShell> {
     chat = ChatSession(record, HelperChat(widget.helperOrigin));
     if (widget.helperOrigin != null) {
       unawaited(_startInitialSync());
-    } else if (widget.offlinePlans case final store?) {
-      offlineReady = _readOfflinePlans(store);
+    } else {
+      _restoreOffline();
+    }
+  }
+
+  void _restoreOffline() {
+    if (widget.offlinePlans case final store?) {
+      offlineReady ??= _readOfflinePlans(store);
     }
   }
 
@@ -536,6 +542,9 @@ class _TyroflowShellState extends State<TyroflowShell> {
     Widget body(PanelSlot slot) {
       final canClose = slots.length > 1 || slot.back != null;
       final other = slot.face == slot.front ? slot.back : slot.front;
+      final faces = {slot.front: _pane(slot.front, phone, canClose)};
+      if (slot.back case final back?)
+        faces[back] = _pane(back, phone, canClose);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -555,14 +564,7 @@ class _TyroflowShellState extends State<TyroflowShell> {
               ),
             ),
           Expanded(
-            child: PanelFaces(
-              face: slot.face,
-              children: {
-                slot.front: _pane(slot.front, phone, canClose),
-                if (slot.back case final back?)
-                  back: _pane(back, phone, canClose),
-              },
-            ),
+            child: PanelFaces(face: slot.face, children: faces),
           ),
         ],
       );
@@ -726,7 +728,11 @@ class _TyroflowShellState extends State<TyroflowShell> {
   Future<void> _startInitialSync() async {
     final initial = chat;
     await initial.checkConnection();
-    if (!mounted || chat != initial || !initial.ready) return;
+    if (!mounted || chat != initial) return;
+    if (!initial.ready) {
+      _restoreOffline();
+      return;
+    }
     final helper = initial.helper;
     final sync = RecordSync(
       record: record,

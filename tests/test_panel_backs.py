@@ -46,7 +46,9 @@ def desktop(browser):
     expect(flip).to_be_visible()
     expect(pane(page, "extra2")).to_be_hidden()
     expect(tab(page, "extra1").get_by_test_id("panel-back-dot")).to_be_visible()
-    page.wait_for_timeout(300)
+    for name in ("chat", "canvas", "scratch", "extra1"):
+        page.get_by_test_id(f"pane-x-{name}").click(trial=True)
+    page.wait_for_timeout(350)
     page.screenshot(path=PROOF / "desktop-front.png", animations="disabled")
     flip.focus()
     page.keyboard.press("Enter")
