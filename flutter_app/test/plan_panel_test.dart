@@ -70,7 +70,10 @@ void main() {
     addTearDown(record.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        theme: ThemeData(splashFactory: NoSplash.splashFactory),
+        theme: ThemeData(
+          fontFamily: 'Nunito',
+          splashFactory: NoSplash.splashFactory,
+        ),
         home: Scaffold(
           body: Align(
             alignment: Alignment.topLeft,
@@ -87,6 +90,7 @@ void main() {
       matching: find.text('Full version'),
     );
     final paragraph = tester.renderObject<RenderParagraph>(label);
+    expect(paragraph.text.style?.fontFamily, 'Nunito');
     expect(paragraph.constraints.maxWidth, greaterThanOrEqualTo(52));
     expect(
       find.byKey(const ValueKey('plan-save')).hitTestable(),

@@ -318,7 +318,6 @@ class _PlanButton extends StatelessWidget {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           minimumSize: const Size(0, 32),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          textStyle: const TextStyle(fontSize: 13),
           padding: EdgeInsets.symmetric(
             horizontal: compact ? 4 : 10,
             vertical: 5,
