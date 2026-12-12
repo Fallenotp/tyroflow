@@ -103,3 +103,51 @@ Every hand has three fingers and a thumb, the classic cartoon hand. Hands are ro
 - Step through the frames: no joint bends backward, nothing passes through a letter it should stand on, feet don't slide while planted.
 - Jumps follow section 2. Walks follow section 3.
 - Every reaction has a hold, and the exit is seen.
+- Sections 9 to 12 are followed, and the frame check in section 12 passes on every frame.
+
+## 9. Which way it faces, and which limbs show
+
+Every beat of a scene states the muse's facing: **front** (facing the viewer), **side left**, **side right**, or **three-quarter**. Animators keep a character on model this way with a turnaround: front, side, three-quarter front and back views of the same body.
+
+- **Front** for anything aimed at the viewer: waving, thumbs up, pointing at the screen, laughing at the person, shrugging. Both arms and both legs show, mirrored, with the same weight.
+- **Side** for travel and effort: walking, running, jumping, pushing, climbing, hanging from a line. One arm and one leg are **near** (in front of the body), the other pair is **far** (behind it).
+- **Three-quarter** only as a quick in-between when turning from side to front. Use two or three frames, not a long slow turn.
+
+**Near and far limbs when side-on:**
+
+- The far arm and leg are drawn first, a shade darker, so the body covers where they overlap. The near pair is drawn last, in full colour.
+- Near and far limbs move on their own timing. When walking, the near arm swings with the far leg. When reaching, the far arm trails the near arm by two to four frames. They never move as one copy.
+- A far limb that would be hidden entirely behind the body is not drawn. It is never shown as a ghost, a grey half-shape or a cut-off sliver. If a pose would show only a sliver of a limb or of the body, change the pose.
+- The body is never cut in half by the screen edge or by a text line, except where a scene hides it on purpose, such as the peek. There, the line hides the body cleanly and the visible part is a whole head, or a head and hand.
+
+**Turning:** when the facing changes, the head turns first, then the chest, then the hips and feet. That's one or two frames apart each, so the turn reads as one movement and not a flip of the whole drawing.
+
+## 10. How the movement is made: skeleton first, physics on top
+
+**The skeleton.** The muse is a set of rigid bones joined at the joints in section 1, each with its angle limits. Planned movements are poses on this skeleton: crouch, jump, land, wave, look at the person. The in-between frames are filled in by code, with easing. Feet and hands that must stay put, like a planted foot or a hand gripping a letter, are pinned, and the limb is solved back from the pin with two-joint inverse kinematics, so knees and elbows bend the right way. The smooth, curved limbs and the mitten hands are drawn over the bones. The bones themselves are never shown.
+
+**Physics only for reactions.** When the muse is knocked, falls, loses its grip, gets dragged by a scroll, or is pinged off a slackline, the same skeleton is handed to a simple physics step: Verlet points joined by fixed-length sticks, with gravity and the same joint angle limits. Unlimited joints are what make a ragdoll look like a wet rag. When the physics hands back control, the muse blends into its next planned pose over a few frames. It never snaps.
+
+Hand over with the muse's current speed, so it keeps moving the way it was going. A sudden big hit switches to physics at once. A small bump blends in.
+
+**What it is not.** It is not a pile of balls or many tiny sticks. That goes floppy and can't hold comic timing. It is not drawn frame by frame by an AI while the app runs.
+
+## 11. Scenes are lists of beats, with exits
+
+An AI writing a new scene writes only a list of beats built from moves that already exist, for example: enter from the right side-on, stop, turn to front, peek over line 2, double-take, duck, exit left. For each beat it gives the facing, the timing in frames, and which hand or foot is pinned to what. Code turns the beats into frames.
+
+Every scene marks **exit points**, at least one per beat. When the reply starts, the person scrolls, or the text under the muse moves, the engine finishes the current pose to the nearest exit point within a few frames. It then plays that scene's exit or reaction, using physics where it falls or is dragged. It never just vanishes and never freezes mid-pose.
+
+## 12. The frame check, a lint that runs before anyone sees a scene
+
+A plain code check runs over every frame of every scene. A scene that fails is not shown to the owner and not built. The check confirms:
+
+- Every joint is inside its limits in section 1, and no knee or elbow bends backwards.
+- Bone lengths never change, so limbs don't stretch or shrink.
+- Feet that should be on the ground or on a line are on it, not floating, not sunk in.
+- No limb or body part crosses the chat text, except where the scene pins a hand to it on purpose.
+- Each beat has a stated facing, and the far limbs are drawn darker and behind the body.
+- No ghost or partial shapes: anything drawn is a whole head, hand, limb or body.
+- Every beat has an exit point.
+
+The check prints a short pass or fail per frame. Only a scene with every frame passing goes into a sample for the owner.
