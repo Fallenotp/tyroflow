@@ -4,10 +4,16 @@ import 'look.dart';
 import 'record.dart';
 
 class PlansMenu extends StatefulWidget {
-  const PlansMenu({required this.record, required this.onClose, super.key});
+  const PlansMenu({
+    required this.record,
+    required this.onClose,
+    this.addPanel,
+    super.key,
+  });
 
   final TyroflowRecord record;
   final VoidCallback onClose;
+  final VoidCallback? addPanel;
 
   @override
   State<PlansMenu> createState() => _PlansMenuState();
@@ -111,6 +117,13 @@ class _PlansMenuState extends State<PlansMenu> {
                           ),
                   ),
             ] else ...[
+              if (widget.addPanel case final add?)
+                TextButton.icon(
+                  key: const ValueKey('add-blank-panel'),
+                  onPressed: add,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add a blank panel'),
+                ),
               Text(
                 'Your plans',
                 style: TextStyle(

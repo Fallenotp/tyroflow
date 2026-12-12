@@ -19,6 +19,7 @@ class TyroflowRecord extends ChangeNotifier {
   final Random _random = Random.secure();
   final List<SavedPlan> plans = [];
   final Map<String, String> panelNames = {};
+  final Map<String, String> panelText = {};
   final Map<String, String> notes = {};
   String current = 'first';
 
@@ -167,6 +168,7 @@ class TyroflowRecord extends ChangeNotifier {
     current = 'first';
     panelNames.clear();
     notes.clear();
+    panelText.clear();
     for (final event in _events) {
       final id = event['id'] as String?;
       final item = byId[id];
@@ -214,6 +216,8 @@ class TyroflowRecord extends ChangeNotifier {
         notes[id] = event['text'] as String? ?? '';
       }
       if (event['type'] == 'note.remove') notes.remove(id);
+      if (event['type'] == 'panel.text')
+        panelText[id] = event['text'] as String? ?? '';
     }
   }
 }

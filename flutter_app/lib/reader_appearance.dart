@@ -1,4 +1,5 @@
 import 'muse_names.dart';
+import 'panel_layout.dart';
 
 enum AppearanceTheme {
   system('Device'),
@@ -43,6 +44,9 @@ class ReaderAppearance {
     this.tourSeen = false,
     this.smallComposer = false,
     this.paperDetails = false,
+    this.fewerPanels = false,
+    this.maxPanels = maxFrontPanels,
+    this.panels,
   });
 
   factory ReaderAppearance.fromMap(Map<String, Object?> saved) {
@@ -68,6 +72,12 @@ class ReaderAppearance {
       tourSeen: saved['tourSeen'] == true,
       smallComposer: saved['smallComposer'] == true,
       paperDetails: saved['paperDetails'] == true,
+      fewerPanels: saved['fewerPanels'] == true,
+      maxPanels: switch (saved['maxPanels']) {
+        final int count when count >= 1 && count <= maxFrontPanels => count,
+        _ => maxFrontPanels,
+      },
+      panels: PanelLayout.fromMap(saved['panels']),
     );
   }
 
@@ -81,6 +91,9 @@ class ReaderAppearance {
   final bool tourSeen;
   final bool smallComposer;
   final bool paperDetails;
+  final bool fewerPanels;
+  final int maxPanels;
+  final PanelLayout? panels;
 
   ReaderAppearance copyWith({
     AppearanceTheme? theme,
@@ -93,6 +106,9 @@ class ReaderAppearance {
     bool? tourSeen,
     bool? smallComposer,
     bool? paperDetails,
+    bool? fewerPanels,
+    int? maxPanels,
+    PanelLayout? panels,
   }) => ReaderAppearance(
     theme: theme ?? this.theme,
     size: size?.clamp(.8, 1.5).toDouble() ?? this.size,
@@ -104,6 +120,9 @@ class ReaderAppearance {
     tourSeen: tourSeen ?? this.tourSeen,
     smallComposer: smallComposer ?? this.smallComposer,
     paperDetails: paperDetails ?? this.paperDetails,
+    fewerPanels: fewerPanels ?? this.fewerPanels,
+    maxPanels: maxPanels ?? this.maxPanels,
+    panels: panels ?? this.panels,
   );
 
   Map<String, Object?> toMap() => {
@@ -117,5 +136,8 @@ class ReaderAppearance {
     if (tourSeen) 'tourSeen': true,
     if (smallComposer) 'smallComposer': true,
     if (paperDetails) 'paperDetails': true,
+    if (fewerPanels) 'fewerPanels': true,
+    if (maxPanels != maxFrontPanels) 'maxPanels': maxPanels,
+    if (panels != null) 'panels': panels!.toMap(),
   };
 }

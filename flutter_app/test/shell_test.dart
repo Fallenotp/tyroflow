@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tyroflow/main.dart';
+import 'package:tyroflow/offline_plans.dart';
+import 'package:tyroflow/reader_preferences.dart';
+import 'package:flutter/services.dart';
 
 Future<void> openApp(WidgetTester tester, Size size) async {
   await tester.binding.setSurfaceSize(size);
@@ -62,16 +65,185 @@ void main() {
     },
   );
 
-  testWidgets('the panel limit puts away the oldest panels', (tester) async {
+  testWidgets('the panel limit stacks rather than closing an open panel', (
+    tester,
+  ) async {
     await openApp(tester, const Size(1440, 900));
+    expect(control('flip-panel'), findsNothing);
     await tester.tap(control('max-panels'));
+    await tester.pumpAndSettle();
+    expect(control('pane-chat'), findsOneWidget);
+    expect(control('pane-canvas'), findsNothing);
+    expect(control('panel-back-dot'), findsOneWidget);
+    await tester.tap(find.byTooltip('Flip to Flowchart'));
     await tester.pumpAndSettle();
     expect(control('pane-chat'), findsNothing);
     expect(control('pane-canvas'), findsOneWidget);
-    await tester.tap(control('btn-extra1'));
+  });
+
+  testWidgets('tablet puts the third panel behind the flowchart', (
+    tester,
+  ) async {
+    await openApp(tester, const Size(800, 1024));
+    expect(control('flip-panel'), findsNothing);
+    await tester.tap(control('btn-scratch'));
     await tester.pumpAndSettle();
-    expect(control('pane-canvas'), findsNothing);
-    expect(control('pane-extra1'), findsOneWidget);
+    expect(control('pane-chat'), findsOneWidget);
+    expect(control('pane-canvas'), findsOneWidget);
+    expect(control('panel-back-dot'), findsOneWidget);
+    expect(control('pane-scratch'), findsNothing);
+    final flip = control('flip-panel');
+    final button = tester.widget<IconButton>(flip);
+    expect(button.onPressed, isNotNull);
+    await tester.tap(find.byTooltip('Flip to Scratch pad'));
+    await tester.pumpAndSettle();
+    expect(control('pane-scratch'), findsOneWidget);
+    expect(find.byTooltip('Flip to Flowchart'), findsOneWidget);
+  });
+
+  testWidgets('the Settings switch uses backs sooner and restores them', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1024));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    String? saved;
+    final settings = ReaderPreferences(
+      read: () async => saved,
+      write: (json) async {
+        saved = json;
+      },
+    );
+    Future<void> open() async {
+      await tester.pumpWidget(TyroflowApp(readerPreferences: settings));
+      await tester.pumpAndSettle();
+    }
+
+    await open();
+    await tester.tap(control('chat-settings-toggle'));
+    await tester.pumpAndSettle();
+    final fewer = control('set-fewer-panels');
+    expect(tester.widget<SwitchListTile>(fewer).value, isFalse);
+    await tester.tap(fewer);
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(fewer)).pop();
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Flip to Flowchart'), findsOneWidget);
+    await tester.tap(control('flip-panel'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Flip to Chat'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await open();
+    expect(control('pane-canvas'), findsOneWidget);
+    expect(control('pane-chat'), findsNothing);
+    expect(find.byTooltip('Flip to Chat'), findsOneWidget);
+  });
+
+  testWidgets('desktop holds eight panels and a keyboard can flip a face', (
+    tester,
+  ) async {
+    await openApp(tester, const Size(1440, 900));
+    for (final id in ['scratch', 'extra1']) {
+      await tester.tap(control('btn-$id'));
+      await tester.pumpAndSettle();
+    }
+    expect(control('flip-panel'), findsNothing);
+    await tester.tap(control('btn-extra2'));
+    await tester.pumpAndSettle();
+    expect(control('flip-panel'), findsOneWidget);
+    for (var index = 0; index < 3; index++) {
+      await tester.tap(control('btn-plans'));
+      await tester.pumpAndSettle();
+      await tester.tap(control('add-blank-panel'));
+      await tester.pumpAndSettle();
+    }
+    expect(control('panel-back-dot'), findsNWidgets(4));
+    expect(control('flip-panel'), findsNWidgets(4));
+    final detailFlip = find.byTooltip('Flip to Details');
+    final detailButton = find.descendant(
+      of: detailFlip,
+      matching: find.byType(IconButton),
+    );
+    expect(detailButton, findsOneWidget);
+    for (var attempt = 0; attempt < 70; attempt++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final context = FocusManager.instance.primaryFocus?.context;
+      if (context is Element &&
+          context.findAncestorWidgetOfExactType<Tooltip>()?.message ==
+              'Flip to Details') {
+        break;
+      }
+    }
+    expect(
+      FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<Tooltip>()
+          ?.message,
+      'Flip to Details',
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(control('pane-extra2'), findsOneWidget);
+    for (final label in ['Blank page 1', 'Blank page 2', 'Blank page 3']) {
+      await tester.tap(find.byTooltip('Flip to $label'));
+      await tester.pumpAndSettle();
+    }
+    for (final id in ['extra2', 'page1', 'page2', 'page3']) {
+      expect(control('pane-$id'), findsOneWidget);
+    }
+  });
+
+  testWidgets('a phone restores the hidden scratch pad and its offline note', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    String? savedSettings;
+    String? savedPlans;
+    final settings = ReaderPreferences(
+      read: () async => savedSettings,
+      write: (json) async {
+        savedSettings = json;
+      },
+    );
+    final store = OfflinePlans(
+      read: () async => savedPlans,
+      write: (ndjson) async {
+        savedPlans = ndjson;
+      },
+    );
+
+    Future<void> open() async {
+      await tester.pumpWidget(
+        TyroflowApp(readerPreferences: settings, offlinePlans: store),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await open();
+    expect(control('flip-panel'), findsNothing);
+    await tester.tap(control('btn-scratch'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Flip to Flowchart'), findsOneWidget);
+    await tester.enterText(
+      control('note-input'),
+      'This note stays on the back.',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.tap(control('flip-panel'));
+    await tester.pumpAndSettle();
+    expect(control('pane-scratch'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await open();
+    expect(find.byTooltip('Flip to Scratch pad'), findsOneWidget);
+    await tester.tap(control('flip-panel'));
+    await tester.pumpAndSettle();
+    expect(find.text('This note stays on the back.'), findsOneWidget);
+    await tester.tap(control('pane-x-scratch'));
+    await tester.pumpAndSettle();
+    expect(control('pane-canvas'), findsOneWidget);
+    expect(control('flip-panel'), findsNothing);
   });
 
   testWidgets('scratch pad keeps and removes ideas across panel switches', (

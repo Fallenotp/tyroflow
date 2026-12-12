@@ -7,3 +7,11 @@ Future<String?> readReaderPreferences() async =>
 
 Future<void> writeReaderPreferences(String text) async =>
     web.window.localStorage.setItem(_key, text);
+
+const _plansKey = 'tyroflow.offline-plans.v1';
+
+Future<String?> readOfflinePlans() async =>
+    web.window.localStorage.getItem(_plansKey);
+
+Future<void> writeOfflinePlans(String text) async =>
+    web.window.localStorage.setItem(_plansKey, text);

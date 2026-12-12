@@ -37,6 +37,16 @@ class AppearancePanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SwitchListTile(
+          key: const ValueKey('set-fewer-panels'),
+          title: const Text(
+            'Show fewer panels at once and keep the rest on the back',
+          ),
+          contentPadding: EdgeInsets.zero,
+          value: value.fewerPanels,
+          onChanged: (next) => change(value.copyWith(fewerPanels: next)),
+        ),
+        const Divider(),
+        SwitchListTile(
           key: const ValueKey('set-playful'),
           title: const Text('Playful motion'),
           subtitle: const Text(

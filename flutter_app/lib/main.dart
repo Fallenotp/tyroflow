@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'generated/palette.dart';
 import 'helper_origin.dart';
+import 'offline_plans.dart';
 import 'reader_appearance.dart';
 import 'reader_preferences.dart';
 import 'shell.dart';
@@ -12,9 +13,10 @@ import 'shell.dart';
 void main() => runApp(const TyroflowApp());
 
 class TyroflowApp extends StatefulWidget {
-  const TyroflowApp({this.readerPreferences, super.key});
+  const TyroflowApp({this.readerPreferences, this.offlinePlans, super.key});
 
   final ReaderPreferences? readerPreferences;
+  final OfflinePlans? offlinePlans;
 
   @override
   State<TyroflowApp> createState() => _TyroflowAppState();
@@ -23,6 +25,7 @@ class TyroflowApp extends StatefulWidget {
 class _TyroflowAppState extends State<TyroflowApp> {
   final reader = ValueNotifier(const ReaderAppearance());
   late final preferences = widget.readerPreferences ?? ReaderPreferences();
+  late final offlinePlans = widget.offlinePlans ?? OfflinePlans();
 
   @override
   void initState() {
@@ -112,6 +115,7 @@ class _TyroflowAppState extends State<TyroflowApp> {
         reader: reader,
         changeReader: _updateReader,
         helperOrigin: helperOrigin,
+        offlinePlans: offlinePlans,
       ),
     ),
   );

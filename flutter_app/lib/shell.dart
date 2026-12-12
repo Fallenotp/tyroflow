@@ -11,6 +11,9 @@ import 'chat.dart';
 import 'chat_panel.dart';
 import 'connection_panel.dart';
 import 'look.dart';
+import 'offline_plans.dart';
+import 'panel_layout.dart';
+import 'panel_faces.dart';
 import 'plan_panel.dart';
 import 'plans.dart';
 import 'record.dart';
@@ -19,32 +22,20 @@ import 'record_sync.dart';
 import 'settings_sheet.dart';
 import 'step_panel.dart';
 
-enum Panel {
-  chat('chat', 'Chat', Icons.chat_bubble_outline),
-  canvas('canvas', 'Flowchart', Icons.account_tree_outlined),
-  scratch('scratch', 'Scratch pad', Icons.sticky_note_2_outlined),
-  plan('extra1', 'Plan', Icons.description_outlined),
-  details('extra2', 'Details', Icons.menu_book_outlined);
-
-  const Panel(this.id, this.label, this.icon);
-
-  final String id;
-  final String label;
-  final IconData icon;
-}
-
 class TyroflowShell extends StatefulWidget {
   const TyroflowShell({
     required this.changeTheme,
     this.helperOrigin,
     this.reader,
     this.changeReader,
+    this.offlinePlans,
     super.key,
   });
   final ValueChanged<ThemeMode> changeTheme;
   final Uri? helperOrigin;
   final ValueNotifier<ReaderAppearance>? reader;
   final ValueChanged<ReaderAppearance>? changeReader;
+  final OfflinePlans? offlinePlans;
 
   @override
   State<TyroflowShell> createState() => _TyroflowShellState();
@@ -54,19 +45,26 @@ class _TyroflowShellState extends State<TyroflowShell> {
   final record = TyroflowRecord();
   late ChatSession chat;
   RecordSync? recordSync;
+  Future<void>? offlineReady;
   int helperAttempt = 0;
   final order = Panel.values.toList();
-  final opened = <Panel>[Panel.chat, Panel.canvas];
+  PanelLayout? localPanels;
+  int localMax = maxFrontPanels;
+  int limit = maxFrontPanels;
+  bool phoneLayout = false;
+  PanelLayout get panels =>
+      widget.reader?.value.panels ??
+      localPanels ??
+      PanelLayout.initial(phoneLayout);
+  int get maxPanels => widget.reader?.value.maxPanels ?? localMax;
   final draftNote = TextEditingController();
-  Panel phoneTab = Panel.canvas;
   Panel focus = Panel.canvas;
   Panel? naming;
   Panel? lastTapped;
   final tapClock = Stopwatch();
-  int maxPanels = 4;
   bool plansOpen = false;
   List<double>? sizes;
-  List<Panel>? stepAside;
+  PanelLayout? stepAside;
   ChartStep? selectedStep;
   String? chatStep;
 
@@ -74,7 +72,11 @@ class _TyroflowShellState extends State<TyroflowShell> {
   void initState() {
     super.initState();
     chat = ChatSession(record, HelperChat(widget.helperOrigin));
-    if (widget.helperOrigin != null) unawaited(_startInitialSync());
+    if (widget.helperOrigin != null) {
+      unawaited(_startInitialSync());
+    } else if (widget.offlinePlans case final store?) {
+      offlineReady = _readOfflinePlans(store);
+    }
   }
 
   @override
@@ -88,39 +90,53 @@ class _TyroflowShellState extends State<TyroflowShell> {
 
   String nameOf(Panel panel) => record.panelNames[panel.id] ?? panel.label;
 
-  void _limit() {
-    while (opened.length > maxPanels) {
-      opened.removeAt(0);
+  void _savePanels(PanelLayout next) {
+    localPanels = next;
+    if (widget.reader case final reader?) {
+      _saveReader(reader.value.copyWith(panels: next));
     }
-    if (!opened.contains(focus)) focus = opened.last;
+  }
+
+  void _select(Panel panel, {required bool show}) {
+    _savePanels(panels.open(panel, limit, show: show));
+    focus = panel;
+  }
+
+  void _close(Panel panel) {
+    setState(() {
+      final saved = stepAside;
+      stepAside = null;
+      if (panel == Panel.details && saved != null) {
+        _savePanels(saved.close(panel).open(Panel.canvas, limit, show: true));
+        focus = Panel.canvas;
+      } else {
+        _savePanels(panels.close(panel));
+      }
+      sizes = null;
+    });
   }
 
   void tapTab(Panel panel, bool phone) {
+    if (!phone && panels.slots(limit).any((slot) => slot.face == panel)) {
+      _close(panel);
+      return;
+    }
     setState(() {
-      if (phone) {
-        phoneTab = panel;
-        return;
-      }
-      if (stepAside case final saved?) {
-        stepAside = null;
-        if (panel == Panel.details && opened.contains(panel)) {
-          opened
-            ..clear()
-            ..addAll(saved.where((item) => item != Panel.details));
-          if (!opened.contains(Panel.canvas)) opened.add(Panel.canvas);
-          focus = Panel.canvas;
-          sizes = null;
-          return;
-        }
-      }
-      if (opened.contains(panel)) {
-        if (opened.length > 1) opened.remove(panel);
-      } else {
-        opened.add(panel);
-        focus = panel;
-      }
-      _limit();
-      sizes = null;
+      stepAside = null;
+      _select(panel, show: phone || panels.opened.contains(panel));
+    });
+  }
+
+  void _addBlankPanel() {
+    final next = Panel.values
+        .where((panel) => panel.blank && !panels.added.contains(panel))
+        .firstOrNull;
+    if (next == null) return;
+    setState(() {
+      stepAside = null;
+      _savePanels(panels.add(next, limit, show: phoneLayout));
+      focus = next;
+      plansOpen = false;
     });
   }
 
@@ -140,12 +156,7 @@ class _TyroflowShellState extends State<TyroflowShell> {
   void _startNaming(Panel panel, bool phone) {
     setState(() {
       naming = panel;
-      if (!phone && !opened.contains(panel)) {
-        opened.add(panel);
-        focus = panel;
-        _limit();
-        sizes = null;
-      }
+      if (!phone) _select(panel, show: true);
     });
   }
 
@@ -175,22 +186,26 @@ class _TyroflowShellState extends State<TyroflowShell> {
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, box) {
-            final phone = box.maxWidth < 700;
-            final visible = phone
-                ? [phoneTab]
-                : order.where(opened.contains).toList();
-            final current = phone
-                ? phoneTab
-                : visible.contains(focus)
-                ? focus
-                : visible.first;
-            final bar = _bar(phone, box.maxWidth, visible, current);
+            final phone = phoneLayout = box.maxWidth < 700;
+            limit = frontLimit(
+              box.maxWidth,
+              maxPanels,
+              widget.reader?.value.fewerPanels ?? false,
+            );
+            final slots = panels.slots(limit)
+              ..sort(
+                (a, b) =>
+                    order.indexOf(a.front).compareTo(order.indexOf(b.front)),
+              );
+            final visible = slots.map((slot) => slot.face).toList();
+            final current = visible.contains(focus) ? focus : visible.first;
+            final bar = _bar(phone, box.maxWidth, slots, visible, current);
             return Stack(
               children: [
                 Column(
                   children: [
                     if (!phone) bar,
-                    Expanded(child: _panes(visible, phone)),
+                    Expanded(child: _panes(slots, phone)),
                     if (phone) bar,
                   ],
                 ),
@@ -211,7 +226,7 @@ class _TyroflowShellState extends State<TyroflowShell> {
                               backgroundColor: colorsOf(context)['accent'],
                               foregroundColor: Colors.white,
                               shape: const CircleBorder(),
-                              onPressed: () => tapTab(Panel.chat, phone),
+                              onPressed: () => setState(() => _showChat(phone)),
                               child: const Icon(Icons.mic_none, size: 22),
                             )
                           : const SizedBox.shrink(),
@@ -236,6 +251,13 @@ class _TyroflowShellState extends State<TyroflowShell> {
                       ),
                       child: PlansMenu(
                         record: record,
+                        addPanel:
+                            panels.added.length <
+                                Panel.values
+                                    .where((panel) => panel.blank)
+                                    .length
+                            ? _addBlankPanel
+                            : null,
                         onClose: () => setState(() => plansOpen = false),
                       ),
                     ),
@@ -248,7 +270,13 @@ class _TyroflowShellState extends State<TyroflowShell> {
     ),
   );
 
-  Widget _bar(bool phone, double width, List<Panel> visible, Panel current) {
+  Widget _bar(
+    bool phone,
+    double width,
+    List<PanelSlot> slots,
+    List<Panel> visible,
+    Panel current,
+  ) {
     final colors = colorsOf(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
     final plans = Tooltip(
@@ -278,6 +306,10 @@ class _TyroflowShellState extends State<TyroflowShell> {
         ),
       ),
     );
+    final tabsShown = order.where(
+      (panel) => !panel.blank || panels.added.contains(panel),
+    );
+    final backs = {for (final slot in slots) slot.front: slot.back};
     final tabs = Container(
       decoration: BoxDecoration(
         color: phone ? null : colors['chip'],
@@ -285,22 +317,23 @@ class _TyroflowShellState extends State<TyroflowShell> {
       ),
       padding: phone ? EdgeInsets.zero : const EdgeInsets.all(3),
       child: Row(
-        mainAxisSize: phone ? MainAxisSize.max : MainAxisSize.min,
-        mainAxisAlignment: phone
-            ? MainAxisAlignment.spaceAround
-            : MainAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          for (final panel in order)
+          for (final panel in tabsShown)
             if (phone)
-              Flexible(child: _tab(panel, phone, true, visible, current))
+              SizedBox(
+                width: math.max(47, (width - 108) / tabsShown.length),
+                child: _tab(panel, phone, true, visible, current, backs[panel]),
+              )
             else ...[
-              if (panel != order.first) const SizedBox(width: 2),
+              if (panel != tabsShown.first) const SizedBox(width: 2),
               _tab(
                 panel,
                 phone,
                 width > 980 || panel == current,
                 visible,
                 current,
+                backs[panel],
               ),
             ],
         ],
@@ -325,14 +358,26 @@ class _TyroflowShellState extends State<TyroflowShell> {
           ],
           plans,
           SizedBox(width: phone ? 4 : 12),
-          if (phone) Expanded(child: tabs) else tabs,
+          if (phone || panels.added.isNotEmpty)
+            Flexible(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: tabs,
+              ),
+            )
+          else
+            tabs,
           if (!phone) ...[
             const SizedBox(width: 8),
             TextButton(
               key: const ValueKey('max-panels'),
               onPressed: () => setState(() {
-                maxPanels = maxPanels % 4 + 1;
-                _limit();
+                localMax = maxPanels % maxFrontPanels + 1;
+                if (widget.reader case final reader?) {
+                  _saveReader(
+                    reader.value.copyWith(maxPanels: localMax, panels: panels),
+                  );
+                }
                 sizes = null;
               }),
               style: TextButton.styleFrom(foregroundColor: colors['muted']),
@@ -368,6 +413,7 @@ class _TyroflowShellState extends State<TyroflowShell> {
     bool showName,
     List<Panel> visible,
     Panel current,
+    Panel? back,
   ) {
     final colors = colorsOf(context);
     final selected = current == panel;
@@ -401,7 +447,25 @@ class _TyroflowShellState extends State<TyroflowShell> {
         color: color,
       ),
     );
-    final icon = Icon(panel.icon, size: phone ? 20 : 16, color: color);
+    final icon = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Icon(panel.icon, size: phone ? 20 : 16, color: color),
+        if (back != null)
+          const Positioned(
+            top: -2,
+            right: -5,
+            child: DecoratedBox(
+              key: ValueKey('panel-back-dot'),
+              decoration: BoxDecoration(
+                color: Color(0xffc88b16),
+                shape: BoxShape.circle,
+              ),
+              child: SizedBox.square(dimension: 7),
+            ),
+          ),
+      ],
+    );
     final tab = AnimatedContainer(
       duration: const Duration(milliseconds: 180),
       height: phone ? 48 : 32,
@@ -453,7 +517,9 @@ class _TyroflowShellState extends State<TyroflowShell> {
         child: Semantics(
           button: true,
           selected: selected,
-          label: name,
+          label: back == null
+              ? name
+              : '$name, with ${nameOf(back)} on the back',
           child: InkWell(
             key: ValueKey('btn-${panel.id}'),
             borderRadius: BorderRadius.circular(10),
@@ -466,35 +532,68 @@ class _TyroflowShellState extends State<TyroflowShell> {
     );
   }
 
-  Widget _panes(List<Panel> visible, bool phone) {
-    if (phone) {
-      final panel = visible.single;
-      return KeyedSubtree(
-        key: ValueKey(panel),
-        child: _pane(panel, true, false),
+  Widget _panes(List<PanelSlot> slots, bool phone) {
+    Widget body(PanelSlot slot) {
+      final canClose = slots.length > 1 || slot.back != null;
+      final other = slot.face == slot.front ? slot.back : slot.front;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (other != null)
+            Align(
+              alignment: Alignment.topRight,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: QuietButton(
+                  id: 'flip-panel',
+                  icon: Icons.swap_horiz,
+                  label: 'Flip to ${nameOf(other)}',
+                  size: 32,
+                  filled: true,
+                  onPressed: () => setState(() => _select(other, show: true)),
+                ),
+              ),
+            ),
+          Expanded(
+            child: PanelFaces(
+              face: slot.face,
+              children: {
+                slot.front: _pane(slot.front, phone, canClose),
+                if (slot.back case final back?)
+                  back: _pane(back, phone, canClose),
+              },
+            ),
+          ),
+        ],
       );
     }
+
+    if (phone) return body(slots.single);
+    final visible = slots.map((slot) => slot.face).toList();
+    final fronts = slots.map((slot) => slot.front).toList();
     return LayoutBuilder(
       builder: (context, box) {
-        final available = box.maxWidth - (visible.length - 1) * 11;
-        final widths = sizes?.length == visible.length
+        final available = box.maxWidth - (slots.length - 1) * panelDividerWidth;
+        final widths = sizes?.length == slots.length
             ? sizes!.map((share) => share * available).toList()
             : [
-                for (final panel in visible)
-                  if (visible.length == 2 && visible.contains(Panel.chat))
-                    available / 3 * (panel == Panel.chat ? 1 : 2)
+                for (final front in fronts)
+                  if (slots.length == 2 &&
+                      fronts.contains(Panel.chat) &&
+                      available >= 3 * minPanelWidth)
+                    available / 3 * (front == Panel.chat ? 1 : 2)
                   else
-                    available / visible.length,
+                    available / slots.length,
               ];
         return Row(
           children: [
-            for (var i = 0; i < visible.length; i++) ...[
+            for (var i = 0; i < slots.length; i++) ...[
               SizedBox(
-                key: ValueKey(visible[i]),
+                key: ValueKey(slots[i].front),
                 width: widths[i],
-                child: _pane(visible[i], false, visible.length > 1),
+                child: body(slots[i]),
               ),
-              if (i + 1 < visible.length)
+              if (i + 1 < slots.length)
                 _separator(i, widths, available, visible),
             ],
           ],
@@ -514,15 +613,15 @@ class _TyroflowShellState extends State<TyroflowShell> {
       key: ValueKey('sep-$index'),
       behavior: HitTestBehavior.opaque,
       onHorizontalDragUpdate: (delta) => setState(() {
-        final minimum = math.min(260.0, available / widths.length);
+        final minimum = math.min(minPanelWidth, available / widths.length);
         final total = widths[index] + widths[index + 1];
         final next = widths[index] + delta.delta.dx;
         if (next < minimum / 2) {
-          tapTab(visible[index], false);
+          _close(visible[index]);
           return;
         }
         if (next > total - minimum / 2) {
-          tapTab(visible[index + 1], false);
+          _close(visible[index + 1]);
           return;
         }
         final left = next.clamp(
@@ -534,7 +633,7 @@ class _TyroflowShellState extends State<TyroflowShell> {
         sizes = widths.map((width) => width / available).toList();
       }),
       child: SizedBox(
-        width: 11,
+        width: panelDividerWidth,
         height: double.infinity,
         child: Center(
           child: Container(
@@ -554,13 +653,16 @@ class _TyroflowShellState extends State<TyroflowShell> {
     setState(() {
       selectedStep = step;
       if (phone) {
-        phoneTab = Panel.details;
+        _select(Panel.details, show: true);
         return;
       }
-      stepAside ??= List.of(opened);
-      opened
-        ..clear()
-        ..addAll([Panel.canvas, Panel.details]);
+      stepAside ??= panels;
+      _savePanels(
+        PanelLayout(
+          opened: [Panel.canvas],
+          added: panels.added,
+        ).open(Panel.details, limit, show: true),
+      );
       focus = Panel.details;
       sizes = null;
     });
@@ -585,16 +687,7 @@ class _TyroflowShellState extends State<TyroflowShell> {
     }
   }
 
-  void _showChat(bool phone) {
-    if (phone) {
-      phoneTab = Panel.chat;
-      return;
-    }
-    if (!opened.contains(Panel.chat)) opened.add(Panel.chat);
-    focus = Panel.chat;
-    sizes = null;
-    _limit();
-  }
+  void _showChat(bool phone) => _select(Panel.chat, show: true);
 
   void _askAboutWords(String selection, bool phone) => setState(() {
     final text = String.fromCharCodes(selection.runes.take(400));
@@ -610,6 +703,25 @@ class _TyroflowShellState extends State<TyroflowShell> {
     });
     _showChat(phone);
   });
+
+  Future<void> _readOfflinePlans(OfflinePlans store) async {
+    try {
+      final saved = await store.read();
+      if (!mounted) return;
+      if (saved != null) {
+        record.applySyncedEvents(TyroflowRecord.decodeNdjson(saved));
+      }
+    } catch (_) {
+      // The app remains usable when this device cannot read its saved plans.
+    }
+    if (!mounted) return;
+    void save() {
+      if (recordSync == null) store.save(record.toNdjson());
+    }
+
+    record.addListener(save);
+    if (record.events.isNotEmpty) save();
+  }
 
   Future<void> _startInitialSync() async {
     final initial = chat;
@@ -627,6 +739,7 @@ class _TyroflowShellState extends State<TyroflowShell> {
 
   Future<String?> _connectHelper(Uri address, String passcode) async {
     final attempt = ++helperAttempt;
+    await offlineReady;
     final helper = HelperChat(address, passcode: passcode);
     final session = ChatSession(record, helper);
     await session.checkConnection();
@@ -856,9 +969,24 @@ class _TyroflowShellState extends State<TyroflowShell> {
             key: ValueKey('${record.current}-${selectedStep?.id}'),
             record: record,
             stepId: selectedStep?.id,
-            close: () => tapTab(phone ? Panel.canvas : Panel.details, phone),
+            close: () => phone
+                ? setState(() => _select(Panel.canvas, show: true))
+                : _close(Panel.details),
             chat: (step) => _showStepChat(step, phone),
             ask: (step, prompt) => _showStepChat(step, phone, prompt),
+          ),
+          Panel.page1 || Panel.page2 || Panel.page3 => Padding(
+            padding: const EdgeInsets.fromLTRB(14, 34, 14, 12),
+            child: TextFormField(
+              key: ValueKey((record.current, panel)),
+              initialValue: record.panelText[panel.id] ?? '',
+              maxLines: null,
+              expands: true,
+              textAlignVertical: TextAlignVertical.top,
+              decoration: const InputDecoration(labelText: 'Blank page'),
+              onChanged: (text) =>
+                  record.log('panel.text', {'id': panel.id, 'text': text}),
+            ),
           ),
         }),
         if (canClose)
@@ -872,7 +1000,7 @@ class _TyroflowShellState extends State<TyroflowShell> {
               filled: true,
               size: 22,
               glyph: 13,
-              onPressed: () => tapTab(panel, phone),
+              onPressed: () => _close(panel),
             ),
           ),
       ],
