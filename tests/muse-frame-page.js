@@ -271,7 +271,8 @@ const probe = window.probe = {
           ? (lifted.joint.x-lifted.end.x)*scale : 0,
       } : undefined;
       recordSupport(f.x+(f.bounds && contexts.get(c)?.bounds.length ? f.bounds.left : 0),
-        f.y+(f.bounds && contexts.get(c)?.bounds.length ? f.bounds.top : 0),feet,wrists,rest,c.canvas.dataset.exit,[l,t,r,b],stride);
+        f.y+(f.bounds && contexts.get(c)?.bounds.length ? f.bounds.top : 0),feet,wrists,rest,
+        c.canvas.dataset.exit,[l,t,r,b],stride,{bottom:box.bottom,rope:f.rope});
     }
     if (current === 'peek') return;
     for (const {left, top, right, bottom} of textBoxes) {

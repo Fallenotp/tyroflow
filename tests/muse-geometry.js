@@ -57,9 +57,9 @@ function checkParts(box, origin, head, wrists, scale, hiddenBody = false) {
   }
 }
 
-function recordSupport(x, y, feet, wrists, rest, mode, view, stride) {
+function recordSupport(x, y, feet, wrists, rest, mode, view, stride, silhouette) {
   if (!tracking) return;
-  frameActors[actorSlot < 0 ? frameActors.length : actorSlot] = {x,y,feet,wrists,rest,mode,view,stride};
+  frameActors[actorSlot < 0 ? frameActors.length : actorSlot] = {x,y,feet,wrists,rest,mode,view,stride,silhouette};
 }
 
 function checkSupportFrame(canvas) {
@@ -75,10 +75,17 @@ function checkSupportFrame(canvas) {
   };
   frameActors.forEach((actor,index) => {
     if (!actor) return;
-    const {x,y,feet,wrists,rest,mode,view,stride} = actor;
+    const {x,y,feet,wrists,rest,mode,view,stride,silhouette} = actor;
     const grounded = feet.some(p=>touches(p,2.5,2)) || rest.some(p=>touches(p,2.5,1.8));
     const grip = !grounded && wrists.some(p=>touches(p,2.5));
     const supported = frameMutation?.support !== false && (grounded || grip);
+    if (current === 'rappel' && silhouette) {
+      const {bottom,rope} = silhouette;
+      const lineBelow = touches({x,y:bottom+1},2,3);
+      const textBelow = textBoxes.some(t=>t.left<=x && x<t.right && t.top>=bottom-2 && t.top<=bottom+4);
+      requireRule(grounded || lineBelow || textBelow || (rope && touches(wrists[1],2.5)),
+        'Rappel visible support',[+x.toFixed(1),bottom,mode ?? null]);
+    }
     const trace = tracks.get(index) ?? [];
     trace.push({x,y,tick,supported,grip,mode,view,stride});
     tracks.set(index,trace);

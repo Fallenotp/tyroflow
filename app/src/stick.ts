@@ -427,6 +427,9 @@ function* rope(w: World, f: Fig, x: number, y: number): Script {
 
 const homeX = (w: World, k = 0.5) => mix(w.home.x1, w.home.x2, k);
 const rappelLip = 3;
+const rappelRampStart = 23;
+const rappelDrop = (runout: number, x: number) =>
+  Math.max(0,x-rappelRampStart)*Math.min(.55,24/(runout-rappelRampStart));
 
 function rappelLedge(w: World) {
   // The entry and hoist need a clear gutter from the top. The run and tumble
@@ -436,24 +439,28 @@ function rappelLedge(w: World) {
     return x2-x1 >= 100 && w.w-x2 >= 44 && y >= 105 && w.h-y >= 43 &&
       w.plats.every(p => p === ledge ||
         (p.x2 < x2+4 || p.x1 > x2+43) &&
-        (p.x2 < x2-96 || p.x1 > x2+43 || p.y < y-108 || p.y > y+32));
+        (p.x2 < x2-96 || p.x1 > x2+43 || p.y < y-108 || p.y > y+32) &&
+        (p.x2 < x2+43 || p.y < y-65 || p.y > y+32));
   });
 }
 
-// On scroll, use the shared chase while the ledge is still in place.
+// On scroll, use the shared wire before the ledge moves out of reach.
 // On reply, use the shared wire exit.
 function* rappel(w: World, ledge: Plat, variant: number): Script {
   const {x2} = ledge;
   const y = ledge.y-rappelLip;
-  const top = -y-56, bottom = w.h-y+46;
+  const top = -y-56, runout = w.w-x2;
   const f = fig(x2+23, -56);
   f.held = true;
   f.ropeX = x2+23;
   w.figs.push(f);
   const entrance = rappelClips[0][Math.floor(variant/9)].map((k,i) => i ? k : {...k,y:top});
   const ending = variant%3;
-  const exit = rappelClips[2][ending].map((k,i,keys) => i !== keys.length-1 ? k : {
-    ...k, y: ending === 0 ? top : bottom,
+  const exit = rappelClips[2][ending].map((k,i,keys) => {
+    if (i !== keys.length-1) return k;
+    if (ending === 0) return {...k,y:top};
+    const prev = keys[i-1], x = runout+24, distance = x-prev.x;
+    return {...k,x,at:prev.at+distance/135,rot:ending === 1 ? prev.rot+distance*.08 : k.rot};
   });
   const clips = [entrance, rappelClips[1][Math.floor(variant/3)%3], exit];
   let elapsed = 0;
@@ -461,7 +468,8 @@ function* rappel(w: World, ledge: Plat, variant: number): Script {
     const duration = clip[clip.length-1].at;
     while (elapsed < duration) {
       const at = rappelFrame(clip, elapsed);
-      Object.assign(f, {...at, x:x2+at.x, y:y+at.y});
+      const drop = clip === exit && ending === 1 ? rappelDrop(runout,at.x) : 0;
+      Object.assign(f, {...at, x:x2+at.x, y:y+at.y+drop});
       elapsed += yield;
     }
     elapsed -= duration;
@@ -1082,13 +1090,13 @@ const ROUTINES: Record<string, (w: World) => Script | null> = {
   swinging(w) { const course = swingCourse(w); return course && swinging(w, course); },
 };
 
-function platform(c: CanvasRenderingContext2D, x1: number, x2: number, y: number) {
+function platform(c: CanvasRenderingContext2D, x1: number, x2: number, y: number, endY = y) {
   c.save();
   c.strokeStyle = '#718293';
   c.lineWidth = 1.2;
   c.beginPath();
   c.moveTo(x1,y);
-  c.lineTo(x2,y);
+  c.lineTo(x2,endY);
   c.stroke();
   c.restore();
 }
@@ -1342,7 +1350,7 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
     scrollTop = body.scrollTop;
     if (!dy) return;
     if (exit) {
-      if (wholeSample) return;
+      if (wholeSample || rappelAt) return;
       if (dy > 0 && !fallen) {
         fallen = true;
         canvas.dataset.exit = 'rising';
@@ -1353,7 +1361,7 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
     scrollAt = performance.now();
     scrollBy = clamp(dy,-85,85);
     canvas.dataset.scroll = scrollMode;
-    if (name === 'peek') leave();
+    if (name === 'peek' || rappelAt) leave();
   };
   const down = (e: PointerEvent) => {
     const rect=canvas.getBoundingClientRect();
@@ -1447,8 +1455,14 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
     if (!wholeSample && !act) {
       if (onClearFloor && floorRoom) platform(c,floorRoom.left+3,floorRoom.left+floorRoom.width-3,w.floor);
       else {
-        for (const p of w.plats) if (p === w.home || w.figs.some(f=>Math.abs(f.y-p.y)<48 &&
-          f.x>=p.x1-8 && f.x<=p.x2+8)) platform(c,p.x1,p.x2,p === rappelAt ? p.y-rappelLip : p.y);
+        for (const p of w.plats) if (p !== rappelAt && (p === w.home || w.figs.some(f=>Math.abs(f.y-p.y)<48 &&
+          f.x>=p.x1-8 && f.x<=p.x2+8))) platform(c,p.x1,p.x2,p.y);
+        if (rappelAt) {
+          const {x1,x2,y} = rappelAt, rail = y-rappelLip, ending = variant%3;
+          const end = ending === 1 ? x2+rappelRampStart : ending === 2 ? w.w : x2;
+          platform(c,x1,end,rail);
+          if (ending === 1) platform(c,end,w.w,rail,rail+rappelDrop(w.w-x2,w.w-x2));
+        }
       }
     }
     if (!wholeSample && ((exit && name!=='slackline') || (!exit && !act && rejoin>=1))) {

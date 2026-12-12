@@ -5,7 +5,7 @@ type Frame = {
   x: number; y: number; rot: number; face: number;
   pose: Pose; rope: boolean; rolling: boolean;
 };
-type Key = Frame & { at: number; motion?: 'run' | 'fall' };
+type Key = Frame & { at: number; motion?: 'run' };
 type Clip = readonly Key[];
 
 const pose = (p: Partial<Pose> = {}): Pose => ({
@@ -41,8 +41,8 @@ const trip = pose({
 const key = (at: number, x: number, y: number, p: Pose = rest, extra: Partial<Key> = {}): Key =>
   ({ at, x, y, pose:p, face:-1, rot:0, rope:false, rolling:false, ...extra });
 const grip = (at: number, x: number, y: number, p: Pose, rot = 0) => key(at,x,y,p,{rope:true,rot});
-const roll = (at: number, x: number, rot: number, y = 0, motion?: Key['motion']) =>
-  key(at,x,y,folded,{ face:1, rolling:true, rot, motion });
+const roll = (at: number, x: number, rot: number) =>
+  key(at,x,0,folded,{ face:1, rolling:true, rot });
 const run = (at: number, x: number, face = -1) => key(at,x,0,rest,{ face, motion:'run' });
 const landed = key(0,-16,0);
 const balanced = key(0,-77,0,rest,{face:1});
@@ -77,10 +77,10 @@ export const rappelClips = [
     [balanced, key(.18,-79,0,folded,{face:1}), roll(.37,-65,1.7), roll(.63,-35,4.7),
       roll(.80,-22,2*Math.PI), key(.97,-16,0,landing,{face:1,rot:2*Math.PI}),
       grip(1.11,-16,0,reaching), grip(1.47,23,-55,hanging), grip(2.23,23,-364,straight)],
-    // Sprint into a roll and tumble under the end of the line.
+    // Sprint into a roll and tumble down the ramp past the words.
     [balanced, key(.12,-77,0,landing,{face:1}), run(.51,-31,1),
       key(.64,-23,0,folded,{face:1}), roll(.79,-14,1.65),
-      roll(.99,32,3.6), roll(1.30,32,2*Math.PI,100,'fall')],
+      roll(.99,32,3.6), roll(1.42,76,2*Math.PI)],
     // Finish the roll on the line, salute, then jog off.
     [balanced, key(.12,-77,0,landing,{face:1}), run(.37,-52,1),
       key(.49,-48,0,folded,{face:1}), roll(.67,-39,1.8), roll(.86,-27,4.7),
@@ -88,8 +88,7 @@ export const rappelClips = [
       key(1.32,-17,0,rest,{face:0}),
       key(1.48,-17,0,pose({...rest, shL:.27, shR:1.11, elR:2.21, expression:'smile'}),{face:0}),
       key(1.75,-17,0,pose({...rest, shL:.27, shR:1.11, elR:2.21, expression:'smile'}),{face:0}),
-      key(1.91,-17,0,rest,{face:1}), run(2.23,0,1),
-      key(2.61,85,55,straight,{face:1,motion:'fall'})],
+      key(1.91,-17,0,rest,{face:1}), run(2.23,0,1), run(2.61,85,1)],
   ],
 ] satisfies readonly Clip[][];
 
@@ -109,7 +108,7 @@ export function rappelFrame(clip: Clip, time: number): Frame {
     const from = a.pose[key], to = b.pose[key];
     if (typeof from === 'number' && typeof to === 'number') Object.assign(blend,{[key]:mix(from,to,eased)});
   }
-  const x = mix(a.x,b.x,b.motion === 'fall' ? u : k);
+  const x = mix(a.x,b.x,k);
   const face = u < .5 ? a.face : b.face;
   if (b.motion === 'run') {
     const swing = Math.sin(x*Math.PI/14)*face;
@@ -121,7 +120,7 @@ export function rappelFrame(clip: Clip, time: number): Frame {
   // 360° and 0° are the same orientation. Take the short path after a roll.
   const turn = b.rolling || Math.abs(b.rot-a.rot)<=Math.PI ? b.rot : b.rot+2*Math.PI;
   return {
-    x, y:mix(a.y,b.y,b.motion === 'fall' ? u*u : k),
+    x, y:mix(a.y,b.y,k),
     rot:mix(a.rot,turn,k)%(2*Math.PI), face, pose:blend,
     rope:a.rope || b.rope, rolling:a.rolling || b.rolling,
   };
