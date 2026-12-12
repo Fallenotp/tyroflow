@@ -142,12 +142,12 @@ class _StepPanelState extends State<StepPanel> {
       final incoming = data.into(step.id);
       final outgoing = data.outOf(step.id);
       final kind = switch (step.kind) {
-        'frontend' => 'What people see',
-        'backend' => 'Work behind the scenes',
-        'database' => 'Stored information',
+        'frontend' => 'Front end',
+        'backend' => 'Back end',
+        'database' => 'Data',
         'cloud' => 'Online service',
-        'security' => 'Safety check',
-        _ => 'Outside step',
+        'security' => 'Safety',
+        _ => 'Outside',
       };
       return ListView(
         key: const ValueKey('details'),

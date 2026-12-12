@@ -531,7 +531,7 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
               ),
               labelBuilder: (context, connection, label, position, _) {
                 final line = connection.data;
-                if (line == null) return null;
+                if (line == null) return const SizedBox.shrink();
                 return Positioned(
                   left: position.left,
                   top: position.top,
@@ -689,17 +689,28 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
                                 ChartDirection.values.length],
                       ),
                     ),
-                    QuietButton(
+                    if (constraints.maxWidth >= 460)
+                      QuietButton(
                       id: 'zoom-out',
                       icon: Icons.remove,
                       onPressed: () => controller.zoomBy(-0.12),
                     ),
-                    QuietButton(
-                      id: 'zoom',
-                      icon: Icons.zoom_out_map,
-                      onPressed: () => controller.zoomTo(1),
+                    ValueListenableBuilder(
+                      valueListenable: controller.cameraViewportListenable,
+                      builder: (context, viewport, _) => TextButton(
+                        key: const ValueKey('zoom'),
+                        onPressed: () => controller.zoomTo(1),
+                        style: TextButton.styleFrom(
+                          foregroundColor: colors['muted'],
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          minimumSize: const Size(36, 36),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: Text('${(viewport.zoom * 100).round()}%'),
+                      ),
                     ),
-                    QuietButton(
+                    if (constraints.maxWidth >= 460)
+                      QuietButton(
                       id: 'zoom-in',
                       icon: Icons.add,
                       onPressed: () => controller.zoomBy(0.12),
