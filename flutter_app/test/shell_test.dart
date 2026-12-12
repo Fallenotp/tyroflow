@@ -17,6 +17,12 @@ void main() {
     expect(control('pane-canvas'), findsOneWidget);
     expect(control('pane-chat'), findsNothing);
     expect(tester.getTopLeft(control('shell-bar')).dy, greaterThan(750));
+    expect(control('steps-btn').hitTestable(), findsOneWidget);
+    await tester.tap(control('steps-btn'));
+    await tester.pumpAndSettle();
+    expect(find.text('Steps, in order'), findsOneWidget);
+    await tester.tap(control('steps-close'));
+    await tester.pumpAndSettle();
     for (final panel in ['chat', 'scratch', 'extra1', 'extra2', 'canvas']) {
       await tester.tap(control('btn-$panel'));
       await tester.pumpAndSettle();
@@ -31,27 +37,6 @@ void main() {
         findsOneWidget,
       );
     }
-  });
-
-  testWidgets('phone panels slide in unless the system reduces motion', (
-    tester,
-  ) async {
-    await openApp(tester, const Size(390, 844));
-    await tester.tap(control('btn-chat'));
-    await tester.pump();
-    expect(tester.getTopLeft(control('pane-chat')).dx, -18);
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(control('pane-chat')).dx, 0);
-
-    tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
-        const FakeAccessibilityFeatures(disableAnimations: true);
-    addTearDown(
-      tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(control('btn-canvas'));
-    await tester.pump();
-    expect(tester.getTopLeft(control('pane-canvas')).dx, 0);
   });
 
   testWidgets(

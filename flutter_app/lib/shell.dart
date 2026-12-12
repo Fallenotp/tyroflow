@@ -1,11 +1,23 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import 'appearance_panel.dart';
+import 'chart_data.dart';
+import 'chart_panel.dart';
+import 'chat.dart';
+import 'chat_panel.dart';
+import 'connection_panel.dart';
 import 'look.dart';
+import 'plan_panel.dart';
 import 'plans.dart';
 import 'record.dart';
+import 'reader_appearance.dart';
+import 'record_sync.dart';
+import 'settings_sheet.dart';
+import 'step_panel.dart';
 
 enum Panel {
   chat('chat', 'Chat', Icons.chat_bubble_outline),
@@ -22,8 +34,17 @@ enum Panel {
 }
 
 class TyroflowShell extends StatefulWidget {
-  const TyroflowShell({required this.changeTheme, super.key});
+  const TyroflowShell({
+    required this.changeTheme,
+    this.helperOrigin,
+    this.reader,
+    this.changeReader,
+    super.key,
+  });
   final ValueChanged<ThemeMode> changeTheme;
+  final Uri? helperOrigin;
+  final ValueNotifier<ReaderAppearance>? reader;
+  final ValueChanged<ReaderAppearance>? changeReader;
 
   @override
   State<TyroflowShell> createState() => _TyroflowShellState();
@@ -31,12 +52,13 @@ class TyroflowShell extends StatefulWidget {
 
 class _TyroflowShellState extends State<TyroflowShell> {
   final record = TyroflowRecord();
+  late ChatSession chat;
+  RecordSync? recordSync;
+  int helperAttempt = 0;
   final order = Panel.values.toList();
   final opened = <Panel>[Panel.chat, Panel.canvas];
   final draftNote = TextEditingController();
   Panel phoneTab = Panel.canvas;
-  bool panelChanged = false;
-  double phoneSlide = 18;
   Panel focus = Panel.canvas;
   Panel? naming;
   Panel? lastTapped;
@@ -45,10 +67,21 @@ class _TyroflowShellState extends State<TyroflowShell> {
   bool plansOpen = false;
   List<double>? sizes;
   List<Panel>? stepAside;
+  ChartStep? selectedStep;
+  String? chatStep;
+
+  @override
+  void initState() {
+    super.initState();
+    chat = ChatSession(record, HelperChat(widget.helperOrigin));
+    if (widget.helperOrigin != null) unawaited(_startInitialSync());
+  }
 
   @override
   void dispose() {
     draftNote.dispose();
+    recordSync?.dispose();
+    chat.dispose();
     record.dispose();
     super.dispose();
   }
@@ -64,9 +97,7 @@ class _TyroflowShellState extends State<TyroflowShell> {
 
   void tapTab(Panel panel, bool phone) {
     setState(() {
-      panelChanged = true;
       if (phone) {
-        phoneSlide = order.indexOf(panel) < order.indexOf(phoneTab) ? -18 : 18;
         phoneTab = panel;
         return;
       }
@@ -166,17 +197,24 @@ class _TyroflowShellState extends State<TyroflowShell> {
                 if (!visible.contains(Panel.chat))
                   Positioned(
                     left: 16,
-                    bottom: phone ? 80 : 16,
-                    child: FloatingActionButton(
-                      key: const ValueKey('talk-float'),
-                      heroTag: null,
-                      tooltip: 'Talk',
-                      elevation: 0,
-                      backgroundColor: colorsOf(context)['accent'],
-                      foregroundColor: Colors.white,
-                      shape: const CircleBorder(),
-                      onPressed: () => tapTab(Panel.chat, phone),
-                      child: const Icon(Icons.mic_none, size: 22),
+                    bottom:
+                        (phone ? 80.0 : 16.0) +
+                        (visible.contains(Panel.canvas) ? 64.0 : 0.0),
+                    child: ListenableBuilder(
+                      listenable: chat,
+                      builder: (context, _) => chat.ready
+                          ? FloatingActionButton(
+                              key: const ValueKey('talk-float'),
+                              heroTag: null,
+                              tooltip: 'Talk',
+                              elevation: 0,
+                              backgroundColor: colorsOf(context)['accent'],
+                              foregroundColor: Colors.white,
+                              shape: const CircleBorder(),
+                              onPressed: () => tapTab(Panel.chat, phone),
+                              child: const Icon(Icons.mic_none, size: 22),
+                            )
+                          : const SizedBox.shrink(),
                     ),
                   ),
                 if (plansOpen)
@@ -365,10 +403,7 @@ class _TyroflowShellState extends State<TyroflowShell> {
     );
     final icon = Icon(panel.icon, size: phone ? 20 : 16, color: color);
     final tab = AnimatedContainer(
-      duration: Duration(
-        milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 180,
-      ),
-      curve: Curves.easeInOut,
+      duration: const Duration(milliseconds: 180),
       height: phone ? 48 : 32,
       padding: EdgeInsets.symmetric(
         horizontal: phone
@@ -432,7 +467,13 @@ class _TyroflowShellState extends State<TyroflowShell> {
   }
 
   Widget _panes(List<Panel> visible, bool phone) {
-    if (phone) return _openingPane(visible.single, true, false, 0);
+    if (phone) {
+      final panel = visible.single;
+      return KeyedSubtree(
+        key: ValueKey(panel),
+        child: _pane(panel, true, false),
+      );
+    }
     return LayoutBuilder(
       builder: (context, box) {
         final available = box.maxWidth - (visible.length - 1) * 11;
@@ -451,33 +492,12 @@ class _TyroflowShellState extends State<TyroflowShell> {
               SizedBox(
                 key: ValueKey(visible[i]),
                 width: widths[i],
-                child: _openingPane(visible[i], false, visible.length > 1, i),
+                child: _pane(visible[i], false, visible.length > 1),
               ),
               if (i + 1 < visible.length)
                 _separator(i, widths, available, visible),
             ],
           ],
-        );
-      },
-    );
-  }
-
-  Widget _openingPane(Panel panel, bool phone, bool canClose, int index) {
-    final pane = _pane(panel, phone, canClose);
-    final disabled = MediaQuery.disableAnimationsOf(context);
-    final delay = math.min(index, 3) * 25;
-    final duration = 260 + delay;
-    return TweenAnimationBuilder<double>(
-      key: ValueKey(panel),
-      tween: Tween<double>(begin: panelChanged && !disabled ? 0 : 1, end: 1),
-      duration: Duration(milliseconds: disabled ? 0 : duration),
-      curve: Interval(delay / duration, 1, curve: Curves.easeInOut),
-      child: pane,
-      builder: (context, progress, child) {
-        final t = disabled ? 1.0 : progress;
-        return Transform.translate(
-          offset: Offset((phone ? phoneSlide : 18) * (1 - t), 0),
-          child: Opacity(opacity: 0.85 + 0.15 * t, child: child),
         );
       },
     );
@@ -530,6 +550,276 @@ class _TyroflowShellState extends State<TyroflowShell> {
     ),
   );
 
+  void _openStep(ChartStep step, bool phone) {
+    setState(() {
+      selectedStep = step;
+      if (phone) {
+        phoneTab = Panel.details;
+        return;
+      }
+      stepAside ??= List.of(opened);
+      opened
+        ..clear()
+        ..addAll([Panel.canvas, Panel.details]);
+      focus = Panel.details;
+      sizes = null;
+    });
+  }
+
+  void _showStepChat(ChartStep step, bool phone, [StepQuestion? prompt]) {
+    setState(() {
+      chatStep = step.id;
+      record.log('point', {'kind': 'box', 'id': step.id, 'label': step.name});
+      _showChat(phone);
+    });
+    if (prompt != null && chat.ready) {
+      unawaited(
+        chat.send(
+          prompt.message,
+          about: 'box:${step.id}',
+          writePage: prompt == StepQuestion.fullPage,
+          context:
+              'The person is pointing at "${step.name}" [id ${step.id}]. ${step.short}',
+        ),
+      );
+    }
+  }
+
+  void _showChat(bool phone) {
+    if (phone) {
+      phoneTab = Panel.chat;
+      return;
+    }
+    if (!opened.contains(Panel.chat)) opened.add(Panel.chat);
+    focus = Panel.chat;
+    sizes = null;
+    _limit();
+  }
+
+  void _askAboutWords(String selection, bool phone) => setState(() {
+    final text = String.fromCharCodes(selection.runes.take(400));
+    var hash = 0;
+    for (final unit in text.codeUnits) {
+      hash = (hash * 31 + unit) & 0xffffffff;
+    }
+    chatStep = null;
+    record.log('point', {
+      'kind': 'text',
+      'id': 't${hash.toRadixString(36)}',
+      'label': text,
+    });
+    _showChat(phone);
+  });
+
+  Future<void> _startInitialSync() async {
+    final initial = chat;
+    await initial.checkConnection();
+    if (!mounted || chat != initial || !initial.ready) return;
+    final helper = initial.helper;
+    final sync = RecordSync(
+      record: record,
+      read: helper.readRecord,
+      append: helper.appendRecord,
+    );
+    recordSync = sync;
+    await sync.start();
+  }
+
+  Future<String?> _connectHelper(Uri address, String passcode) async {
+    final attempt = ++helperAttempt;
+    final helper = HelperChat(address, passcode: passcode);
+    final session = ChatSession(record, helper);
+    await session.checkConnection();
+    if (!mounted || attempt != helperAttempt || !session.ready) {
+      session.dispose();
+      return 'Could not connect. Check the address and passcode.';
+    }
+
+    final nextSync = RecordSync(
+      record: record,
+      read: helper.readRecord,
+      append: helper.appendRecord,
+    );
+    final previous = chat;
+    recordSync?.dispose();
+    setState(() {
+      chat = session;
+      recordSync = nextSync;
+    });
+    previous.dispose();
+    await nextSync.start();
+    return nextSync.state == RecordSyncState.offline
+        ? 'Chat is connected. Your plans could not be shared yet.'
+        : null;
+  }
+
+  void _showSettings() {
+    final reader = widget.reader;
+    if (reader == null) return;
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierColor: Colors.black.withValues(alpha: .45),
+        builder: (_) => ValueListenableBuilder(
+          valueListenable: reader,
+          builder: (context, value, _) => SettingsSheet(
+            sections: [
+              SettingsSection(
+                'look',
+                'Look and text',
+                AppearancePanel(
+                  value: value,
+                  change: _saveReader,
+                  tour: () {
+                    Navigator.of(context).pop();
+                    unawaited(_showTour());
+                  },
+                ),
+              ),
+              SettingsSection(
+                'devices',
+                'Other devices',
+                ConnectionPanel(
+                  address: chat.helper.origin,
+                  connect: _connectHelper,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _saveReader(ReaderAppearance value) {
+    final change = widget.changeReader;
+    if (change == null) {
+      widget.reader?.value = value;
+    } else {
+      change(value);
+    }
+  }
+
+  void _skipTour() {
+    final reader = widget.reader;
+    if (reader != null) _saveReader(reader.value.copyWith(tourSeen: true));
+  }
+
+  Future<void> _showTour() async {
+    final reader = widget.reader;
+    if (reader == null) return;
+    _skipTour();
+    var index = 0;
+    const stops = [
+      (
+        'Talk here',
+        'Say your idea however it comes out. Your AI asks questions and draws the plan as you go.',
+      ),
+      (
+        'Your plan is drawn here',
+        'Each box is a step. Press one to read what it does. Press a line to see what one step hands to the next.',
+      ),
+      (
+        'What is on screen',
+        'The tabs open the chat, the scratch pad and the written plan.',
+      ),
+      (
+        'The broom',
+        'If the chart gets messy, this puts every step back in a neat, even order.',
+      ),
+      (
+        'How should it move?',
+        'Playful gives each step its own entrance. Calm keeps it simple.',
+      ),
+      (
+        'The box you type in',
+        'It can grow as a long message gets longer, or it can stay small.',
+      ),
+      (
+        'How the plan pages are named',
+        'Use plain names such as Rules and Jobs to do, or show the file names too.',
+      ),
+      (
+        'Everything can be changed later',
+        'You can take this tour again from Settings. Say your idea and watch it get drawn.',
+      ),
+    ];
+    await showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) {
+          final value = reader.value;
+          final (title, copy) = stops[index];
+          final choices = switch (index) {
+            4 => ('Playful', 'Calm', !value.playful),
+            5 => ('Grow as I type', 'Keep it small', value.smallComposer),
+            6 => ('Plain names', 'Show the file names too', value.paperDetails),
+            _ => null,
+          };
+          return AlertDialog(
+            key: const ValueKey('tour-pop'),
+            title: Text(title),
+            scrollable: true,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(copy),
+                if (choices case (final first, final second, final selected))
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final option in [false, true])
+                        ChoiceChip(
+                          label: Text(option ? second : first),
+                          selected: option == selected,
+                          onSelected: (_) => update(
+                            () => _saveReader(switch (index) {
+                              4 => value.copyWith(playful: !option),
+                              5 => value.copyWith(smallComposer: option),
+                              _ => value.copyWith(paperDetails: option),
+                            }),
+                          ),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+            actions: [
+              Text('${index + 1} of ${stops.length}'),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Close'),
+              ),
+              if (index > 0)
+                TextButton(
+                  onPressed: () => update(() => index--),
+                  child: const Text('Back'),
+                ),
+              FilledButton(
+                onPressed: index == stops.length - 1
+                    ? () => Navigator.of(context).pop()
+                    : () => update(() => index++),
+                child: Text(index == stops.length - 1 ? 'Done' : 'Next'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _readerPanel(Panel panel, Widget child) {
+    final reader = widget.reader;
+    if (reader == null || panel == Panel.canvas) return child;
+    return ValueListenableBuilder(
+      valueListenable: reader,
+      child: child,
+      builder: (_, value, body) =>
+          ReaderAppearanceView(value: value, child: body!),
+    );
+  }
+
   Widget _pane(Panel panel, bool phone, bool canClose) => Listener(
     onPointerDown: (_) {
       if (!phone && focus != panel) setState(() => focus = panel);
@@ -538,23 +828,39 @@ class _TyroflowShellState extends State<TyroflowShell> {
       key: ValueKey('pane-${panel.id}'),
       fit: StackFit.expand,
       children: [
-        switch (panel) {
+        _readerPanel(panel, switch (panel) {
           Panel.scratch => _scratch(),
-          Panel.chat => const Align(
-            alignment: Alignment.topLeft,
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                'Whole plan',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-            ),
+          Panel.chat => ChatPanel(
+            key: ValueKey((record.current, chat)),
+            session: chat,
+            stepId: chatStep,
+            settings: widget.reader == null ? null : _showSettings,
+            showTour: widget.reader == null ? null : _showTour,
+            skipTour: widget.reader == null ? null : _skipTour,
+            whole: () => setState(() {
+              chatStep = null;
+              record.log('point', {'id': null});
+            }),
           ),
-          Panel.details => const Center(
-            child: Text('Pick a step or a line on the chart.'),
+          Panel.canvas => ChartPanel(
+            key: ValueKey(record.current),
+            record: record,
+            openStep: (step) => _openStep(step, phone),
           ),
-          _ => const SizedBox.expand(),
-        },
+          Panel.plan => PlanPanel(
+            key: ValueKey(record.current),
+            record: record,
+            askAbout: (selection) => _askAboutWords(selection, phone),
+          ),
+          Panel.details => StepPanel(
+            key: ValueKey('${record.current}-${selectedStep?.id}'),
+            record: record,
+            stepId: selectedStep?.id,
+            close: () => tapTab(phone ? Panel.canvas : Panel.details, phone),
+            chat: (step) => _showStepChat(step, phone),
+            ask: (step, prompt) => _showStepChat(step, phone, prompt),
+          ),
+        }),
         if (canClose)
           Positioned(
             top: 5,

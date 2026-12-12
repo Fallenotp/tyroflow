@@ -1,19 +1,61 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'generated/palette.dart';
+import 'helper_origin.dart';
+import 'reader_appearance.dart';
+import 'reader_preferences.dart';
 import 'shell.dart';
 
 void main() => runApp(const TyroflowApp());
 
 class TyroflowApp extends StatefulWidget {
-  const TyroflowApp({super.key});
+  const TyroflowApp({this.readerPreferences, super.key});
+
+  final ReaderPreferences? readerPreferences;
 
   @override
   State<TyroflowApp> createState() => _TyroflowAppState();
 }
 
 class _TyroflowAppState extends State<TyroflowApp> {
-  ThemeMode theme = ThemeMode.system;
+  final reader = ValueNotifier(const ReaderAppearance());
+  late final preferences = widget.readerPreferences ?? ReaderPreferences();
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_restoreReader());
+  }
+
+  Future<void> _restoreReader() async {
+    final defaultValue = reader.value;
+    final saved = await preferences.load();
+    if (mounted && identical(reader.value, defaultValue)) reader.value = saved;
+  }
+
+  void _updateReader(ReaderAppearance next) {
+    reader.value = next;
+    unawaited(preferences.save(next));
+  }
+
+  @override
+  void dispose() {
+    reader.dispose();
+    super.dispose();
+  }
+
+  Uri? get helperOrigin {
+    const configured = String.fromEnvironment('TYROFLOW_HELPER_URL');
+    if (configured.isNotEmpty) return helperOriginOf(configured);
+    if (!kIsWeb ||
+        !Uri.base.hasAuthority ||
+        !const {'http', 'https'}.contains(Uri.base.scheme))
+      return null;
+    return helperOriginOf(Uri.base.origin);
+  }
 
   ThemeData appearance(Brightness brightness, Map<String, Color> colors) {
     final base = ThemeData(
@@ -44,12 +86,33 @@ class _TyroflowAppState extends State<TyroflowApp> {
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Tyroflow',
-    debugShowCheckedModeBanner: false,
-    themeMode: theme,
-    theme: appearance(Brightness.light, lightColors),
-    darkTheme: appearance(Brightness.dark, darkColors),
-    home: TyroflowShell(changeTheme: (next) => setState(() => theme = next)),
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: reader,
+    builder: (context, value, _) => MaterialApp(
+      title: 'Tyroflow',
+      debugShowCheckedModeBanner: false,
+      themeMode: ThemeMode.values.byName(value.theme.name),
+      theme: appearance(Brightness.light, lightColors),
+      darkTheme: appearance(Brightness.dark, darkColors),
+      builder: (context, child) {
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(
+            disableAnimations: media.disableAnimations || !value.playful,
+          ),
+          child: child!,
+        );
+      },
+      home: TyroflowShell(
+        changeTheme: (next) => _updateReader(
+          reader.value.copyWith(
+            theme: AppearanceTheme.values.byName(next.name),
+          ),
+        ),
+        reader: reader,
+        changeReader: _updateReader,
+        helperOrigin: helperOrigin,
+      ),
+    ),
   );
 }
