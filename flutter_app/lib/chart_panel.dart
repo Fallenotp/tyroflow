@@ -169,7 +169,7 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
         .reduce((a, b) => a.expandToInclude(b));
     if (narrow == true) {
       final zoom = math.min(
-        1.25,
+        1.0,
         view.width / math.max(325, bounds.width + 150),
       );
       controller.setViewport(
@@ -658,6 +658,7 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
                 labelTheme: LabelTheme(
                   textStyle: TextStyle(
                     color: colors['muted'],
+                    fontFamily: 'Nunito',
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
@@ -669,29 +670,46 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
                   ),
                 ),
               ),
-              labelBuilder: (context, connection, label, _, _) {
+              labelBuilder: (context, connection, label, rect, _) {
                 final line = connection.data;
                 if (line == null) return const SizedBox.shrink();
-                return Material(
-                  color: colors['chip'],
-                  borderRadius: BorderRadius.circular(99),
-                  child: InkWell(
-                    key: ValueKey('line-${line.id}'),
+                final from = controller.nodes[line.from];
+                final to = controller.nodes[line.to];
+                var offset = Offset.zero;
+                if (from != null &&
+                    to != null &&
+                    (line.fromSide == 'top' || line.fromSide == 'bottom') &&
+                    (line.toSide == 'top' || line.toSide == 'bottom')) {
+                  final start =
+                      from.visualPosition.value.dx + from.size.value.width / 2;
+                  final end =
+                      to.visualPosition.value.dx + to.size.value.width / 2;
+                  if ((start - end).abs() < 1)
+                    offset = Offset(start - rect.center.dx, 0);
+                }
+                return Transform.translate(
+                  offset: offset,
+                  child: Material(
+                    color: colors['chip'],
                     borderRadius: BorderRadius.circular(99),
-                    onTap: () => _readLine(line, data),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 11,
-                        vertical: 4,
-                      ),
-                      child: Text(
-                        label.text,
-                        style: TextStyle(
-                          color: line.label.isEmpty
-                              ? colors['accent']
-                              : _lineColor(line.role) ?? colors['muted'],
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                    child: InkWell(
+                      key: ValueKey('line-${line.id}'),
+                      borderRadius: BorderRadius.circular(99),
+                      onTap: () => _readLine(line, data),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 4,
+                        ),
+                        child: Text(
+                          label.text,
+                          style: TextStyle(
+                            color: line.label.isEmpty
+                                ? colors['accent']
+                                : _lineColor(line.role) ?? colors['muted'],
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
@@ -1038,13 +1056,27 @@ class _StepCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = colorsOf(context);
     final stroke = colors['${step.kind}-stroke'] ?? colors['external-stroke']!;
-    final icon = switch (step.kind) {
+    final icon = switch (step.fields['icon'] ?? step.kind) {
+      'person' => Icons.person_outline,
+      'clock' => Icons.schedule,
+      'flag' => Icons.flag_outlined,
+      'start' || 'active' => Icons.play_arrow_outlined,
+      'waiting' => Icons.hourglass_empty,
+      'decision' => Icons.call_split,
+      'success' => Icons.check_circle_outline,
+      'failure' => Icons.highlight_off,
+      'stop' => Icons.stop_circle_outlined,
+      'calendar' => Icons.calendar_today_outlined,
+      'briefcase' => Icons.work_outline,
+      'moon' => Icons.nightlight_round,
       'frontend' => Icons.monitor_outlined,
       'backend' => Icons.dns_outlined,
       'database' => Icons.storage_outlined,
       'cloud' => Icons.cloud_outlined,
       'security' => Icons.shield_outlined,
-      _ => Icons.inventory_2_outlined,
+      'messagebus' => Icons.share_outlined,
+      'external' => Icons.open_in_new,
+      _ => Icons.circle_outlined,
     };
     return Container(
       key: ValueKey('box-${step.name}'),

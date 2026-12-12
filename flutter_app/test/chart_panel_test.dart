@@ -24,7 +24,10 @@ void main() {
 
     expect(widget('box-Your idea'), findsOneWidget);
     expect(widget('box-Working app'), findsOneWidget);
-    expect(widget('mark-Your idea'), findsOneWidget);
+    expect(
+      tester.widget<Icon>(widget('mark-Your idea')).icon,
+      Icons.person_outline,
+    );
     expect(widget('chart-lanes'), findsOneWidget);
     final idea = tester.getRect(widget('box-Your idea'));
     final handoff = tester.getRect(widget('line-idea_to_questions'));
@@ -109,6 +112,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
     final narrowChart = tester.getRect(widget('chart'));
+    final idea = tester.getRect(widget('box-Your idea'));
+    final handoff = tester.getRect(widget('line-idea_to_questions'));
+    expect(handoff.center.dx, closeTo(idea.center.dx, 4));
     for (final step in ['Your idea', 'Working app']) {
       final box = tester.getRect(widget('box-$step'));
       expect(box.left, greaterThanOrEqualTo(narrowChart.left));

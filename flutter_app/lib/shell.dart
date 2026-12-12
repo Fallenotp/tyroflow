@@ -200,16 +200,21 @@ class _TyroflowShellState extends State<TyroflowShell> {
                     bottom:
                         (phone ? 80.0 : 16.0) +
                         (visible.contains(Panel.canvas) ? 64.0 : 0.0),
-                    child: FloatingActionButton(
-                      key: const ValueKey('talk-float'),
-                      heroTag: null,
-                      tooltip: 'Talk',
-                      elevation: 0,
-                      backgroundColor: colorsOf(context)['accent'],
-                      foregroundColor: Colors.white,
-                      shape: const CircleBorder(),
-                      onPressed: () => tapTab(Panel.chat, phone),
-                      child: const Icon(Icons.mic_none, size: 22),
+                    child: ListenableBuilder(
+                      listenable: chat,
+                      builder: (context, _) => chat.ready
+                          ? FloatingActionButton(
+                              key: const ValueKey('talk-float'),
+                              heroTag: null,
+                              tooltip: 'Talk',
+                              elevation: 0,
+                              backgroundColor: colorsOf(context)['accent'],
+                              foregroundColor: Colors.white,
+                              shape: const CircleBorder(),
+                              onPressed: () => tapTab(Panel.chat, phone),
+                              child: const Icon(Icons.mic_none, size: 22),
+                            )
+                          : const SizedBox.shrink(),
                     ),
                   ),
                 if (plansOpen)
