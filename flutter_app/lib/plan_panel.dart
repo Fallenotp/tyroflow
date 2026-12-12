@@ -103,19 +103,16 @@ class _PlanPanelState extends State<PlanPanel> {
       final toolbar = [
         _PlanButton(
           id: 'plan-simple',
-          icon: Icons.short_text,
           label: short ? 'Short version' : 'Full version',
           press: () => setState(() => short = !short),
         ),
         _PlanButton(
           id: 'plan-copy',
-          icon: Icons.copy_outlined,
           label: copied ? 'Copied' : 'Copy the plan',
           press: () => _copy(content),
         ),
         _PlanButton(
           id: 'plan-save',
-          icon: Icons.download_outlined,
           label: 'Save as a file',
           press: () => _save(name, content),
         ),
@@ -299,13 +296,11 @@ class _PlanPanelState extends State<PlanPanel> {
 class _PlanButton extends StatelessWidget {
   const _PlanButton({
     required this.id,
-    required this.icon,
     required this.label,
     required this.press,
   });
 
   final String id;
-  final IconData icon;
   final String label;
   final VoidCallback press;
 
@@ -329,18 +324,10 @@ class _PlanButton extends StatelessWidget {
             vertical: 5,
           ),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (!compact) ...[Icon(icon, size: 14), const SizedBox(width: 6)],
-            Flexible(
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: colors['text'], fontSize: 13),
-              ),
-            ),
-          ],
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(color: colors['text'], fontSize: 13),
         ),
       );
     },
