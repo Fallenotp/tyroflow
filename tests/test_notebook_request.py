@@ -16,6 +16,8 @@ if request == 'Make me a report on cache invalidation.':
     reply = 'NOTEBOOK: {"concept":"cache invalidation","format":"report"}'
 elif request == 'Make me a quiz on cache invalidation.':
     reply = 'NOTEBOOK: {"concept":"cache invalidation","format":"quiz"}'
+elif request == 'Make me a podcast on cache invalidation.':
+    reply = 'NOTEBOOK: {"concept":"cache invalidation","format":"podcast"}'
 else:
     reply = 'That is a chat question.'
 print(json.dumps({"type":"result", "result":reply}))
@@ -34,6 +36,10 @@ if args[:2] == ['generate', 'report']:
     print(json.dumps({'task_id':'report-123', 'status':'completed'}))
 elif args[:2] == ['download', 'report']:
     Path(args[-1]).write_text('Cache invalidation keeps old information from sticking around.')
+elif args[:2] == ['generate', 'audio'] and args[args.index('--format') + 1] == 'deep-dive':
+    print(json.dumps({'task_id':'podcast-456', 'status':'completed'}))
+elif args[:2] == ['download', 'audio'] and args[args.index('--artifact') + 1] == 'podcast-456':
+    Path(args[-1]).write_bytes(b'fixture audio')
 else:
     raise SystemExit(1)
 """
@@ -130,13 +136,20 @@ def main() -> None:
                 send(page, "Make me a quiz on cache invalidation.")
                 expect(t("msg-problem").last).to_contain_text("could not make")
                 expect(t("chat-input")).to_be_enabled()
-                assert not errors, errors
                 print("PASS a generation failure returns control to the chat")
+                send(page, "Make me a podcast on cache invalidation.")
+                expect(result).to_contain_text("Notebook two-person podcast")
+                player = result.locator("audio")
+                expect(player).to_be_visible()
+                audio = page.request.get(url + player.get_attribute("src"))
+                assert audio.ok and audio.body() == b"fixture audio"
+                assert not errors, errors
+                print("PASS the podcast arrives in chat with an audio player")
             finally:
                 browser.close()
                 server.terminate()
                 server.wait()
-    print("7/7 passed")
+    print("8/8 passed")
 
 
 if __name__ == "__main__":

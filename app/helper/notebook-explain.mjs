@@ -88,7 +88,8 @@ export async function explainInNotebook({ concept, format, planName, id, data, r
   try {
     const file = join(temp, `result.${spec.file}`);
     const asMarkdown = format === 'quiz' || format === 'flashcards' ? ['--format', 'markdown'] : [];
-    const downloaded = await run(['download', format, ...notebook, '--artifact', task.task_id, ...asMarkdown, file], 180000);
+    const download = format === 'podcast' ? 'audio' : format;
+    const downloaded = await run(['download', download, ...notebook, '--artifact', task.task_id, ...asMarkdown, file], 180000);
     if (downloaded.code !== 0) return failed('Your notebook made this, but Tyroflow could not open it.');
     const size = (await stat(file)).size;
     if (!size || size > 128 * 1024 * 1024) return failed('Your notebook made this, but Tyroflow could not open it.');
