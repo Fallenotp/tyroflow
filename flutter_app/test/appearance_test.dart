@@ -33,6 +33,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(byId('set-playful')).value, false);
 
+    await tester.ensureVisible(byId('set-acts'));
+    await tester.tap(byId('set-acts'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(byId('set-acts')).value, false);
+
     final slider = byId('text-size');
     await tester.ensureVisible(slider);
     await tester.drag(slider, const Offset(85, 0));

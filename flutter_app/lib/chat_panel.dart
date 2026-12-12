@@ -546,7 +546,8 @@ class _ChatPanelState extends State<ChatPanel> {
                           ),
                       ],
                     ),
-                  if (museMessage != null)
+                  if (museMessage != null &&
+                      ReaderAppearanceView.of(context).showMuse)
                     MusePeek(
                       muse: ReaderAppearanceView.museOf(context),
                       anchors: _museAnchors,
@@ -564,101 +565,100 @@ class _ChatPanelState extends State<ChatPanel> {
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
-            child: AnimatedSize(
-              alignment: Alignment.bottomCenter,
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 300),
-              curve: const Cubic(.2, .8, .2, 1),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final input = TextField(
-                    key: const ValueKey('chat-input'),
-                    controller: draft,
-                    onChanged: (value) {
-                      if (value.isEmpty) dictated = false;
-                    },
-                    enabled: enabled,
-                    minLines: 1,
-                    maxLines: ReaderAppearanceView.of(context).smallComposer
-                        ? 1
-                        : 6,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => _send(data, step, quote, about),
-                    decoration: InputDecoration(
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(23),
-                        borderSide: BorderSide.none,
-                      ),
-                      filled: true,
-                      fillColor: palette['chip'],
-                      hintText: session.ready ? 'Type here' : 'Not connected',
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 11,
-                      ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final input = TextField(
+                  key: const ValueKey('chat-input'),
+                  controller: draft,
+                  onChanged: (value) {
+                    if (value.isEmpty) dictated = false;
+                  },
+                  enabled: enabled,
+                  minLines: 1,
+                  maxLines: ReaderAppearanceView.of(context).smallComposer
+                      ? 1
+                      : 6,
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: (_) => _send(data, step, quote, about),
+                  decoration: InputDecoration(
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(23),
+                      borderSide: BorderSide.none,
                     ),
-                  );
-                  final settings = widget.settings == null
-                      ? null
-                      : QuietButton(
-                          id: 'chat-settings-toggle',
-                          label: 'Settings',
-                          icon: Icons.tune,
-                          size: 44,
-                          onPressed: widget.settings,
-                        );
-                  final controls = [
-                    if (session.canDictate) ...[
-                      QuietButton(
-                        id: 'chat-mic',
-                        label: listening
-                            ? 'Stop listening'
-                            : 'Talk instead of typing',
+                    filled: true,
+                    fillColor: palette['chip'],
+                    hintText: session.ready ? 'Type here' : 'Not connected',
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 11,
+                    ),
+                  ),
+                );
+                final settings = widget.settings == null
+                    ? null
+                    : QuietButton(
+                        id: 'chat-settings-toggle',
+                        label: 'Settings',
+                        icon: Icons.tune,
                         size: 44,
-                        icon: listening ? Icons.mic : Icons.mic_none,
-                        onPressed: voiceBusy || session.busy
-                            ? null
-                            : () => _dictate(about),
-                      ),
-                      const SizedBox(width: 6),
-                    ],
-                    IconButton.filled(
-                      key: const ValueKey('chat-send'),
-                      tooltip: 'Send',
-                      onPressed: enabled && draft.text.trim().isNotEmpty
-                          ? () => _send(data, step, quote, about)
-                          : null,
-                      icon: const Icon(Icons.arrow_upward, size: 18),
+                        onPressed: widget.settings,
+                      );
+                final controls = [
+                  if (session.canDictate) ...[
+                    QuietButton(
+                      id: 'chat-mic',
+                      label: listening
+                          ? 'Stop listening'
+                          : 'Talk instead of typing',
+                      size: 44,
+                      icon: listening ? Icons.mic : Icons.mic_none,
+                      onPressed: voiceBusy || session.busy
+                          ? null
+                          : () => _dictate(about),
                     ),
-                  ];
-                  if (constraints.maxWidth < 360) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        input,
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            if (settings != null) settings,
-                            const Spacer(),
-                            ...controls,
-                          ],
-                        ),
-                      ],
-                    );
-                  }
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      if (settings != null) settings,
-                      Expanded(child: input),
-                      const SizedBox(width: 6),
-                      ...controls,
-                    ],
-                  );
-                },
-              ),
+                    const SizedBox(width: 6),
+                  ],
+                  IconButton.filled(
+                    key: const ValueKey('chat-send'),
+                    tooltip: 'Send',
+                    onPressed: enabled && draft.text.trim().isNotEmpty
+                        ? () => _send(data, step, quote, about)
+                        : null,
+                    icon: const Icon(Icons.arrow_upward, size: 18),
+                  ),
+                ];
+                final composer = constraints.maxWidth < 360
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          input,
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              if (settings != null) settings,
+                              const Spacer(),
+                              ...controls,
+                            ],
+                          ),
+                        ],
+                      )
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          if (settings != null) settings,
+                          Expanded(child: input),
+                          const SizedBox(width: 6),
+                          ...controls,
+                        ],
+                      );
+                if (MediaQuery.disableAnimationsOf(context)) return composer;
+                return AnimatedSize(
+                  alignment: Alignment.bottomCenter,
+                  duration: const Duration(milliseconds: 300),
+                  curve: const Cubic(.2, .8, .2, 1),
+                  child: composer,
+                );
+              },
             ),
           ),
         ],

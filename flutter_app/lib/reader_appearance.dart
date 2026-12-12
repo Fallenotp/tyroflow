@@ -38,6 +38,7 @@ class ReaderAppearance {
     this.font = ReaderFont.round,
     this.spacing = ReaderSpacing.normal,
     this.playful = true,
+    this.showMuse = true,
     this.muse = 'Round',
     this.tourSeen = false,
     this.smallComposer = false,
@@ -62,6 +63,7 @@ class ReaderAppearance {
         orElse: () => ReaderSpacing.normal,
       ),
       playful: playful is bool ? playful : true,
+      showMuse: saved['showMuse'] != false,
       muse: muse is String && approvedMuses.contains(muse) ? muse : 'Round',
       tourSeen: saved['tourSeen'] == true,
       smallComposer: saved['smallComposer'] == true,
@@ -74,6 +76,7 @@ class ReaderAppearance {
   final ReaderFont font;
   final ReaderSpacing spacing;
   final bool playful;
+  final bool showMuse;
   final String muse;
   final bool tourSeen;
   final bool smallComposer;
@@ -85,6 +88,7 @@ class ReaderAppearance {
     ReaderFont? font,
     ReaderSpacing? spacing,
     bool? playful,
+    bool? showMuse,
     String? muse,
     bool? tourSeen,
     bool? smallComposer,
@@ -95,6 +99,7 @@ class ReaderAppearance {
     font: font ?? this.font,
     spacing: spacing ?? this.spacing,
     playful: playful ?? this.playful,
+    showMuse: showMuse ?? this.showMuse,
     muse: muse ?? this.muse,
     tourSeen: tourSeen ?? this.tourSeen,
     smallComposer: smallComposer ?? this.smallComposer,
@@ -107,6 +112,7 @@ class ReaderAppearance {
     'font': font.name,
     'spacing': spacing.value,
     'playful': playful,
+    if (!showMuse) 'showMuse': false,
     'muse': muse,
     if (tourSeen) 'tourSeen': true,
     if (smallComposer) 'smallComposer': true,

@@ -904,7 +904,7 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
                   children: [
                     for (final child in previous)
                       ExcludeSemantics(child: IgnorePointer(child: child)),
-                    if (current != null) current,
+                    ?current,
                   ],
                 ),
                 child: showSteps

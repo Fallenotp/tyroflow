@@ -47,6 +47,31 @@ class AppearancePanel extends StatelessWidget {
           onChanged: (next) => change(value.copyWith(playful: next)),
         ),
         const Divider(),
+        SwitchListTile(
+          key: const ValueKey('set-acts'),
+          title: const Text('Show a muse during longer waits'),
+          contentPadding: EdgeInsets.zero,
+          value: value.showMuse,
+          onChanged: (next) => change(value.copyWith(showMuse: next)),
+        ),
+        const Divider(),
+        Row(
+          children: [
+            const Expanded(child: Text('Pick your muse')),
+            DropdownButton<String>(
+              key: const ValueKey('muse-choice'),
+              value: value.muse,
+              items: [
+                for (final muse in approvedMuses)
+                  DropdownMenuItem(value: muse, child: Text(muse)),
+              ],
+              onChanged: (muse) {
+                if (muse != null) change(value.copyWith(muse: muse));
+              },
+            ),
+          ],
+        ),
+        const Divider(),
         if (tour != null) ...[
           Row(
             children: [
@@ -71,23 +96,6 @@ class AppearancePanel extends StatelessWidget {
           ),
           const Divider(),
         ],
-        Row(
-          children: [
-            const Expanded(child: Text('Pick your muse')),
-            DropdownButton<String>(
-              key: const ValueKey('muse-choice'),
-              value: value.muse,
-              items: [
-                for (final muse in approvedMuses)
-                  DropdownMenuItem(value: muse, child: Text(muse)),
-              ],
-              onChanged: (muse) {
-                if (muse != null) change(value.copyWith(muse: muse));
-              },
-            ),
-          ],
-        ),
-        const Divider(),
         _row(
           'Theme',
           SegmentedButton<AppearanceTheme>(
