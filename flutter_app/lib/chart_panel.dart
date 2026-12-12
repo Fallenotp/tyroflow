@@ -553,6 +553,18 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
               controller: controller,
               theme: theme.copyWith(
                 backgroundColor: colors['panel'],
+                gridTheme: theme.gridTheme.copyWith(
+                  color: colors['muted']!.withValues(alpha: .16),
+                  size: 14,
+                  minScreenSpacing: 12,
+                  thickness: .65,
+                ),
+                nodeTheme: theme.nodeTheme.copyWith(
+                  backgroundColor: Colors.transparent,
+                  borderColor: Colors.transparent,
+                  borderWidth: 0,
+                  borderRadius: BorderRadius.circular(14),
+                ),
                 labelTheme: LabelTheme(
                   textStyle: TextStyle(
                     color: colors['muted'],

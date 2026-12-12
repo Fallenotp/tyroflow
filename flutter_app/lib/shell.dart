@@ -197,7 +197,8 @@ class _TyroflowShellState extends State<TyroflowShell> {
                 if (!visible.contains(Panel.chat))
                   Positioned(
                     left: 16,
-                    bottom: phone ? 80 : 16,
+                    bottom: (phone ? 80.0 : 16.0) +
+                        (visible.contains(Panel.canvas) ? 64.0 : 0.0),
                     child: FloatingActionButton(
                       key: const ValueKey('talk-float'),
                       heroTag: null,
