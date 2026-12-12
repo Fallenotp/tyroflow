@@ -98,7 +98,8 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
                       id: '${output ? 'out' : 'in'}-${entry.key}',
                       name: output ? 'Out' : 'In',
                       position: entry.value,
-                      offset: entry.value == PortPosition.left ||
+                      offset:
+                          entry.value == PortPosition.left ||
                               entry.value == PortPosition.right
                           ? const Offset(0, stepHeight / 2)
                           : Offset(step.width / 2, 0),
@@ -155,8 +156,46 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
       });
     }
     resizeFit = Timer(const Duration(milliseconds: 150), () {
-      if (chart?.steps.isNotEmpty == true) controller.fitToView();
+      if (chart?.steps.isNotEmpty == true) _fitChart();
     });
+  }
+
+  void _fitChart() {
+    final view = chartKey.currentContext?.size;
+    final nodes = controller.nodes.values;
+    if (view == null || view.isEmpty || nodes.isEmpty) return;
+    final bounds = nodes
+        .map((node) => node.position.value & node.size.value)
+        .reduce((a, b) => a.expandToInclude(b));
+    if (narrow == true) {
+      final zoom = math.min(
+        1.25,
+        view.width / math.max(325, bounds.width + 150),
+      );
+      controller.setViewport(
+        GraphViewport(
+          x: view.width / 2 - bounds.center.dx * zoom,
+          y: (44 - bounds.top) * zoom,
+          zoom: zoom,
+        ),
+      );
+      return;
+    }
+    final pad = math.min(90.0, view.width * .07);
+    final zoom = math.min(
+      1.25,
+      math.min(
+        view.width / (bounds.width + 2 * pad),
+        view.height / (bounds.height + 2 * pad + 70),
+      ),
+    );
+    controller.setViewport(
+      GraphViewport(
+        x: view.width / 2 - bounds.center.dx * zoom,
+        y: view.height / 2 - (bounds.center.dy + 5) * zoom,
+        zoom: zoom,
+      ),
+    );
   }
 
   void _op(Fields op) => widget.record.log('chart.op', {'op': op});
@@ -184,7 +223,7 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
     motion = null;
     if (MediaQuery.disableAnimationsOf(context)) {
       _move(next);
-      controller.fitToView();
+      _fitChart();
       return;
     }
     final animation = AnimationController(
@@ -210,7 +249,7 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
     animation.forward().whenCompleteOrCancel(() {
       if (!mounted || motion != animation || !animation.isCompleted) return;
       _move(next);
-      controller.fitToView();
+      _fitChart();
     });
   }
 
@@ -427,103 +466,156 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
 
   void _closeSteps() {
     setState(() => showSteps = false);
-    controller.fitToView();
+    _fitChart();
   }
 
-  Widget _steps(ChartData data, double width, Map<String, Color> colors) {
+  Widget _steps(ChartData data, Map<String, Color> colors) {
     final ordered = data.tidyPositions().keys.map((id) => data.steps[id]!);
-    return Positioned(
-      top: 0,
-      bottom: 0,
-      left: 0,
-      width: math.min(320, width * .86),
-      child: Material(
-        key: const ValueKey('steplist'),
-        color: colors['chip'],
-        borderRadius: const BorderRadius.horizontal(right: Radius.circular(20)),
-        clipBehavior: Clip.antiAlias,
-        elevation: 6,
-        child: Column(
-          children: [
-            ListTile(
-              title: const Text(
-                'Steps, in order',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-              trailing: QuietButton(
-                id: 'steps-close',
-                icon: Icons.close,
-                label: 'Hide the list',
-                onPressed: _closeSteps,
-              ),
+    return Material(
+      key: const ValueKey('steplist'),
+      color: colors['chip'],
+      borderRadius: const BorderRadius.horizontal(right: Radius.circular(20)),
+      clipBehavior: Clip.antiAlias,
+      elevation: 6,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 18, 10),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Steps, in order',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                QuietButton(
+                  id: 'steps-close',
+                  icon: Icons.close,
+                  label: 'Hide the list',
+                  onPressed: _closeSteps,
+                ),
+              ],
             ),
-            if (data.steps.isEmpty) const Text('No steps yet.'),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 68),
-                children: [
-                  for (final (index, step) in ordered.indexed) ...[
-                    ListTile(
-                      key: ValueKey('steprow-${step.name}'),
-                      leading: CircleAvatar(
-                        backgroundColor: colors['${step.kind}-fill'],
-                        child: Text(
-                          step.fields['status'] == 'done'
-                              ? '✓'
-                              : '${index + 1}',
-                        ),
+          ),
+          if (data.steps.isEmpty) const Text('No steps yet.'),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 68),
+              children: [
+                for (final (index, step) in ordered.indexed) ...[
+                  InkWell(
+                    key: ValueKey('steprow-${step.name}'),
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () {
+                      controller.centerOnNode(step.id);
+                      widget.record.log('point', {
+                        'kind': 'box',
+                        'id': step.id,
+                        'label': step.name,
+                      });
+                      setState(
+                        () => expandedStep = expandedStep == step.id
+                            ? null
+                            : step.id,
+                      );
+                    },
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 52),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
                       ),
-                      title: Text(step.name),
-                      subtitle: step.short.isEmpty ? null : Text(step.short),
-                      trailing: Icon(
-                        expandedStep == step.id
-                            ? Icons.expand_less
-                            : Icons.expand_more,
+                      decoration: BoxDecoration(
+                        color: expandedStep == step.id
+                            ? colors['text']!.withValues(alpha: .06)
+                            : null,
+                        borderRadius: BorderRadius.circular(14),
                       ),
-                      onTap: () {
-                        controller.centerOnNode(step.id);
-                        widget.record.log('point', {
-                          'kind': 'box',
-                          'id': step.id,
-                          'label': step.name,
-                        });
-                        setState(
-                          () => expandedStep = expandedStep == step.id
-                              ? null
-                              : step.id,
-                        );
-                      },
-                    ),
-                    if (expandedStep == step.id)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              (step.fields['about'] ??
-                                          step.fields['explanation'])
-                                      as String? ??
-                                  'Nothing written about this step yet.',
-                            ),
-                            TextButton.icon(
-                              key: ValueKey('stepdetails-${step.name}'),
-                              onPressed: () => widget.openStep(step),
-                              icon: const Icon(
-                                Icons.menu_book_outlined,
-                                size: 16,
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 14,
+                            backgroundColor: colors['${step.kind}-fill'],
+                            foregroundColor: colors['text'],
+                            child: Text(
+                              step.fields['status'] == 'done'
+                                  ? '✓'
+                                  : '${index + 1}',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
                               ),
-                              label: const Text('Open its details'),
                             ),
-                          ],
-                        ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  step.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                if (step.short.isNotEmpty)
+                                  Text(
+                                    step.short,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: colors['muted'],
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Icon(
+                            expandedStep == step.id
+                                ? Icons.expand_less
+                                : Icons.expand_more,
+                            size: 18,
+                            color: colors['muted'],
+                          ),
+                        ],
                       ),
-                  ],
+                    ),
+                  ),
+                  if (expandedStep == step.id)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            (step.fields['about'] ?? step.fields['explanation'])
+                                    as String? ??
+                                'Nothing written about this step yet.',
+                          ),
+                          TextButton.icon(
+                            key: ValueKey('stepdetails-${step.name}'),
+                            onPressed: () => widget.openStep(step),
+                            icon: const Icon(
+                              Icons.menu_book_outlined,
+                              size: 16,
+                            ),
+                            label: const Text('Open its details'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 4),
                 ],
-              ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -607,7 +699,7 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
                 );
               },
               events: NodeFlowEvents<ChartStep, ChartLine>(
-                onInit: controller.fitToView,
+                onInit: _fitChart,
                 node: NodeEvents<ChartStep>(
                   onTap: (node) => widget.openStep(node.data),
                   onDragStop: _dropped,
@@ -762,7 +854,7 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
                     QuietButton(
                       id: 'fit',
                       icon: Icons.fullscreen,
-                      onPressed: controller.fitToView,
+                      onPressed: _fitChart,
                     ),
                   ],
                 ),
@@ -785,7 +877,41 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
                     : () => setState(() => showSteps = true),
               ),
             ),
-            if (showSteps) _steps(data, constraints.maxWidth, colors),
+            Positioned(
+              top: 0,
+              bottom: 0,
+              left: 0,
+              width: math.min(320, constraints.maxWidth * .86),
+              child: AnimatedSwitcher(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 260),
+                switchInCurve: const Cubic(.3, .8, .3, 1),
+                switchOutCurve: const Cubic(.3, .8, .3, 1).flipped,
+                transitionBuilder: (child, motion) =>
+                    child.key == const ValueKey('steplist')
+                    ? SlideTransition(
+                        position: Tween(
+                          begin: const Offset(-1.05, 0),
+                          end: Offset.zero,
+                        ).animate(motion),
+                        child: child,
+                      )
+                    : child,
+                layoutBuilder: (current, previous) => Stack(
+                  fit: StackFit.expand,
+                  clipBehavior: Clip.none,
+                  children: [
+                    for (final child in previous)
+                      ExcludeSemantics(child: IgnorePointer(child: child)),
+                    if (current != null) current,
+                  ],
+                ),
+                child: showSteps
+                    ? _steps(data, colors)
+                    : const SizedBox.shrink(),
+              ),
+            ),
           ],
         ),
       );
@@ -831,32 +957,34 @@ class _ChartLanes extends CustomPainter {
     canvas.clipRect(Offset.zero & size);
     for (final entry in groups.entries) {
       final pad = pads[entry.key]!;
-      final box = entry.value.inflate(pad).translate(0, -pad * .4);
-      final rounded = RRect.fromRectAndRadius(box, const Radius.circular(14));
+      final bounds = entry.value;
+      final box = Rect.fromLTWH(
+        (bounds.left - pad).roundToDouble(),
+        (bounds.top - pad * 1.4).roundToDouble(),
+        (bounds.width + pad * 2).roundToDouble(),
+        (bounds.height + pad * 2.4).roundToDouble(),
+      );
+      final rounded = RRect.fromRectAndRadius(box, const Radius.circular(22));
       canvas.drawRRect(
         rounded,
-        Paint()..color = colors['text']!.withValues(alpha: .04),
-      );
-      _dash(
-        canvas,
-        Path()..addRRect(rounded),
-        colors['text']!.withValues(alpha: .22),
-        1,
+        Paint()..color = colors['text']!.withValues(alpha: .05),
       );
       final text = TextPainter(
         text: TextSpan(
           text: entry.key,
           style: TextStyle(
             color: colors['muted'],
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
+            fontFamily: 'Nunito',
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            letterSpacing: .24,
           ),
         ),
         textDirection: TextDirection.ltr,
         maxLines: 1,
         ellipsis: '…',
-      )..layout(maxWidth: math.max(0, box.width - 20));
-      text.paint(canvas, box.topLeft + const Offset(10, 4));
+      )..layout(maxWidth: math.max(0, box.width - 28));
+      text.paint(canvas, box.topLeft + const Offset(14, 6));
       text.dispose();
     }
     canvas.restore();

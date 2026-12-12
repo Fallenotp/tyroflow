@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'look.dart';
+
 class SettingsSection {
   const SettingsSection(this.id, this.title, this.content);
 
@@ -69,7 +71,12 @@ class _SettingsSheetState extends State<SettingsSheet> {
           ),
         ),
         SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(phone ? 14 : 20, 6, phone ? 14 : 20, 28),
+          padding: EdgeInsets.fromLTRB(
+            phone ? 14 : 20,
+            phone ? 0 : 6,
+            phone ? 14 : 20,
+            phone ? 24 : 28,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -117,7 +124,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
           side: BorderSide(color: colors.outline),
           borderRadius: BorderRadius.circular(phone ? 0 : 20),
         ),
-        backgroundColor: theme.scaffoldBackgroundColor,
+        backgroundColor: colorsOf(context)['bg'],
         clipBehavior: Clip.antiAlias,
         child: SizedBox(
           width: phone ? window.width : 860,

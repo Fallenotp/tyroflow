@@ -9,6 +9,31 @@ import 'package:tyroflow/muse_peek.dart';
 import 'package:tyroflow/record.dart';
 
 void main() {
+  test('the peek needs five visible lines with room for whole shapes', () {
+    final rows = [
+      const Rect.fromLTRB(30, 25, 150, 41),
+      const Rect.fromLTRB(30, 57, 170, 73),
+      const Rect.fromLTRB(30, 85, 140, 101),
+      const Rect.fromLTRB(30, 113, 150, 129),
+      const Rect.fromLTRB(30, 141, 170, 157),
+    ];
+    final anchors = musePeekAnchors(rows, const Size(240, 240), 1);
+    final expected = [
+      const Offset(109.8, 57),
+      const Offset(140, 101),
+      const Offset(107, 157),
+      const Offset(74.4, 25),
+    ];
+    expect(anchors, hasLength(4));
+    for (final (i, anchor) in anchors.indexed) {
+      expect((anchor - expected[i]).distance, closeTo(0, 1e-9));
+    }
+    expect(musePeekAnchors(rows, const Size(160, 240), 1), isEmpty);
+    expect(musePeekAnchors(rows, const Size(240, 200), 1), isEmpty);
+    rows[1] = rows[1].translate(0, -8);
+    expect(musePeekAnchors(rows, const Size(240, 240), 1), isEmpty);
+  });
+
   testWidgets(
     'the code-drawn muse finishes its exit and respects motion settings',
     (tester) async {

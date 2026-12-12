@@ -1,7 +1,40 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'muse_art.dart';
 import 'muse_pose.dart';
+
+List<Offset> musePeekAnchors(List<Rect> rows, Size window, double scale) {
+  for (var i = 0; i + 4 < rows.length; i++) {
+    final take = rows.sublist(i, i + 5);
+    final [top, eyes, side, _, bottom] = take;
+    final above = i > 0 ? rows[i - 1].bottom : 0;
+    final below = i + 5 < rows.length ? rows[i + 5].top : window.height;
+    if (top.top - above < 24 * scale ||
+        eyes.top - top.bottom < 15 * scale ||
+        window.width - side.right < 27 * scale ||
+        below - bottom.bottom < 55 * scale) {
+      continue;
+    }
+    if (!take.indexed.every((entry) {
+      final (index, row) = entry;
+      return row.width >= 48 * scale &&
+          row.left >= 0 &&
+          row.right <= window.width &&
+          (index == 0 || row.top >= take[index - 1].bottom);
+    })) {
+      continue;
+    }
+    return [
+      Offset(eyes.left + eyes.width * .57, eyes.top),
+      side.bottomRight,
+      Offset(bottom.left + bottom.width * .55, bottom.bottom),
+      Offset(top.left + top.width * .37, top.top),
+    ];
+  }
+  return const [];
+}
 
 class MusePeek extends StatefulWidget {
   const MusePeek({
@@ -89,6 +122,7 @@ class _MusePeekState extends State<MusePeek>
               widget.muse,
               widget.anchors,
               widget.scale,
+              Theme.of(context).colorScheme.primary,
               () => departing,
             ),
             child: const SizedBox.expand(),
@@ -102,13 +136,20 @@ class _MusePeekState extends State<MusePeek>
 }
 
 class _PeekPainter extends CustomPainter {
-  _PeekPainter(this.clock, this.muse, this.anchors, this.scale, this.departing)
-    : super(repaint: clock);
+  _PeekPainter(
+    this.clock,
+    this.muse,
+    this.anchors,
+    this.scale,
+    this.accent,
+    this.departing,
+  ) : super(repaint: clock);
 
   final Animation<double> clock;
   final String muse;
   final List<Offset> Function() anchors;
   final double scale;
+  final Color accent;
   final int? Function() departing;
 
   @override
@@ -133,9 +174,17 @@ class _PeekPainter extends CustomPainter {
     };
     pose.origin -= sampleOrigin;
     if (exit != null && clock.value > exit) {
-      final progress = Curves.easeIn.transform((clock.value - exit) / 5);
-      pose.origin += Offset(0, (pose.beat == 'hang' ? -26 : 20) * progress);
-      pose.scale *= 1 - progress;
+      final withdraw = (clock.value - exit) / 5;
+      final head = pose.parts[MusePart.head]!.first * pose.scale;
+      final cosine = math.cos(pose.rotation);
+      final sine = math.sin(pose.rotation);
+      pose.origin +=
+          Offset(
+            head.dx * cosine - head.dy * sine,
+            head.dx * sine + head.dy * cosine,
+          ) *
+          withdraw;
+      pose.scale *= 1 - withdraw;
     }
     canvas.save();
     canvas.clipRect(Offset.zero & size);
@@ -147,7 +196,7 @@ class _PeekPainter extends CustomPainter {
         Offset.zero,
         Paint()
           ..strokeWidth = 1.5
-          ..color = museColors[muse] ?? museColors['Plain']!,
+          ..color = accent,
       );
     }
     drawMuse(canvas, pose, muse);

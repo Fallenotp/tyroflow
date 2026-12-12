@@ -3,7 +3,7 @@ import 'dart:ui';
 import 'muse_pose.dart';
 
 const museColors = {
-  'Plain': Color(0xffe8e8ec),
+  'Round': Color(0xffe8e8ec),
   'Blockhead': Color(0xff3498ff),
   'Robot': Color(0xffc478ff),
   'One-eyed visitor': Color(0xff60d696),
@@ -50,7 +50,7 @@ void _stroke(
 
 void drawMuse(Canvas c, MusePose pose, String muse) {
   if (pose.order.isEmpty || pose.scale <= 0) return;
-  final ink = museColors[muse] ?? museColors['Plain']!;
+  final ink = museColors[muse] ?? museColors['Round']!;
   const width = 4.6 / 1.35;
   c.save();
   c.translate(pose.origin.dx, pose.origin.dy);

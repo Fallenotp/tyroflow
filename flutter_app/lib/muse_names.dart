@@ -1,5 +1,5 @@
 const approvedMuses = <String>[
-  'Plain',
+  'Round',
   'Blockhead',
   'Robot',
   'One-eyed visitor',

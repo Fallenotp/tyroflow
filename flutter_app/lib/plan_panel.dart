@@ -120,11 +120,8 @@ class _PlanPanelState extends State<PlanPanel> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: colors['hair']!)),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
             child: LayoutBuilder(
               builder: (context, constraints) {
                 if (constraints.maxWidth >= 200 && constraints.maxWidth < 420) {
@@ -315,8 +312,10 @@ class _PlanButton extends StatelessWidget {
         style: TextButton.styleFrom(
           foregroundColor: colors['text'],
           backgroundColor: colors['chip'],
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          minimumSize: const Size(0, 32),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          minimumSize: const Size(0, 36),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: EdgeInsets.symmetric(
             horizontal: compact ? 4 : 10,
@@ -326,7 +325,11 @@ class _PlanButton extends StatelessWidget {
         child: Text(
           label,
           textAlign: TextAlign.center,
-          style: TextStyle(color: colors['text'], fontSize: 13),
+          style: TextStyle(
+            color: colors['text'],
+            fontSize: compact ? 13 : 14,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       );
     },

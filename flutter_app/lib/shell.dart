@@ -197,7 +197,8 @@ class _TyroflowShellState extends State<TyroflowShell> {
                 if (!visible.contains(Panel.chat))
                   Positioned(
                     left: 16,
-                    bottom: (phone ? 80.0 : 16.0) +
+                    bottom:
+                        (phone ? 80.0 : 16.0) +
                         (visible.contains(Panel.canvas) ? 64.0 : 0.0),
                     child: FloatingActionButton(
                       key: const ValueKey('talk-float'),
@@ -461,7 +462,13 @@ class _TyroflowShellState extends State<TyroflowShell> {
   }
 
   Widget _panes(List<Panel> visible, bool phone) {
-    if (phone) return _enterPane(visible.single, true, false);
+    if (phone) {
+      final panel = visible.single;
+      return KeyedSubtree(
+        key: ValueKey(panel),
+        child: _pane(panel, true, false),
+      );
+    }
     return LayoutBuilder(
       builder: (context, box) {
         final available = box.maxWidth - (visible.length - 1) * 11;
@@ -480,7 +487,7 @@ class _TyroflowShellState extends State<TyroflowShell> {
               SizedBox(
                 key: ValueKey(visible[i]),
                 width: widths[i],
-                child: _enterPane(visible[i], false, visible.length > 1),
+                child: _pane(visible[i], false, visible.length > 1),
               ),
               if (i + 1 < visible.length)
                 _separator(i, widths, available, visible),
@@ -488,25 +495,6 @@ class _TyroflowShellState extends State<TyroflowShell> {
           ],
         );
       },
-    );
-  }
-
-  Widget _enterPane(Panel panel, bool phone, bool canClose) {
-    final child = _pane(panel, phone, canClose);
-    if (MediaQuery.disableAnimationsOf(context)) return child;
-    return TweenAnimationBuilder<double>(
-      key: ValueKey(panel),
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeInOut,
-      child: child,
-      builder: (_, progress, child) => Opacity(
-        opacity: progress,
-        child: Transform.translate(
-          offset: Offset(0, 6 * (1 - progress)),
-          child: child,
-        ),
-      ),
     );
   }
 
@@ -666,6 +654,7 @@ class _TyroflowShellState extends State<TyroflowShell> {
     unawaited(
       showDialog<void>(
         context: context,
+        barrierColor: Colors.black.withValues(alpha: .45),
         builder: (_) => ValueListenableBuilder(
           valueListenable: reader,
           builder: (context, value, _) => SettingsSheet(

@@ -50,7 +50,7 @@ function watch() {
     if (!active()) { watching?.disconnect(); watching = null; return; }
     for (const m of list) m.addedNodes.forEach((x) => {
       if (!(x instanceof Element)) return;
-      const edges = x.matches?.('.gedit-flow-activity-edge') ? [x] : [...x.querySelectorAll?.('.gedit-flow-activity-edge') || []];
+      const edges = x.matches?.('.gedit-flow-activity-edge') ? [x] : Array.from(x.querySelectorAll('.gedit-flow-activity-edge'));
       edges.forEach((e) => e.querySelectorAll('path').forEach((p) => { if (getComputedStyle(p).fill === 'none') draw(p as SVGPathElement, Math.min(n * STEP, LONGEST)); }));
     });
   });

@@ -20,7 +20,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('btn-chat')));
     await tester.pumpAndSettle();
-    final offer = find.byKey(const ValueKey('tour-yes'));
+    await tester.tap(find.byKey(const ValueKey('chat-settings-toggle')));
+    await tester.pumpAndSettle();
+    final offer = find.byKey(const ValueKey('set-tour'));
     await tester.ensureVisible(offer);
     expect(offer.hitTestable(), findsOneWidget);
     await tester.tap(offer);

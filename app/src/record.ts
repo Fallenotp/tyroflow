@@ -21,7 +21,7 @@ export type State = { papers: Record<string, Record<string, string>>;
   plans: Plan[];
   current: string;
   undone: any[];
-  edits: Record<string, { name?: string; short?: string; about?: string; how?: string; watch?: string; proof?: string; detail?: string; shape?: string; status?: string; owner?: string; days?: string; priority?: string; start?: string; due?: string }>;
+  edits: Record<string, { name?: string; short?: string; about?: string; how?: string; watch?: string; proof?: string; detail?: string; shape?: string; kind?: string; area?: string; status?: string; owner?: string; days?: string; priority?: string; start?: string; due?: string }>;
   words: Record<string, string>;
   fields: Field[];
   panelNames: Record<string, string>;

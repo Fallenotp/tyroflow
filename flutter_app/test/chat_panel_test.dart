@@ -11,6 +11,34 @@ import 'package:tyroflow/record.dart';
 Finder byId(String id) => find.byKey(ValueKey(id));
 
 void main() {
+  testWidgets('the welcome is shown only when the helper is connected', (
+    tester,
+  ) async {
+    final record = TyroflowRecord();
+    final session = ChatSession(
+      record,
+      HelperChat(
+        Uri.parse('http://127.0.0.1:4558'),
+        client: MockClient((_) async => http.Response('{"ok":true}', 200)),
+      ),
+    );
+    addTearDown(record.dispose);
+    addTearDown(session.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ChatPanel(session: session, stepId: null, whole: () {}),
+        ),
+      ),
+    );
+    expect(byId('chat-off'), findsOneWidget);
+    expect(find.text('What do you want to make?'), findsNothing);
+    await session.checkConnection();
+    await tester.pump();
+    expect(byId('chat-off'), findsNothing);
+    expect(find.text('What do you want to make?'), findsOneWidget);
+  });
+
   testWidgets(
     'a step chat can be renamed, send, and return to the whole plan',
     (tester) async {

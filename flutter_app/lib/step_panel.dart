@@ -151,7 +151,7 @@ class _StepPanelState extends State<StepPanel> {
       };
       return ListView(
         key: const ValueKey('details'),
-        padding: const EdgeInsets.fromLTRB(23, 18, 23, 24),
+        padding: const EdgeInsets.fromLTRB(24, 22, 24, 28),
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -163,14 +163,23 @@ class _StepPanelState extends State<StepPanel> {
                     Text(
                       step.name,
                       style: const TextStyle(
-                        fontSize: 25,
+                        fontSize: 26,
                         fontWeight: FontWeight.w800,
+                        height: 1.15,
+                        letterSpacing: -.52,
                       ),
                     ),
                     if (step.short.isNotEmpty)
-                      Text(
-                        step.short,
-                        style: TextStyle(color: colors['muted']),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          step.short,
+                          style: TextStyle(
+                            color: colors['muted'],
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                          ),
+                        ),
                       ),
                   ],
                 ),
@@ -183,7 +192,7 @@ class _StepPanelState extends State<StepPanel> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
           Row(
             key: const ValueKey('details-kind'),
             children: [
@@ -210,7 +219,14 @@ class _StepPanelState extends State<StepPanel> {
             ],
           ),
           const SizedBox(height: 12),
-          Text(about ?? 'Nothing written about this step yet.'),
+          Text(
+            about ?? 'Nothing written about this step yet.',
+            style: const TextStyle(
+              fontSize: 17,
+              height: 1.5,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
           if (step.fields['how'] case final String how when how.isNotEmpty) ...[
             _heading('How it works'),
             Text(how),
@@ -397,10 +413,15 @@ class _StepPanelState extends State<StepPanel> {
   );
 
   Widget _heading(String label) => Padding(
-    padding: const EdgeInsets.only(top: 18, bottom: 8),
+    padding: const EdgeInsets.only(top: 22, bottom: 6),
     child: Text(
       label,
-      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+      style: TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w800,
+        letterSpacing: .26,
+        color: colorsOf(context)['muted'],
+      ),
     ),
   );
 }
