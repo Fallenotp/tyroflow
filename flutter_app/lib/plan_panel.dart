@@ -312,14 +312,15 @@ class _PlanButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final compact = constraints.maxWidth < 92;
+      final compact = constraints.maxWidth < 112;
+      final colors = colorsOf(context);
       return TextButton(
         key: ValueKey(id),
         onPressed: press,
         style: TextButton.styleFrom(
-          foregroundColor: colorsOf(context)['muted'],
-          side: BorderSide(color: colorsOf(context)['hair']!),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          foregroundColor: colors['text'],
+          backgroundColor: colors['chip'],
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           minimumSize: const Size(0, 32),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           textStyle: const TextStyle(fontSize: 13),
@@ -332,7 +333,13 @@ class _PlanButton extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (!compact) ...[Icon(icon, size: 14), const SizedBox(width: 6)],
-            Flexible(child: Text(label, textAlign: TextAlign.center)),
+            Flexible(
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: colors['text'], fontSize: 13),
+              ),
+            ),
           ],
         ),
       );

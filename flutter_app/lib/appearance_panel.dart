@@ -149,6 +149,9 @@ class AppearancePanel extends StatelessWidget {
           'Line spacing',
           SegmentedButton<ReaderSpacing>(
             showSelectedIcon: false,
+            style: SegmentedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+            ),
             segments: [
               for (final spacing in ReaderSpacing.values)
                 ButtonSegment(
@@ -156,6 +159,7 @@ class AppearancePanel extends StatelessWidget {
                   label: Text(
                     spacing.label,
                     key: ValueKey('spacing-${spacing.value}'),
+                    maxLines: 1,
                   ),
                 ),
             ],
@@ -163,7 +167,7 @@ class AppearancePanel extends StatelessWidget {
             onSelectionChanged: (next) =>
                 change(value.copyWith(spacing: next.single)),
           ),
-          width: 240,
+          width: 255,
         ),
         TextButton.icon(
           key: const ValueKey('text-reset'),
