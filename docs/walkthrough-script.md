@@ -59,9 +59,9 @@ Show **Your AI** with both provider choices, the model, optional connection fiel
 
 Show **Planning**, both sets of checks, and the suggestion button. Cut back to the suggested checks on the rail to show yes and **Not now**.
 
-> A different AI can catch mistakes. See the experts already set up and choose research files or a notebook as their source. The notebook can use what you gathered to check the plan. Expert quotes go on the scratch pad. Our first review spots the last-loaf problem. We save the order and reduce the count together.
+> A different AI can catch mistakes. See the experts already set up. If you have a notebook for the plan, ask in chat for something to help you learn, like a quick quiz. Expert quotes go on the scratch pad. Our first review spots the last-loaf problem. We save the order and reduce the count together.
 
-Show **Outside checks**, the reason for a different checker, the expert source choices and list, and the example notebook ID. Show a source quote in the scratch pad and the first review card. On the integrated build, also show the new checker choices, research feeding the notebook, and the notebook checking the plan.
+Show **Outside checks**, the reason for a different checker, the expert list, and the example notebook ID. Show a source quote in the scratch pad and the first review card. On the integrated build, also show the new checker choices, research feeding the notebook, and the notebook checking the plan.
 
 ### 05 · Plans, devices, and reading controls · 2:32–3:26
 

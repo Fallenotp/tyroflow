@@ -10,6 +10,7 @@ import { isIP } from 'node:net';
 import { extname, join, normalize, dirname, basename, relative, sep, resolve as full } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chatEvents } from './chat-events.mjs';
+import { explainerType, explainInNotebook } from './notebook-explain.mjs';
 import { createInterface } from 'node:readline';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'dist');
@@ -401,16 +402,11 @@ const run = (bin, args, ms) => new Promise((resolve) => { let out = '', done = f
 let nbAt = 0, nbOk = false;
 const notebookTool = async () => { if (Date.now() - nbAt < 60000) return nbOk; nbOk = (await run(NOTEBOOK, ['--version'], 8000)).code === 0; nbAt = Date.now(); return nbOk; };
 const notebookFor = (local, plan) => {
-  if (local.expertSource !== 'notebook') return '';
+  if (local.expertSource === 'file') return '';
   const saved = local.notebooks || {};
-  const id = (Object.hasOwn(saved, plan) && saved[plan]) || saved['*'];
+  const id = Object.hasOwn(saved, plan) ? saved[plan] : saved['*'];
   return typeof id === 'string' && /^[a-z0-9_-]{1,80}$/i.test(id) ? id : '';
 };
-async function askNotebook(id, question) {
-  const { code, out } = await run(NOTEBOOK, ['ask', '-n', id, '--json', '--', question], 120000);
-  if (code !== 0) return null;
-  try { return JSON.parse(out); } catch { return null; }
-}
 const expertMeta = async (slug) => { try { return JSON.parse(await readOwn(EXPERTS, join(EXPERTS, `${slug}.json`))); } catch { return null; } };
 async function listExperts() { let f = []; try { f = (await listOwn(EXPERTS, EXPERTS)).filter((x) => x.endsWith('.json')).sort(); } catch {} return (await Promise.all(f.map((x) => expertMeta(x.replace('.json', ''))))).filter(Boolean); }
 
@@ -439,24 +435,7 @@ async function pokeWith(md, field, cards, { model, provider }, more = {}) {
   const rules = fx.ruleStates(md);
   return { ok: true, fresh: true, field, items: got.items.map((i) => ({ ...i, ruleText: i.rule ? rules.find((r) => r.n === i.rule)?.text || '' : '', ruleState: i.rule ? rules.find((r) => r.n === i.rule)?.state || '' : '' })), by: a.by || provider?.model || model || '', tokens: a.tokens, ...more };
 }
-async function pokeExpert({ field, cards, plan, model, provider }) {
-  const local = await localSet();
-  if (local.expertSource === 'notebook') {
-    // The person's own choice: their notebook holds the sources. This uses a tool they installed and signed in to themselves.
-    const id = notebookFor(local, plan);
-    if (!(await notebookTool())) return { ok: false, error: 'The notebook tool is not on this computer.' };
-    if (!id) return { ok: false, error: 'No notebook has been chosen for this plan.' };
-    const q = await runAgent({ task: fx.askTask(field, cards), soul: fx.ASK_SOUL, tools: '', model, provider, minutes: 3 });
-    const questions = q?.ok ? fx.readQuestions(q.text) : []; if (!questions.length) return { ok: false, error: 'No questions could be written for the notebook.' };
-    const qa = [];
-    for (const question of questions) {
-      const j = await askNotebook(id, question);
-      qa.push({ question, ok: !!j, passages: Array.isArray(j?.references) ? j.references.map((x) => String(x?.cited_text || '')) : [] });
-    }
-    if (qa.every((x) => !x.ok)) return { ok: false, error: 'The notebook did not answer. Its sign-in may have run out.' };
-    const pf = fx.passagesFile(field, qa); if (!pf.count) return { ok: false, error: 'The notebook quoted nothing from its sources for these questions.' };
-    return pokeWith(pf.md, field, cards, { model, provider }, { source: 'notebook', asked: questions.length, passages: pf.count });
-  }
+async function pokeExpert({ field, cards, model, provider }) {
   const slug = fx.slugOf(field); const meta = await expertMeta(slug); let md = ''; try { md = await readOwn(EXPERTS, join(EXPERTS, `${slug}.md`)); } catch {}
   if (!meta || !md) return { ok: false, error: 'There is no expert file for this field yet.', missing: true };
   if (!meta.usable) return { ok: false, error: 'This expert did not pass its trap questions, so it is not used.' };
@@ -686,33 +665,54 @@ const route = async (req, res, send) => {
     await note('review', t0, rv, rv.ok ? { kind: rv.kind, verdict: rv.verdict, issues: rv.issues.length } : {});
     return send(200, JSON.stringify(rv));
   }
-  if (req.url === '/api/experts' && req.method === 'GET') { const local = await localSet(); return send(200, JSON.stringify({ ok: true, experts: await listExperts(), source: local.expertSource === 'notebook' ? 'notebook' : 'file', notebooks: local.notebooks || {}, notebookTool: await notebookTool(), outsideTools: await toolsThere(), outsideSet: FORCED })); }
-  if (req.url === '/api/notebook' && req.method === 'POST') {
-    let j; try { j = JSON.parse(await read(req, 8192)); } catch { return send(400, JSON.stringify({ ok: false, error: 'The question could not be read.' })); }
-    const question = typeof j?.question === 'string' ? j.question.trim() : '';
-    if (!question || question.length > 500) return send(400, JSON.stringify({ ok: false, error: 'Ask a short question of up to 500 characters.' }));
-    const plan = typeof j.plan === 'string' ? j.plan.slice(0, 80) : '';
-    const id = notebookFor(await localSet(), plan);
-    if (!id || !(await notebookTool())) return send(200, JSON.stringify({ ok: false, error: 'There is no notebook set up for this plan.' }));
-    const result = await askNotebook(id, question);
-    const answer = typeof result?.answer === 'string' ? result.answer.trim() : '';
-    if (!answer) return send(200, JSON.stringify({ ok: false, error: 'The notebook did not answer. Check its sign-in or try a shorter question.' }));
-    const sources = Array.isArray(result.references) ? result.references.filter((ref) => typeof ref?.cited_text === 'string' && ref.cited_text.trim()).map((ref) => ({
-      number: Number.isInteger(ref.citation_number) ? ref.citation_number : null, text: ref.cited_text.trim(),
-    })) : [];
-    return send(200, JSON.stringify({ ok: true, answer, sources }));
+  if (req.url === '/api/experts' && req.method === 'GET') { const local = await localSet(); return send(200, JSON.stringify({ ok: true, experts: await listExperts(), notebooks: local.expertSource === 'file' ? {} : local.notebooks || {}, notebookTool: await notebookTool(), outsideTools: await toolsThere(), outsideSet: FORCED })); }
+  if (req.url === '/api/notebook/config' && req.method === 'POST') {
+    if (!client.local) return send(403, JSON.stringify({ ok: false, error: 'Choose the notebook on the computer Tyroflow runs on.' }));
+    const j = JSON.parse(await read(req, 4096));
+    if (typeof j?.plan !== 'string' || !/^[a-z0-9_-]{1,80}$/i.test(j.plan) ||
+        typeof j.notebook !== 'string' || !/^[a-z0-9_-]{0,80}$/i.test(j.notebook.trim())) {
+      return send(400, JSON.stringify({ ok: false, error: 'Paste the notebook ID.' }));
+    }
+    const local = await localSet();
+    const notebooks = local.expertSource === 'file' ? {} : local.notebooks;
+    await saveLocal({ ...local, expertSource: undefined, notebooks: { ...notebooks, [j.plan]: j.notebook.trim() } });
+    return send(200, JSON.stringify({ ok: true }));
+  }
+  if (req.url === '/api/notebook/explain' && req.method === 'POST') {
+    const j = JSON.parse(await read(req, 4096));
+    const id = notebookFor(await localSet(), typeof j?.plan === 'string' ? j.plan.slice(0, 80) : '');
+    if (!id || !(await notebookTool())) return send(200, JSON.stringify({ ok: false, error: 'No notebook is set up for this plan.' }));
+    const t0 = Date.now();
+    send(200, null, 'application/x-ndjson');
+    const pulse = setInterval(() => { if (!res.destroyed) res.write('{"type":"waiting"}\n'); }, 15000);
+    res.once('close', () => clearInterval(pulse));
+    let answer;
+    try {
+      answer = await explainInNotebook({ concept: j.concept, format: j.format, planName: j.planName, id, data: DATA,
+        run: (args, ms) => run(NOTEBOOK, args, ms) });
+    } catch {
+      answer = { ok: false, error: 'Tyroflow could not open the result from your notebook.' };
+    } finally {
+      clearInterval(pulse);
+    }
+    await note('notebook.explain', t0, answer);
+    if (!res.destroyed) res.end(JSON.stringify({ type: 'result', answer }) + '\n');
+    return;
+  }
+  if (req.url.startsWith('/api/notebook/explainers/') && req.method === 'GET') {
+    const file = req.url.slice('/api/notebook/explainers/'.length);
+    const type = explainerType(file);
+    if (type) {
+      try { return send(200, await readOwn(DATA, join(DATA, 'explainers', file), { encoding: null }), type); }
+      catch { /* The result file is no longer on this computer. */ }
+    }
+    return send(404, 'That notebook result is not available.', 'text/plain');
   }
   if (req.url.startsWith('/api/expert/') && req.method === 'POST') {
     let j; try { j = JSON.parse(await read(req, 256 * 1024)); } catch { return send(400, JSON.stringify({ ok: false, error: 'Bad request' })); }
     const str = (v, n) => String(v ?? '').slice(0, n), who = { model: typeof j.model === 'string' ? j.model.slice(0, 80) : '', provider: await withProviderKey(req, j.provider) }, t0 = Date.now();
-    if (req.url === '/api/expert/source') {
-      if (!client.local) return send(403, JSON.stringify({ ok: false, error: 'Choose the notebook on the computer Tyroflow runs on.' }));
-      const local = await localSet(); if (j.source === 'file' || j.source === 'notebook') local.expertSource = j.source;
-      if (typeof j.notebook === 'string') { (local.notebooks ??= {})[str(j.plan, 80) || '*'] = j.notebook.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80); }
-      await saveLocal(local); return send(200, JSON.stringify({ ok: true, source: local.expertSource || 'file', notebooks: local.notebooks || {} }));
-    }
     if (req.url === '/api/expert/build') { const r = await buildExpert({ field: str(j.field, 120), why: str(j.why, 300), ...who }); await note('expert.build', t0, r, r.ok ? { usable: r.usable, rules: r.rules, traps: r.traps } : {}); return send(200, JSON.stringify(r)); }
-    if (req.url === '/api/expert/poke') { const r = await pokeExpert({ field: str(j.field, 120), cards: str(j.cards, 8000), plan: str(j.plan, 80), ...who }); await note('expert.poke', t0, r, r.ok ? { source: r.source, items: r.items.length, inferences: r.items.filter((i) => i.inference).length } : {}); return send(200, JSON.stringify(r)); }
+    if (req.url === '/api/expert/poke') { const r = await pokeExpert({ field: str(j.field, 120), cards: str(j.cards, 8000), ...who }); await note('expert.poke', t0, r, r.ok ? { source: r.source, items: r.items.length, inferences: r.items.filter((i) => i.inference).length } : {}); return send(200, JSON.stringify(r)); }
     return send(404, JSON.stringify({ ok: false, error: 'No such thing' }));
   }
   if (req.url === '/api/voice' && req.method === 'GET') return send(200, JSON.stringify(await voiceAbout()));

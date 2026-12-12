@@ -125,19 +125,3 @@ export function readPoke(raw, rulesInFile) {
   }
   return { ok: items.length > 0 || /^\s*none\s*$/im.test(body), items: items.slice(0, 6) };
 }
-
-// ---- the notebook way: questions for the person's own notebook, then findings from what it quoted ----
-export const ASK_SOUL = `You are preparing questions for a research notebook that holds the trusted sources for one field. Read the beginner's plan and write the questions whose answers would show whether the plan gets the small details of that field right. Ask about what the sources say, not about the plan itself: the notebook has never seen the plan.
-
-Hand back exactly this and nothing else:
-
-QUESTIONS
-1. question
-At most 4 questions, each one sentence.`;
-export const askTask = (field, cards) => `The field: ${String(field).slice(0, 120)}\n\nThe plan:\n${String(cards).slice(0, 5000)}`;
-export const readQuestions = (raw) => String(raw || '').replace(/^[\s\S]*?^\s*QUESTIONS\s*$/m, '').split('\n').map((l) => l.match(/^\s*\d+\.\s*(.{8,300})$/)).filter(Boolean).map((m) => m[1].trim()).slice(0, 4);
-// The notebook's answers, written out as a numbered file of passages, so the same poke and the same checks can be used on it.
-export function passagesFile(field, qa) {
-  const rules = []; qa.forEach((x) => (x.passages || []).forEach((p) => { if (p && p.trim().length >= 20) rules.push({ text: x.question, quote: p.trim().replace(/\s+/g, ' ').slice(0, 500) }); }));
-  return { count: rules.length, md: [`# Expert file: ${field}`, '', '## What this expert knows', `What the person's own notebook of sources says about ${field}. Each numbered rule is a passage the notebook quoted from a source.`, '', '## Rules', ...rules.map((r, i) => `${i + 1}. [unproven] Asked: ${r.text} (evidence: example)\n   - "${r.quote}"`), ''].join('\n') };
-}

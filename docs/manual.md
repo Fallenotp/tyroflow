@@ -499,7 +499,7 @@ A field expert is a separate agent that knows one trade or field, such as dog gr
 ### Outside checks, in Settings
 
 - **Who checks the work.** Reviewers and field experts can run on a smaller, cheaper model than the AI you talk to.
-- **Where a field expert gets its knowledge.** An expert file built from research is the usual way. If you keep your sources in a notebook and have a notebook tool installed and signed in on this computer, you can choose your notebook instead. This is not Google's own route, it can stop working without warning, and it is your account and your choice. Tyroflow never sees your sign-in. Choose the notebook for each plan by its id.
+- **Notebook for this plan.** If your notebook tool is installed and signed in on this computer, paste your notebook ID. Then ask in chat for a learning aid, such as “Make me a quiz on how logins work.” The result appears in chat when it is ready. The tool uses an unofficial connection that can stop working without warning. Tyroflow never sees your sign-in.
 - **Experts already put together.** Each one with how many rules held up, how many were thrown out, and whether it passed its trap questions.
 
 Expert files, your notebook choice and the memory notes are kept beside your saved plans on your own computer. They are never part of what is published.

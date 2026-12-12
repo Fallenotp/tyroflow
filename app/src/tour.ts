@@ -69,7 +69,7 @@ const offerUsage = (pop: PopoverDOM) => {
 };
 
 const STEPS: (DriveStep & { need?: string })[] = [
-  { element: '[data-testid="chat-input"]', popover: { title: 'Talk here', description: 'Say your idea however it comes out. Your AI asks questions and draws the plan as you go.' } },
+  { element: '[data-testid="chat-input"]', popover: { title: 'Talk here', description: 'Say your idea however it comes out. Your AI asks questions and draws the plan as you go. If you have a notebook set up, try “Make me a quiz on how logins work.” It will show up right here when it’s ready.' } },
   { element: '[data-testid="pane-canvas"]', popover: { title: 'Your plan is drawn here', description: 'Each box is a step. Press one to read what it does in plain words. Press a line to see what one step hands to the next.' } },
   { element: '.shell-bar .tabs', popover: { title: 'What is on screen', description: 'These open and close the panels: the chat, the scratch pad for loose ideas, and the plan written out to read.' } },
   { element: '[data-testid="tidy"]', popover: { title: 'The broom', description: 'If the chart gets messy, this puts every step back in a neat, even order.' } },

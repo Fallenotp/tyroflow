@@ -648,23 +648,8 @@ body.has-rail .shell { padding-left: 20px; box-sizing: border-box; }
 .chat-title { container-type: inline-size; display: flex; align-items: center; gap: 10px; padding: 12px 18px 10px; border-bottom: 1px solid var(--hair); min-height: 46px; box-sizing: border-box; }
 .chat-title strong { font-size: 15px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .chat-title.whole strong { color: var(--muted); font-weight: 600; }
-.chat-flip { perspective: 1000px; }
-.chat-faces { position: relative; height: 100%; min-height: 0; }
-.has-notebook .chat-faces { transform-style: preserve-3d; transition: transform 460ms cubic-bezier(.3,.7,.25,1); }
-.has-notebook .chat-front, .notebook-back { position: absolute; inset: 0; backface-visibility: hidden; background: var(--panel); }
-.notebook-back, .notebook-up .chat-faces { transform: rotateY(180deg); }
-.notebook-back[aria-hidden="true"], .chat-front[aria-hidden="true"] { pointer-events: none; }
-.has-notebook .chat-title { padding-right: 62px; }
-.speak.notebook-flip { position: absolute; z-index: 1; top: 1px; right: 12px; width: 44px; height: 44px; }
-.shell-pane:has(> .pane-x) .notebook-flip { right: 32px; }
-.shell-pane:has(> .pane-x) .has-notebook .chat-title { padding-right: 82px; }
-.notebook-back .chat-title h2 { margin: 0; font-size: 15px; font-weight: 650; }
-.notebook-back .chat-input { width: 0; min-width: 0; flex: 1; }
-.notebook-sources { width: 100%; margin-top: 6px; color: var(--muted); font-size: 13px; }
-.notebook-sources ul { margin: 4px 0 0; padding-inline-start: 20px; }
-@media (prefers-reduced-motion: reduce) {
-  .has-notebook .chat-faces { transition: none; }
-}
+.notebook-result img, .notebook-result audio, .notebook-result video { display: block; max-width: 100%; margin-top: 8px; }
+.notebook-result a { display: inline-block; margin-top: 8px; }
 .chat-back { display: inline-flex; align-items: center; gap: 6px; flex: none; border: 0; background: var(--chip); color: var(--text); font: 600 13px/1 inherit; padding: 7px 11px; border-radius: 999px; cursor: pointer; }
 .chat-back:hover { background: var(--raise); }
 .chat-name { display: inline-flex; align-items: center; gap: 7px; min-width: 0; border: 0; background: none; color: inherit; font: inherit; padding: 4px 6px; margin: -4px -6px; border-radius: 8px; cursor: text; }

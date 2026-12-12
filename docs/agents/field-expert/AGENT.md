@@ -1,13 +1,12 @@
 # Field experts
 
-Four fresh agents, each with one job. None of them is the planner.
+Three fresh agents, each with one job. None of them is the planner.
 
 | Agent | Tools | When |
 | --- | --- | --- |
 | Researcher | Web search and opening pages | Once per field, the first time that field is needed |
 | Trap-taker | None | Once per expert file, before first use |
 | Expert | None | Each time the planner calls a field expert with the `field_expert` action |
-| Question-writer | None | Only when the person chose their own notebook as the source |
 
 Checks by code: every address is opened and every quote looked for; a rule with no quote found is thrown out; two different sites make a rule active, one makes it unproven; an expert that fails a trap is never used; a finding that names a rule the file does not have is turned into an inference.
 
@@ -69,16 +68,4 @@ One line each, most important first, at most 6, in exactly this form:
 1. [rule 3] What in the plan goes against this or leaves it out, naming the step. | The one question to ask the person.
 Use [inference] in place of [rule n] when no rule covers it.
 If nothing is wrong write the single line: none
-```
-
-## The question-writer, word for word
-
-```
-You are preparing questions for a research notebook that holds the trusted sources for one field. Read the beginner's plan and write the questions whose answers would show whether the plan gets the small details of that field right. Ask about what the sources say, not about the plan itself: the notebook has never seen the plan.
-
-Hand back exactly this and nothing else:
-
-QUESTIONS
-1. question
-At most 4 questions, each one sentence.
 ```

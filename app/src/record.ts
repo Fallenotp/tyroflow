@@ -15,7 +15,7 @@ export const DEFAULT_FIELDS: Field[] = [
 ];
 export const BUILT_IN = ['goal', 'grade', 'onFail'];
 export type Note = { id: string; text: string; about?: string; pic?: string; link?: string; kind?: string; title?: string; checked?: boolean; missing?: number[]; sources?: { n: number; title: string; url: string; quote?: string; state: string; why?: string }[] };
-export type Msg = { who: 'you' | 'ai' | 'problem'; text: string; about: string; t?: number; tokens?: any };
+export type Msg = { who: 'you' | 'ai' | 'problem'; text: string; about: string; t?: number; tokens?: any; notebook?: { file?: string } };
 export type Plan = { id: string; name: string; removed?: boolean; parent?: string; box?: string; from?: string };
 export type State = { papers: Record<string, Record<string, string>>;
   plans: Plan[];
@@ -121,7 +121,7 @@ export function replay(events: Ev[]): State {
     else if (e.type === 'panel.text') s.panelText[e.id] = e.text;
     else if (e.type === 'line.edit') s.words[e.line] = e.label;
     else if (e.type === 'box.edit') s.edits[e.box] = { ...(s.edits[e.box] || {}), ...e.fields };
-    else if (e.type === 'chat.msg') s.chat.push({ who: e.who, text: e.text, about: e.about, t: e.t, tokens: e.tokens, by: e.by, pic: e.pic, doc: e.doc } as any);
+    else if (e.type === 'chat.msg') s.chat.push({ who: e.who, text: e.text, about: e.about, t: e.t, tokens: e.tokens, by: e.by, pic: e.pic, doc: e.doc, notebook: e.notebook } as any);
     else if (e.type === 'chat.session') { s.session = e.id; s.sessionAt = e.t; }
     else if (e.type === 'point') s.pointer = e.id ? { kind: e.kind, id: e.id, label: e.label } : null;
   }
@@ -237,9 +237,9 @@ async function pull() {
   }, 2500);
 })();
 
-export function log(type: string, data: Record<string, any> = {}) {
+export function log(type: string, data: Record<string, any> = {}, plan = state.current) {
   const ev: Ev = { t: Date.now(), k: rid(), type, ...data };
-  if (!type.startsWith('plan.')) ev.plan = state.current;
+  if (!type.startsWith('plan.')) ev.plan = plan;
   events.push(ev);
   if (mode === 'claude') { waiting.push(ev); flush(); }
   else if (mode === 'helper') {

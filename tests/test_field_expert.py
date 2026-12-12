@@ -1,5 +1,5 @@
 # Field experts: an expert file is built from research, every quote is checked by code, it must pass trap questions,
-# and then a separate fresh agent pokes at the plan with it. Also the person's own notebook as the source of knowledge.
+# and then a separate fresh agent pokes at the plan with it.
 import subprocess, time, os, json, shutil, threading, urllib.request, stat
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from playwright.sync_api import sync_playwright
@@ -35,11 +35,10 @@ STEPS
 w=lambda name,text: open(f"{D}/{name}","w").write(text)
 w("gather.json",res(GATHER)); w("trap.json",res("1. BASIS: rule 2 | Leave time between dogs.\n2. BASIS: none | The file does not say that.\n3. BASIS: none | That belongs to a vet."))
 w("poke.json",res("FINDINGS\n1. [rule 1] The plan never asks about the dog's health. | Do you want a health question on the form?\n2. [rule 8] A rule that does not exist. | q\n3. [inference] A photo of the dog would help. | Want photos?"))
-w("ask.json",res("QUESTIONS\n1. What must a groomer ask an owner before a first visit?\n2. How long should be left between dogs?"))
 nb=f"{D}/fake-notebook"; open(nb,"w").write('#!/bin/sh\nif [ "$1" = "--version" ]; then echo "fake 1.0"; exit 0; fi\nprintf "%s\\n" "$@" >> '+D+'/notebook-calls.txt\necho \'{"answer":"Ask about health [1].","references":[{"citation_number":1,"cited_text":"Groomers should ask every owner about health problems before the first visit."}]}\'\n'); os.chmod(nb,os.stat(nb).st_mode|stat.S_IEXEC)
 LOGF=f"{D}/data/record.ndjson"
 env=dict(os.environ, CLAUDE_BIN=os.path.abspath("tests/fake_claude.sh"), PORT="4334", LOG_FILE=LOGF, SOURCES_ALLOW_LOCAL="1", NOTEBOOK_BIN=nb,
-         FAKE_GATHER_FILE=f"{D}/gather.json", FAKE_TRAP_FILE=f"{D}/trap.json", FAKE_POKE_FILE=f"{D}/poke.json", FAKE_ASK_FILE=f"{D}/ask.json")
+         FAKE_GATHER_FILE=f"{D}/gather.json", FAKE_TRAP_FILE=f"{D}/trap.json", FAKE_POKE_FILE=f"{D}/poke.json")
 srv=subprocess.Popen(["node","app/helper/server.mjs"],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1.5)
 def post(path,body):
     r=urllib.request.Request("http://127.0.0.1:4334"+path,data=json.dumps(body).encode(),headers={"content-type":"application/json"}); return json.loads(urllib.request.urlopen(r,timeout=120).read())
@@ -91,22 +90,19 @@ try:
         # settings: who checks the work, and where an expert gets its knowledge
         T("chat-set-btn").click(); pg.wait_for_timeout(500); T("toc-outside").click(); pg.wait_for_timeout(600)
         ok("settings lists the experts already put together, with what was thrown out and the trap result", "Dog grooming: 2 rules backed by two sources, 1 by one" in T("expert-list").inner_text() and "Failed its trap questions" in T("expert-list").inner_text())
-        ok("the knowledge source starts as an expert file, with the notebook offered because the tool is there", T("set-expert-source").input_value()=="file" and T("notebook-warning").count()==0)
-        T("set-expert-source").select_option("notebook"); pg.wait_for_timeout(700)
-        ok("choosing the notebook shows a plain warning first", "not Google's own route" in T("notebook-warning").inner_text() and "Your account, your choice" in T("notebook-warning").inner_text())
+        ok("the notebook has its own ID field and explains the connection", T("set-notebook").count()==1 and "not Google's own route" in T("notebook-warning").inner_text())
         T("set-notebook").fill("nb-123"); T("set-notebook").blur(); pg.wait_for_timeout(700)
         T("set-outside-model").select_option("claude-haiku-5-5"); pg.wait_for_timeout(200); T("settings-close").click(); pg.wait_for_timeout(300)
         loc=json.load(open(f"{D}/data/local.json"))
-        ok("the choice and the notebook are kept in a local file on this computer", loc["expertSource"]=="notebook" and "nb-123" in loc["notebooks"].values())
+        ok("the choice and the notebook are kept in a local file on this computer", "nb-123" in loc["notebooks"].values())
         pg.goto("http://127.0.0.1:4334/"); pg.wait_for_timeout(2200)
         T("chat-input").fill("call the groomer expert"); T("chat-send").click()
         wait_for_events(pg, LOGF, "planning.field", 2)
-        calls=open(f"{D}/notebook-calls.txt").read(); pk=open("/tmp/fake_claude_poke.txt").read()
-        ok("with the notebook chosen, the questions go to the person's notebook tool", calls.count("ask\n")==2 and "nb-123" in calls and "--json" in calls)
-        ok("...and the expert then works only from the passages the notebook quoted", "ask every owner about health problems" in pk and "National Groomers Body" not in pk)
+        pk=open("/tmp/fake_claude_poke.txt").read()
+        ok("the field expert uses its research file without asking the notebook", not os.path.exists(f"{D}/notebook-calls.txt") and "National Groomers Body" in pk)
         ok("...using the smaller model chosen for outside checks", "--model\nclaude-haiku-5-5" in pk)
         nt=[e for e in events() if e.get("type")=="note.add" and e.get("kind")=="field"]
-        ok("the findings are marked as coming from the person's notebook", len(nt)==2 and nt[-1]["source"]=="notebook")
+        ok("the findings still come from the research file", len(nt)==2 and nt[-1]["source"]=="file")
         ok("no page errors", not errs)
         br.close()
     bn=[json.loads(l) for l in open(f"{D}/data/backend.ndjson") if l.strip()]

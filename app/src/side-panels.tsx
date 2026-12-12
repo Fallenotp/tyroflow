@@ -18,10 +18,9 @@ const glide = (el: HTMLElement | null, from: DOMRect | null) => {
   const to = el.getBoundingClientRect(); if (!to.width) return;
   el.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})`, transformOrigin: 'top left' }, { transform: 'none', transformOrigin: 'top left' }], { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' });
 };
-import { X, SlidersHorizontal, ArrowUp, Mic, Keyboard, Plus, ImagePlus, Sparkles, RefreshCw, Link2, Undo2, Pencil, BookOpen, MessageSquare } from 'lucide-react';
-import { NotebookPanel } from './notebook-panel';
+import { X, SlidersHorizontal, ArrowUp, Mic, Keyboard, Plus, ImagePlus, Sparkles, RefreshCw, Link2, Undo2, Pencil } from 'lucide-react';
 import { cap, api, localPreferences, signIn, storeKey } from './claude-runtime';
-import { onAsk, takeAsk, showPanel, setPageView, onGate, setExpertBusy, onPanelCmd, panelCmd, whatIsOnScreen, type ChatSource } from './live';
+import { onAsk, takeAsk, showPanel, setPageView, onGate, setExpertBusy, panelCmd, whatIsOnScreen, type ChatSource } from './live';
 import { RULES } from './rules';
 import { HOW } from './how';
 import { kindOf, kindName, areaOf } from './kinds';
@@ -50,12 +49,14 @@ export function chartList(after: string): { json: string; rest: string } | null 
 }
 
 const chatStreamType = 'application/x-ndjson';
-const chatCommands = /CHART:|^PAPER /m;
+const chatCommands = /CHART:|^(?:PAPER |NOTEBOOK:)/m;
+const notebookWords = /\b(notebook|quiz|flashcards?|audio|podcast|infographic|video|report|slides?|slide deck|mind[- ]map|comic)\b/i;
+const notebookInstructions = `If the person's current message explicitly asks their notebook to make a learning aid or asks to make one in a supported format, return only NOTEBOOK: {"concept":"the topic in plain words","format":"report"}. Resolve "this" from the conversation. Allowed formats: audio, podcast, video, cinematic-video, infographic, mind-map, slide-deck, quiz, flashcards, report. Use report if they say to send a concept to their notebook without naming a format. Cinematic video requires a paid notebook tier, so use it only when explicitly requested. If they ask for a comic, explain that the notebook cannot make one. If the concept is unclear, ask what to cover. Never infer a request from earlier turns, sources or attachments. Do not write the learning aid, change the plan, or include any other text when sending a notebook request.`;
 
 function chatPreview(text: string): string {
   let visible = text.split(chatCommands, 1)[0];
   const lastLine = visible.lastIndexOf('\n') + 1;
-  if ('PAPER '.startsWith(visible.slice(lastLine))) visible = visible.slice(0, lastLine);
+  if (['PAPER ', 'NOTEBOOK:'].some((prefix) => prefix.startsWith(visible.slice(lastLine)))) visible = visible.slice(0, lastLine);
   for (let n = 1; n < 'CHART:'.length; n++) {
     if (visible.endsWith('CHART:'.slice(0, n))) return visible.slice(0, -n).trim();
   }
@@ -311,6 +312,19 @@ function UsageSettings() {
 }
 
 // Shown once, in the empty chat, to someone who has not taken or skipped the tour yet.
+function NotebookResult({ text, file }: { text: string; file?: string }) {
+  const [title, ...body] = text.split('\n');
+  const link = typeof file === 'string' && /^[a-f0-9-]{36}\.(json|m4a|mp4|pdf|png)$/.test(file) ? `/api/notebook/explainers/${file}` : '';
+  return <div className="notebook-result" data-testid="notebook-result">
+    <strong>{title}</strong>
+    {body.length > 0 && <div>{body.join('\n').trim()}</div>}
+    {link && file?.endsWith('.png') && <img src={link} alt={title} loading="lazy" />}
+    {link && file?.endsWith('.m4a') && <audio src={link} controls preload="none" />}
+    {link && file?.endsWith('.mp4') && <video src={link} controls preload="none" />}
+    {link && <a href={link} download={`notebook-result.${file?.split('.').pop()}`}>Download the result</a>}
+  </div>;
+}
+
 function TourOffer() {
   const [gone, setGone] = useState(() => tourSeen());
   if (gone) return null;
@@ -319,20 +333,14 @@ function TourOffer() {
 
 // Who does the checking: a smaller model of the same AI, or a different AI found on this computer ("tool:codex").
 export const outsidePick = (model: string | undefined, provider: any) => { const v = lsGet('tyroflow.outsideModel', ''); return v.startsWith('tool:') ? { model: undefined, provider: { kind: 'tool', tool: v.slice(5) } } : { model: provider ? undefined : v || model || undefined, provider }; };
-// Outside helpers: which model does the reviewing and the field-expert work, and where a field expert gets its knowledge.
-type NotebookSettings = { source?: string; notebooks?: Record<string, string>; notebookTool?: boolean };
-let spokenNotebook = '';
-
-function OutsideSettings({ plan, otherModel, onNotebookSettings }: { plan: string; otherModel: boolean; onNotebookSettings: (settings: NotebookSettings) => void }) {
+// Outside helpers and the notebook for this plan.
+function OutsideSettings({ plan, otherModel }: { plan: string; otherModel: boolean }) {
   const [m, setM] = useState<any>(null); const [mdl, setMdl] = useState(() => lsGet('tyroflow.outsideModel', '')); const [why, setWhy] = useState(false); const tools = m?.outsideTools || [];
   const load = () => api('/api/experts').then((x) => x.json()).then(setM).catch(() => setM({ ok: false }));
   useEffect(() => { load(); }, []);
-  const set = (body: any) => api('/api/expert/source', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, plan }) })
-    .then((response) => response.json()).then((settings) => {
-      if (settings.ok) onNotebookSettings({ ...settings, notebookTool: m?.notebookTool });
-      return load();
-    }).catch(() => {});
-  const nb = m?.notebooks?.[plan] || m?.notebooks?.['*'] || '';
+  const set = (body: any) => api('/api/notebook/config', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, plan }) })
+    .then(load).catch(() => {});
+  const nb = m?.notebooks?.[plan] ?? m?.notebooks?.['*'] ?? '';
   return (<>
     {(!otherModel || tools.length > 0) && <label><span>Who checks the work<em>The reviewer and the experts are separate from the AI you talk to. It is best to pick a different AI for this.</em></span>
       <select value={m?.outsideSet ? `tool:${m.outsideSet}` : mdl} disabled={!!m?.outsideSet} title={m?.outsideSet ? "Set on this computer" : undefined} data-testid="set-outside-model" onChange={(e) => { setMdl(e.target.value); lsSet('tyroflow.outsideModel', e.target.value); }}>
@@ -341,14 +349,9 @@ function OutsideSettings({ plan, otherModel, onNotebookSettings }: { plan: strin
       </select></label>}
     <p className="set-note"><button type="button" className="why-btn" data-testid="outside-why-btn" aria-expanded={why} aria-label="Why a different AI is best" onClick={() => setWhy(!why)}>i</button> {tools.length ? 'A different AI is best for the checking.' : 'A different AI is best for the checking. None was found on this computer, so a smaller model of the same AI is the next best choice.'}</p>
     {why && <p className="set-note" data-testid="outside-why">An AI tends to go easy on work that came from its own kind. It was trained on the same material, so it makes the same guesses and misses the same mistakes. Studies of AI used as a judge have measured this: a model often rates its own answers higher than they deserve, and most of all when those answers are wrong. An AI from a different maker was trained differently, so the two are less likely to agree on a mistake. Newer studies say the effect is smaller than first reported, but none says the same AI is the better checker. One study to read: <a href="https://arxiv.org/abs/2504.03846" target="_blank" rel="noreferrer">Do LLM Evaluators Prefer Themselves for a Reason?</a></p>}
-    <label><span>Where a field expert gets its knowledge</span>
-      <select value={m?.source || 'file'} data-testid="set-expert-source" onChange={(e) => set({ source: e.target.value })}>
-        <option value="file">An expert file built from research (checked by code)</option>
-        <option value="notebook" disabled={!m?.notebookTool}>My own notebook of sources{m?.notebookTool ? '' : ' (no notebook tool found on this computer)'}</option>
-      </select></label>
-    {m?.source === 'notebook' && <>
-      <p className="set-note warn" data-testid="notebook-warning">This is not Google's own route. It uses a notebook tool you installed and signed in to yourself, which works by re-using your browser sign-in. It can stop working without warning, a free account allows about 50 questions a day, and it may not fit Google's terms. Your account, your choice. Tyroflow never sees your sign-in.</p>
-      <label><span>Notebook to ask for this plan<em>The notebook's id, from your notebook tool.</em></span>
+    {m?.notebookTool && <>
+      <p className="set-note warn" data-testid="notebook-warning">This is not Google's own route. It uses a notebook tool you installed and signed in to yourself, which works by re-using your browser sign-in. It can stop working without warning, and it may not fit Google's terms. Your account, your choice. Tyroflow never sees your sign-in.</p>
+      <label><span>Notebook for this plan<em>Paste the ID from your notebook tool to ask for learning aids in chat.</em></span>
         <input key={plan} defaultValue={nb} data-testid="set-notebook" placeholder="notebook id" onBlur={(e) => { if (e.target.value.trim() !== nb) set({ notebook: e.target.value }); }} /></label>
     </>}
     {(m?.experts || []).length > 0 && <div className="memory-group" data-testid="expert-list"><b>Experts already put together</b>
@@ -467,48 +470,13 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   const [expert, setExpert] = useState(expertBusy);
   useEffect(() => onExpertBusy(() => setExpert(expertBusy())), []);
   const [acting, setActing] = useState(false);
+  const [notebookWaiting, setNotebookWaiting] = useState(false);
   const [stream, setStream] = useState('');
   const chatBody = useWaitingMuse(!stream && (!!expert || (busy && acting)));
   const p = rec.pointer;
   const about = p ? `${p.kind}:${p.id}` : 'plan';
   const shown = rec.chat.filter((m) => m.about === about);
   const plan = topOf(rec);
-  const [notebooks, setNotebooks] = useState<NotebookSettings>({});
-  const notebookSettingsRevision = useRef(0);
-  const applyNotebookSettings = (settings: NotebookSettings) => {
-    notebookSettingsRevision.current += 1;
-    setNotebooks(settings);
-  };
-  useEffect(() => {
-    if (!ready || ask) return;
-    let active = true;
-    const revision = notebookSettingsRevision.current;
-    api('/api/experts').then((response) => response.json()).then((settings) => {
-      if (active && settings.ok && notebookSettingsRevision.current === revision) setNotebooks(settings);
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [ready, ask]);
-  const notebookId = notebooks.source === 'notebook' && notebooks.notebookTool && (notebooks.notebooks?.[plan] || notebooks.notebooks?.['*']);
-  const notebookKey = notebookId ? `${plan}:${notebookId}` : '';
-  const [notebookSide, setNotebookSide] = useState(() => floating ? '' : spokenNotebook);
-  useEffect(() => onPanelCmd(({ notebook }) => {
-    if (notebook !== undefined) setNotebookSide(notebook);
-  }), []);
-  const flipped = !!notebookKey && notebookSide === notebookKey;
-  const notebookDictation = useRef<(words: string) => void>(() => {});
-  const notebookSpeech = useRef<(words: string) => boolean>(() => false);
-  notebookSpeech.current = (words) => {
-    if (!notebookKey) return false;
-    const command = words.trim().toLowerCase().replace(/[.!?]+$/, '');
-    if (command === 'flip to the notebook' || command === 'flip back') {
-      const target = command === 'flip back' ? '' : notebookKey;
-      if (floating) spokenNotebook = target;
-      panelCmd({ notebook: target, show: floating && target ? 'chat' : undefined });
-      return true;
-    }
-    if (flipped) notebookDictation.current(words);
-    return flipped;
-  };
 
   useEffect(() => {
     let live = true;
@@ -521,7 +489,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
       if (!live || !d) return;
       try {
         // with the chat closed, what you say is sent straight away; with it open, it lands in the box so you can fix it first
-        d.onFinal(({ text: t }: any) => { const box = dictationTarget(); if (box) { box(t); return; } if (notebookSpeech.current(t)) return; if (floatRef.current) sendRef.current?.(t); else { voiceTurn.current = true; setText((x) => (x ? x + ' ' : '') + t); } });
+        d.onFinal(({ text: t }: any) => { const box = dictationTarget(); if (box) { box(t); return; } if (floatRef.current) sendRef.current?.(t); else { voiceTurn.current = true; setText((x) => (x ? x + ' ' : '') + t); } });
         d.onState(({ state }: any) => { setMicState({ hearing: state === 'listening', working: state === 'working' }); if (state === 'idle') setTimeout(clearDictation, 50); if (dictationTarget()) { if (state === 'denied') setMicNote('The microphone is switched off for this page. Allow it in the browser, then press again.'); return; } setHearing(state === 'listening'); setJotting(state === 'working'); if (state === 'denied') setMicNote('The microphone is switched off for this page. Allow it in the browser, then press again.'); else if (state === 'failed') setMicNote('That recording could not be written down. Try again.'); else if (state === 'listening') setMicNote(''); });
         setMic(() => d);
       } catch {}
@@ -536,6 +504,8 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
     const sending = given ? null : pic; const sent = given ? null : doc;
     const source = imported || (sent && { name: sent.name, text: sent.text });
     const message = (given ?? text).trim() || (sending ? 'Look at this picture.' : sent ? 'Read this file.' : ''); if (!message || busy || !ready) return;
+    const notebookRequest = !ask && !generated && !skill && !imported && notebookWords.test(message);
+    const context = (notebookRequest ? notebookInstructions + '\n\n' : '') + extra + packet(rec, surface);
     setText(''); setPic(null); setDoc(null); setActing(generated); setBusy(true);
     log('chat.msg', { who: 'you', text: imported ? `${message}\n\n${imported.text}` : message, about, ...(generated ? { generated: true } : {}), ...(sending ? { pic: sending.thumb } : {}), ...(sent ? { doc: { name: sent.name, chars: Math.min(sent.chars, DOC_MAX) } } : {}) });
     // Every message starts a fresh AI session and is handed the plan as it is now, plus the last few things said.
@@ -563,9 +533,26 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
         const provider = who === 'other' && other.baseUrl && other.model ? { kind: 'openai', baseUrl: other.baseUrl, model: other.model } : undefined;
         const history = shown.slice(-8).map((m) => ({ role: m.who === 'you' ? 'user' : 'assistant', content: m.text }));
         r = await api('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json', accept: chatStreamType },
-          body: JSON.stringify({ message, source, context: extra + packet(rec, surface), returning: !warm, model: model || undefined, provider, history, image: sending?.data, plan: topOf(currentState()), step: planningOf(currentState()).step, memory: memoryOn() }) }).then((x) => readChat(x, setStream, () => setActing(true)));
+          body: JSON.stringify({ message, source, context, returning: !warm, model: model || undefined, provider, history, image: sending?.data, plan: topOf(currentState()), step: planningOf(currentState()).step, memory: memoryOn() }) }).then((x) => readChat(x, setStream, () => setActing(true)));
       }
       if (r.ok) {
+        const notebook = /^NOTEBOOK:\s*(\{[^\n]*\})\s*$/.exec(String(r.text).trim());
+        if (notebook) {
+          if (!notebookRequest) return;
+          const choice = JSON.parse(notebook[1]);
+          if (typeof choice.concept !== 'string' || typeof choice.format !== 'string' || Object.keys(choice).length !== 2) return;
+          setStream(''); setActing(true); setNotebookWaiting(true);
+          const planName = rec.plans.find((item) => item.id === plan)?.name;
+          const result = await api('/api/notebook/explain', { method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ concept: choice.concept, format: choice.format, plan, planName }),
+          }).then((response) => readChat(response, () => {}, () => {}));
+          if (result.ok) {
+            log('chat.msg', { who: 'ai', about, text: result.text, notebook: { file: result.file } }, rec.current);
+            if (floatRef.current) { setSaid(result.text.split('\n')[0]); showPanel('chat'); }
+          } else log('chat.msg', { who: 'problem', about, text: result.error }, rec.current);
+          return;
+        }
         // the AI flags chart changes on a last line; code applies them, so nothing is written twice
         let said = r.text as string;
         // Spec Kit documents come back as PAPER blocks; they are kept with the plan and taken out of what is shown
@@ -626,8 +613,8 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
         log('chat.msg', { who: 'ai', text: said, about, tokens: r.tokens, by: r.by });
       }
       else log('chat.msg', { who: 'problem', text: `That did not go through. ${r.error || ''}`.trim(), about });
-    } catch { log('chat.msg', { who: 'problem', text: 'That did not go through. The helper on this computer did not answer.', about }); }
-    setActing(false); setStream(''); setBusy(false);
+    } catch { log('chat.msg', { who: 'problem', text: 'That did not go through. The helper on this computer did not answer.', about }, rec.current); }
+    finally { setNotebookWaiting(false); setActing(false); setStream(''); setBusy(false); }
   };
 
   const sendRef = useRef(send); sendRef.current = send;
@@ -711,8 +698,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
     log('chat.msg', { who: 'ai', text: line, about: 'plan' }); if (floatRef.current) { setSaid(line); sayAloud(line); }
   };
   const reviewRef = useRef(runReview); reviewRef.current = runReview;
-  // A field expert: a separate fresh agent that knows one field from one checked expert file (or from the person's own
-  // notebook, if they chose that), and pokes at the small details of the plan. Built once, reused on later plans.
+  // A field expert checks the plan against a research file built once and reused on later plans.
   const runField = async (field: string, why: string) => {
     if (ask) { log('chat.msg', { who: 'ai', text: 'Field experts need the helper on your own computer, so one could not be called from here.', about: 'plan' }); return; }
     const st = currentState(), top = topOf(st); const key = `${top}:${slugOf(field)}`;
@@ -721,13 +707,13 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
     const post = (path: string, body: any) => api(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, ...outsidePick(model, provider) }) }).then((x) => x.json()).catch(() => null);
     const cards = packet(st, surface).replace(/\[id [^\]]+\] /g, '');
     const tell = (line: string) => { log('chat.msg', { who: 'ai', text: line, about: 'plan' }); if (floatRef.current) { setSaid(line); sayAloud(line); } };
-    let r: any = await post('/api/expert/poke', { field, cards, plan: top });
+    let r: any = await post('/api/expert/poke', { field, cards });
     if (r && !r.ok && r.missing) {
       tell(`There is no expert on "${field}" yet, so one is being put together from research now. This takes a few minutes and you can carry on meanwhile.`);
       const b: any = await post('/api/expert/build', { field, why });
       if (!b?.ok) { setExpertBusy(''); fieldsOut.delete(key); log('planning.field', { plan: top, field, yes: false, why: String(b?.error || 'no answer').slice(0, 200) }); tell(`An expert on "${field}" could not be put together (${String(b?.error || 'no answer').slice(0, 160)}). This check has not been done.`); return; }
       if (!b.usable) { setExpertBusy(''); fieldsOut.delete(key); log('planning.field', { plan: top, field, yes: false, why: 'did not pass its trap questions' }); tell(`An expert on "${field}" was put together, but it failed its own trap questions, so it will not be used. This check has not been done.`); return; }
-      r = await post('/api/expert/poke', { field, cards, plan: top });
+      r = await post('/api/expert/poke', { field, cards });
     }
     setExpertBusy(''); fieldsOut.delete(key);
     if (!r?.ok || !r.fresh) { const y = String(r?.error || 'the expert did not answer').slice(0, 200); log('planning.field', { plan: top, field, yes: false, why: y }); tell(`The expert on "${field}" could not be asked (${y}). This check has not been done.`); return; }
@@ -739,22 +725,6 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   const fieldRef = useRef(runField); fieldRef.current = runField;
   const expertRef = useRef(runExpert); expertRef.current = runExpert;
   const planStep = planningOf(rec).step, gated = planningOf(rec).gated;
-  const lastStage = useRef(`${plan}:${planStep}`);
-  const guided = !rec.switches.no_path;
-  useEffect(() => {
-    const stage = `${plan}:${planStep}`;
-    const entered = lastStage.current !== stage;
-    lastStage.current = stage;
-    if (!notebookKey) return;
-    const auto = guided && (EXPERT_AT.includes(planStep) || planStep === 7);
-    if (!floating && (auto || spokenNotebook === notebookKey)) {
-      spokenNotebook = '';
-      setNotebookSide(notebookKey);
-    } else if (floating && auto && entered) {
-      spokenNotebook = notebookKey;
-      panelCmd({ show: 'chat', notebook: notebookKey });
-    }
-  }, [notebookKey, plan, planStep, floating, guided]);
   const wantExpert = !!rec.switches.expert && !rec.switches.no_path && EXPERT_AT.includes(planStep) && !planningOf(rec).expert?.[planStep];
   useEffect(() => { if (wantExpert && ready && !locked) expertRef.current(planStep); }, [wantExpert, planStep, ready, locked]);
   const dueReviews = rec.switches.no_path ? [] : reviewKindsAt(planStep, rec.switches).filter((k) => !planningOf(rec).review?.[`${planStep}:${k}`]);
@@ -806,15 +776,8 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
         {note && <div className={`talk-bubble${hearing || busy || jotting ? ' live' : ''}`} data-testid="talk-bubble" role="status">{note}</div>}
       </div>, document.body);
   }
-  const flipLabel = flipped ? 'Flip back to chat' : 'Flip to the notebook';
   return (
-    <div className={`sidepane chat-flip${notebookKey ? ' has-notebook' : ''}${flipped ? ' notebook-up' : ''}`} data-testid="chat">
-      {notebookKey && <button type="button" className="speak notebook-flip" data-testid="notebook-flip" title={flipLabel} aria-label={flipLabel}
-        onClick={() => setNotebookSide(flipped ? '' : notebookKey)}>
-        {flipped ? <MessageSquare size={16} strokeWidth={1.5} /> : <BookOpen size={16} strokeWidth={1.5} />}
-      </button>}
-      <div className="chat-faces">
-      <div className="sidepane chat-front" {...(flipped ? { inert: '' } : {})} aria-hidden={flipped || undefined}>
+    <div className="sidepane" data-testid="chat">
       <ChatTitle p={p} name={p?.kind === 'box' ? (rec.edits[p.id]?.name || p.label || '') : ''} />
       <div ref={chatBody} className="sidepane-body chat-body">
         {!ask && info.latest && hideNew !== info.latest && (
@@ -835,11 +798,11 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
           : <div className="hello" data-testid="hello"><h2>What do you want to make?</h2><p>Say it however it comes out. I will ask questions and draw it as we go.</p><TourOffer /></div>)}
         {shown.map((m, i) => (
           <div key={i} className={`msg ${m.who}`} data-testid={`msg-${m.who}`}>
-            <div className="bubble">{(m as any).pic && <img className="sent" data-testid="msg-pic" src={(m as any).pic} alt="A picture you sent" />}{(m as any).doc && <span className="sent-doc" data-testid="msg-doc"><FileText size={12} strokeWidth={1.75} />{(m as any).doc.name}</span>}{m.text}</div>
+            <div className="bubble">{(m as any).pic && <img className="sent" data-testid="msg-pic" src={(m as any).pic} alt="A picture you sent" />}{(m as any).doc && <span className="sent-doc" data-testid="msg-doc"><FileText size={12} strokeWidth={1.75} />{(m as any).doc.name}</span>}{m.notebook ? <NotebookResult text={m.text} file={m.notebook.file} /> : m.text}</div>
             {!m.tokens && (m as any).by && <div className="cost">Answered by {String((m as any).by)}</div>}
           </div>
         ))}
-        {busy && <div className="msg ai"><div className={`bubble${stream ? '' : ' dim'}`} data-testid="streaming">{stream || <Waiting />}</div></div>}
+        {busy && <div className="msg ai"><div className={`bubble${stream ? '' : ' dim'}`} data-testid="streaming">{notebookWaiting ? <span data-testid="notebook-wait" role="status">Making this in your notebook… <Waiting /></span> : stream || <Waiting />}</div></div>}
         <div ref={end} />
       </div>
       <div className="sidepane-foot">
@@ -889,7 +852,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
                 <button type="button" className="quiet-row" data-testid="gate-run" onClick={() => gateRef.current()}><Sparkles size={14} strokeWidth={1.5} />Let the small AI suggest which of these this plan needs</button>
                 </section>
                 {!ask && <section id="set-outside"><h3>Outside checks</h3><div className="set-card">
-                  <OutsideSettings plan={plan} otherModel={who === 'other'} onNotebookSettings={applyNotebookSettings} />
+                  <OutsideSettings plan={plan} otherModel={who === 'other'} />
                 </div></section>}
                 {!ask && <section id="set-memory"><h3>Memory</h3><div className="set-card">
                   <Toggle testid="set-memory-on" on={!rec.switches.no_memory} set={(v) => log('planning.switch', { id: 'no_memory', on: !v })} name="Remember me between plans" note="On: the AI keeps a few short notes about you, the corrections you made, and what each plan settled, so you do not have to say it again. Only things you typed yourself are kept, and a check by code refuses anything else. The notes stay on this computer. This adds a little to what every message costs." />
@@ -969,17 +932,6 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
           )}
           <button type="submit" className="send" data-testid="chat-send" aria-label="Send" disabled={!ready || busy || (!text.trim() && !pic && !doc)}><ArrowUp size={16} strokeWidth={2} /></button>
         </form>
-      </div>
-      </div>
-      {notebookKey && <div className="sidepane notebook-back" {...(!flipped ? { inert: '' } : {})} aria-hidden={!flipped || undefined}>
-        <NotebookPanel key={notebookKey} plan={plan} dictation={notebookDictation}
-          micNote={hearing ? 'Listening…' : jotting ? 'Writing it down…' : micNote}
-          mic={mic && <button type="button" className={`speak mic${hearing ? ' on' : ''}`} data-testid="notebook-mic"
-            aria-label={hearing ? 'Stop listening' : 'Talk instead of typing'} aria-pressed={hearing}
-            onClick={() => { primeAudio(); if (hearing) mic.stop().catch(() => {}); else mic.start().catch(() => {}); }}>
-            <Mic size={16} strokeWidth={1.5} />
-          </button>} />
-      </div>}
       </div>
     </div>
   );
