@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -8,8 +9,10 @@ import 'chart_panel.dart';
 import 'chat.dart';
 import 'chat_panel.dart';
 import 'look.dart';
+import 'plan_panel.dart';
 import 'plans.dart';
 import 'record.dart';
+import 'step_panel.dart';
 
 enum Panel {
   chat('chat', 'Chat', Icons.chat_bubble_outline),
@@ -537,60 +540,49 @@ class _TyroflowShellState extends State<TyroflowShell> {
     });
   }
 
-  Widget _stepPreview(bool phone) {
-    final step = selectedStep;
-    if (step == null) {
-      return const Center(child: Text('Pick a step or a line on the chart.'));
+  void _showStepChat(ChartStep step, bool phone, [String? prompt]) {
+    setState(() {
+      chatStep = step.id;
+      record.log('point', {'kind': 'box', 'id': step.id, 'label': step.name});
+      _showChat(phone);
+    });
+    if (prompt != null && chat.ready) {
+      unawaited(
+        chat.send(
+          prompt,
+          about: 'box:${step.id}',
+          context:
+              'The person is pointing at "${step.name}" [id ${step.id}]. ${step.short}',
+        ),
+      );
     }
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        if (phone)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              key: const ValueKey('details-close'),
-              onPressed: () => tapTab(Panel.canvas, true),
-              icon: const Icon(Icons.arrow_back, size: 16),
-              label: const Text('Flowchart'),
-            ),
-          ),
-        Text(
-          step.name,
-          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
-        ),
-        if (step.short.isNotEmpty) Text(step.short),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            key: const ValueKey('step-chat'),
-            onPressed: () => setState(() {
-              chatStep = step.id;
-              record.log('point', {
-                'kind': 'box',
-                'id': step.id,
-                'label': step.name,
-              });
-              if (phone) {
-                phoneTab = Panel.chat;
-                return;
-              }
-              if (!opened.contains(Panel.chat)) opened.add(Panel.chat);
-              focus = Panel.chat;
-              sizes = null;
-              _limit();
-            }),
-            icon: const Icon(Icons.chat_bubble_outline, size: 16),
-            label: const Text('Talk about this step'),
-          ),
-        ),
-        if (step.fields['explanation'] case final String explanation) ...[
-          const SizedBox(height: 12),
-          Text(explanation),
-        ],
-      ],
-    );
   }
+
+  void _showChat(bool phone) {
+    if (phone) {
+      phoneTab = Panel.chat;
+      return;
+    }
+    if (!opened.contains(Panel.chat)) opened.add(Panel.chat);
+    focus = Panel.chat;
+    sizes = null;
+    _limit();
+  }
+
+  void _askAboutWords(String selection, bool phone) => setState(() {
+    final text = String.fromCharCodes(selection.runes.take(400));
+    var hash = 0;
+    for (final unit in text.codeUnits) {
+      hash = (hash * 31 + unit) & 0xffffffff;
+    }
+    chatStep = null;
+    record.log('point', {
+      'kind': 'text',
+      'id': 't${hash.toRadixString(36)}',
+      'label': text,
+    });
+    _showChat(phone);
+  });
 
   Widget _pane(Panel panel, bool phone, bool canClose) => Listener(
     onPointerDown: (_) {
@@ -616,8 +608,19 @@ class _TyroflowShellState extends State<TyroflowShell> {
             record: record,
             openStep: (step) => _openStep(step, phone),
           ),
-          Panel.details => _stepPreview(phone),
-          _ => const SizedBox.expand(),
+          Panel.plan => PlanPanel(
+            key: ValueKey(record.current),
+            record: record,
+            askAbout: (selection) => _askAboutWords(selection, phone),
+          ),
+          Panel.details => StepPanel(
+            key: ValueKey('${record.current}-${selectedStep?.id}'),
+            record: record,
+            stepId: selectedStep?.id,
+            close: () => tapTab(phone ? Panel.canvas : Panel.details, phone),
+            chat: (step) => _showStepChat(step, phone),
+            ask: (step, prompt) => _showStepChat(step, phone, prompt),
+          ),
         },
         if (canClose)
           Positioned(

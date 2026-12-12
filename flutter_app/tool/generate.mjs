@@ -174,6 +174,43 @@ const sampleLines = sampleSurface.split('\n').slice(0, -1)
 fs.writeFileSync(path.join(out, 'sample_surface.dart'),
   `${header}const sampleSurfaceJson =\n${sampleLines};\n`);
 
+const planSpec = parse(path.join(src, 'planning.ts'));
+const kit = planSpec.statements
+  .filter(ts.isVariableStatement)
+  .flatMap((statement) => [...statement.declarationList.declarations])
+  .find((declaration) => declaration.name.getText() === 'KIT_PATH')?.initializer;
+if (!kit || !ts.isArrayLiteralExpression(kit)) throw new Error('Could not find the source paper pages');
+const pageRows = kit.elements.map((page) => {
+  if (!ts.isObjectLiteralExpression(page)) throw new Error('Expected a paper page declaration');
+  const fields = ['id', 'paper', 'file', 'tab', 'what'].map((name) => {
+    const value = page.properties.find((entry) => ts.isPropertyAssignment(entry) && entry.name.getText() === name)?.initializer;
+    if (!value || !ts.isStringLiteral(value)) throw new Error(`Missing paper field ${name}`);
+    return `${name}: ${dartString(value.text)}`;
+  });
+  return `  (${fields.join(', ')}),`;
+});
+fs.writeFileSync(path.join(out, 'papers.dart'),
+  `${header}const samplePlanTitle = ${dartString(sample.doc.meta.title)};\n` +
+  `const sourcePaperPages = <({String id, String paper, String file, String tab, String what})>[\n${pageRows.join('\n')}\n];\n`);
+
+const planSource = fs.readFileSync(path.join(src, 'plan-text.js'), 'utf8');
+const { toSteps, toMarkdown } = await import('data:text/javascript;base64,' + Buffer.from(planSource).toString('base64'));
+const laneIds = sample.doc.lanes.map((lane) => lane.id);
+const order = new Map([...sample.doc.nodes]
+  .sort((a, b) => laneIds.indexOf(a.lane) - laneIds.indexOf(b.lane) || a.col - b.col)
+  .map((node, i) => [node.id, i]));
+const surface = toSurface(sample, false);
+const planSteps = toSteps({
+  nodes: [...surface.nodes].sort((a, b) => order.get(a.id) - order.get(b.id)),
+  edges: surface.edges,
+});
+const fixtures = path.join(root, 'flutter_app', 'test', 'fixtures');
+fs.mkdirSync(fixtures, { recursive: true });
+fs.writeFileSync(path.join(fixtures, 'sample-plan.json'), JSON.stringify({
+  full: toMarkdown(sample.doc.meta.title, planSteps),
+  short: toMarkdown(sample.doc.meta.title, planSteps, { simple: true }),
+}, null, 2) + '\n');
+
 let total = 0;
 for (const name of fs.readdirSync(src).filter((file) => file.endsWith('.tsx'))) {
   const visit = (node) => {

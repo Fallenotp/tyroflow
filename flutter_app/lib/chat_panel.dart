@@ -67,9 +67,10 @@ class _ChatPanelState extends State<ChatPanel> {
           final words = await widget.session.helper.transcribe(pcm);
           if (!mounted) return;
           if (listeningToStep == widget.stepId && words.trim().isNotEmpty) {
-            final next = [draft.text.trimRight(), words.trim()]
-                .where((part) => part.isNotEmpty)
-                .join(' ');
+            final next = [
+              draft.text.trimRight(),
+              words.trim(),
+            ].where((part) => part.isNotEmpty).join(' ');
             draft.value = TextEditingValue(
               text: next,
               selection: TextSelection.collapsed(offset: next.length),
@@ -83,7 +84,8 @@ class _ChatPanelState extends State<ChatPanel> {
         if (mounted) {
           setState(() {
             listening = true;
-            voiceNote = 'Listening. Press the microphone again when you are done.';
+            voiceNote =
+                'Listening. Press the microphone again when you are done.';
           });
         }
       }
@@ -102,7 +104,7 @@ class _ChatPanelState extends State<ChatPanel> {
     }
   }
 
-  void _send(ChartData data, ChartStep? step) {
+  void _send(ChartData data, ChartStep? step, String? quote, String about) {
     final text = draft.text.trim();
     if (text.isEmpty || widget.session.busy || !widget.session.ready) return;
     draft.clear();
@@ -115,7 +117,11 @@ class _ChatPanelState extends State<ChatPanel> {
         '[id ${line.id}] ${line.from} → ${line.to}: ${line.label}',
       );
     }
-    if (step == null) {
+    if (quote != null) {
+      packet.write(
+        'The person highlighted these words in the written plan: "$quote".',
+      );
+    } else if (step == null) {
       packet.write('The person is talking about the whole plan.');
     } else {
       packet.writeln(
@@ -127,14 +133,10 @@ class _ChatPanelState extends State<ChatPanel> {
         }
       }
     }
-    widget.session.send(
-      text,
-      about: step == null ? 'plan' : 'box:${step.id}',
-      context: packet.toString(),
-    );
+    widget.session.send(text, about: about, context: packet.toString());
   }
 
-  Widget _title(ChartStep? step) => LayoutBuilder(
+  Widget _title(ChartStep? step, String? quote) => LayoutBuilder(
     builder: (context, constraints) {
       final palette = colorsOf(context);
       return DecoratedBox(
@@ -145,7 +147,7 @@ class _ChatPanelState extends State<ChatPanel> {
           padding: const EdgeInsets.fromLTRB(18, 8, 36, 8),
           child: Row(
             children: [
-              if (step != null) ...[
+              if (step != null || quote != null) ...[
                 TextButton(
                   key: const ValueKey('chat-back'),
                   onPressed: widget.whole,
@@ -162,7 +164,17 @@ class _ChatPanelState extends State<ChatPanel> {
                 const SizedBox(width: 10),
               ],
               Expanded(
-                child: step == null
+                child: quote != null
+                    ? Text(
+                        quote,
+                        key: const ValueKey('chat-name'),
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      )
+                    : step == null
                     ? Text(
                         'Whole plan',
                         key: const ValueKey('chat-name'),
@@ -246,15 +258,26 @@ class _ChatPanelState extends State<ChatPanel> {
         narrow: false,
       );
       final step = data.steps[widget.stepId];
-      final messages = session.messages(
-        step == null ? 'plan' : 'box:${step.id}',
+      final pointer = record.planEvents.lastWhere(
+        (event) => event['type'] == 'point',
+        orElse: () => const {},
       );
+      final quote = pointer['kind'] == 'text'
+          ? pointer['label'] as String?
+          : null;
+      final about = quote != null
+          ? 'text:${pointer['id']}'
+          : step == null
+          ? 'plan'
+          : 'box:${step.id}';
+      final messages = session.messages(about);
       final palette = colorsOf(context);
-      final enabled = session.ready && !session.busy && !voiceBusy && !listening;
+      final enabled =
+          session.ready && !session.busy && !voiceBusy && !listening;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _title(step),
+          _title(step, quote),
           Expanded(
             child: ListView(
               controller: scroll,
@@ -314,7 +337,7 @@ class _ChatPanelState extends State<ChatPanel> {
                     minLines: 1,
                     maxLines: 6,
                     textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => _send(data, step),
+                    onSubmitted: (_) => _send(data, step, quote, about),
                     decoration: InputDecoration(
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(23),
@@ -330,7 +353,9 @@ class _ChatPanelState extends State<ChatPanel> {
                 if (session.canDictate) ...[
                   QuietButton(
                     id: 'chat-mic',
-                    label: listening ? 'Stop listening' : 'Talk instead of typing',
+                    label: listening
+                        ? 'Stop listening'
+                        : 'Talk instead of typing',
                     size: 44,
                     icon: listening ? Icons.mic : Icons.mic_none,
                     onPressed: voiceBusy || session.busy ? null : _dictate,
@@ -341,7 +366,7 @@ class _ChatPanelState extends State<ChatPanel> {
                   key: const ValueKey('chat-send'),
                   tooltip: 'Send',
                   onPressed: enabled && draft.text.trim().isNotEmpty
-                      ? () => _send(data, step)
+                      ? () => _send(data, step, quote, about)
                       : null,
                   icon: const Icon(Icons.arrow_upward, size: 18),
                 ),

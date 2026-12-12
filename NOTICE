@@ -89,3 +89,6 @@ License 1.1 is in flutter_app/assets/Nunito-OFL.txt. The Flutter graph editor
 uses vyuh_node_flow (MIT), Copyright (c) 2024-2025 Vyuh Technologies Private Limited.
 The Flutter helper client uses package:http (BSD 3-Clause), Copyright 2014, the Dart project authors.
 Flutter microphone capture uses audio_io (MIT) and its bundled miniaudio library (MIT-0).
+The written plan uses flutter_markdown_plus (BSD 3-Clause), Copyright 2013 The Flutter Authors.
+Plan export uses file_picker (MIT), Copyright (c) 2018 Miguel Ruivo, and package:web (BSD 3-Clause), Copyright 2023 the Dart project authors.
+The Linux save dialog uses Flutter's file_selector_linux (BSD 3-Clause).
