@@ -77,13 +77,11 @@ const sourceControls = <String, (String, String)>{
   "proof-ask": ("Ask the AI to write it", ""),
   "redo": ("Redo", ""),
   "save-picture": ("Save the chart as a picture", ""),
-  "set-connections": ("Use my connected tools", ""),
   "set-expert": ("Call an expert", ""),
   "set-kit": ("Write the plan out as documents", ""),
   "set-memory-on": ("Remember me between plans", ""),
   "set-model": ("Model", ""),
   "set-path": ("Guide me through planning", ""),
-  "set-settings": ("Load my skills and notes file", ""),
   "set-strict": ("Stricter checks on research (recommended)", ""),
   "set-tour": (
     "The tour A one-minute walk round the screen, with a few choices to make on the way.",
