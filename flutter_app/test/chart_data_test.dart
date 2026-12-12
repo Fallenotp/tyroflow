@@ -23,13 +23,22 @@ void main() {
   });
 
   test('grapple chooses the closest step in the throw direction', () {
-    expect(grappleTarget(Offset.zero, const Offset(1, 0), const {
-      'behind': Offset(-20, 0), 'above': Offset(0, -20),
-      'far': Offset(240, 12), 'near': Offset(125, 7),
-    }), 'near');
-    expect(grappleTarget(Offset.zero, const Offset(0, 1), const {
-      'above': Offset(0, -20), 'right': Offset(60, 0),
-    }), isNull);
+    expect(
+      grappleTarget(Offset.zero, const Offset(1, 0), const {
+        'behind': Offset(-20, 0),
+        'above': Offset(0, -20),
+        'far': Offset(240, 12),
+        'near': Offset(125, 7),
+      }),
+      'near',
+    );
+    expect(
+      grappleTarget(Offset.zero, const Offset(0, 1), const {
+        'above': Offset(0, -20),
+        'right': Offset(60, 0),
+      }),
+      isNull,
+    );
   });
 
   test('the sample uses the React chart in both directions', () {

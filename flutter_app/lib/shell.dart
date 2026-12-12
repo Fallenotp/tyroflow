@@ -501,7 +501,10 @@ class _TyroflowShellState extends State<TyroflowShell> {
       child: child,
       builder: (_, progress, child) => Opacity(
         opacity: progress,
-        child: Transform.translate(offset: Offset(0, 6 * (1 - progress)), child: child),
+        child: Transform.translate(
+          offset: Offset(0, 6 * (1 - progress)),
+          child: child,
+        ),
       ),
     );
   }

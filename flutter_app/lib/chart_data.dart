@@ -335,7 +335,11 @@ Offset flickTravel(Offset velocity, double seconds) {
   return velocity * ((1 - math.pow(keep, seconds * 60)) / (60 * (1 - keep)));
 }
 
-String? grappleTarget(Offset origin, Offset direction, Map<String, Offset> targets) {
+String? grappleTarget(
+  Offset origin,
+  Offset direction,
+  Map<String, Offset> targets,
+) {
   if (direction.distance == 0) return null;
   final unit = direction / direction.distance;
   String? target;
@@ -343,7 +347,10 @@ String? grappleTarget(Offset origin, Offset direction, Map<String, Offset> targe
   for (final entry in targets.entries) {
     final delta = entry.value - origin;
     final projected = delta.dx * unit.dx + delta.dy * unit.dy;
-    if (projected < delta.distance * .82 || projected <= 0 || delta.distance >= nearest) continue;
+    if (projected < delta.distance * .82 ||
+        projected <= 0 ||
+        delta.distance >= nearest)
+      continue;
     nearest = delta.distance;
     target = entry.key;
   }

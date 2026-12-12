@@ -193,8 +193,11 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
       vsync: this,
       duration: const Duration(milliseconds: 760),
     );
-    final longest = next.entries.fold(1.0, (longest, entry) =>
-        math.max(longest, (entry.value - from[entry.key]!).distance));
+    final longest = next.entries.fold(
+      1.0,
+      (longest, entry) =>
+          math.max(longest, (entry.value - from[entry.key]!).distance),
+    );
     motion = animation
       ..addListener(() {
         for (final entry in next.entries) {
@@ -238,12 +241,18 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
   }
 
   (Offset, double) _release(PointerDownEvent origin) {
-    if (recent.length < 2 || recent.last is! PointerUpEvent) return (Offset.zero, 0);
+    if (recent.length < 2 || recent.last is! PointerUpEvent)
+      return (Offset.zero, 0);
     final end = recent.last;
     final first = recent.first;
-    final elapsed = math.max(16000, (end.timeStamp - first.timeStamp).inMicroseconds);
-    return ((end.position - first.position) * (1000000 / elapsed),
-      (end.position - origin.position).distance);
+    final elapsed = math.max(
+      16000,
+      (end.timeStamp - first.timeStamp).inMicroseconds,
+    );
+    return (
+      (end.position - first.position) * (1000000 / elapsed),
+      (end.position - origin.position).distance,
+    );
   }
 
   void _dropped(Node<ChartStep> node) {
@@ -257,41 +266,64 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
         final top = controller.graphToScreen(GraphPosition(position)).offset;
         final zoom = controller.viewport.zoom;
         final step = top & (node.size.value * zoom);
-        if (shouldFlick(Offset.zero & box.size, step, travel, velocity.distance)) {
+        if (shouldFlick(
+          Offset.zero & box.size,
+          step,
+          travel,
+          velocity.distance,
+        )) {
           _op({'op': 'remove_box', 'id': node.id});
           return;
         }
-        if (travel >= 25 && velocity.distance >= 380 &&
+        if (travel >= 25 &&
+            velocity.distance >= 380 &&
             (Offset.zero & box.size).contains(step.center) &&
             !MediaQuery.disableAnimationsOf(context)) {
           _glide(node, velocity, step, box.size, zoom);
           return;
         }
       }
-      if (chart?.steps[node.id]?.position != position) _move({node.id: position});
+      if (chart?.steps[node.id]?.position != position)
+        _move({node.id: position});
     });
   }
 
-  void _glide(Node<ChartStep> node, Offset speed, Rect step, Size bounds, double zoom) {
+  void _glide(
+    Node<ChartStep> node,
+    Offset speed,
+    Rect step,
+    Size bounds,
+    double zoom,
+  ) {
     final from = node.position.value;
     final screen = step.topLeft;
     var landed = from;
     motion?.dispose();
-    final animation = AnimationController(vsync: this, duration: const Duration(milliseconds: 280));
+    final animation = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 280),
+    );
     motion = animation
       ..addListener(() {
         if (controller.nodes[node.id] != node) return;
         final drift = flickTravel(speed, animation.value * .28);
         final x = (screen.dx + drift.dx).clamp(
-          math.min(0, screen.dx), math.max(screen.dx, bounds.width - step.width));
+          math.min(0, screen.dx),
+          math.max(screen.dx, bounds.width - step.width),
+        );
         final y = (screen.dy + drift.dy).clamp(
-          math.min(0, screen.dy), math.max(screen.dy, bounds.height - step.height));
+          math.min(0, screen.dy),
+          math.max(screen.dy, bounds.height - step.height),
+        );
         landed = from + (Offset(x.toDouble(), y.toDouble()) - screen) / zoom;
         controller.setNodePosition(node.id, landed);
       });
     animation.forward().whenCompleteOrCancel(() {
-      if (mounted && motion == animation && animation.isCompleted &&
-          controller.nodes[node.id] == node && chart?.steps[node.id]?.position != landed) {
+      if (mounted &&
+          motion == animation &&
+          animation.isCompleted &&
+          controller.nodes[node.id] == node &&
+          chart?.steps[node.id]?.position != landed) {
         _move({node.id: landed});
       }
     });
@@ -307,15 +339,21 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
       if (!mounted || controller.nodes[source.id] != source) return;
       final (velocity, travel) = _release(origin);
       if (travel < 35 || velocity.distance < 750) return;
-      final from = source.position.value + source.size.value.center(Offset.zero);
+      final from =
+          source.position.value + source.size.value.center(Offset.zero);
       final closest = grappleTarget(from, velocity, {
         for (final node in controller.nodes.values)
-          if (node.id != source.id && !controller.connections.any(
-            (line) => line.sourceNodeId == source.id && line.targetNodeId == node.id))
+          if (node.id != source.id &&
+              !controller.connections.any(
+                (line) =>
+                    line.sourceNodeId == source.id &&
+                    line.targetNodeId == node.id,
+              ))
             node.id: node.position.value + node.size.value.center(Offset.zero),
       });
       if (closest == null) return;
-      final delta = controller.nodes[closest]!.position.value - source.position.value;
+      final delta =
+          controller.nodes[closest]!.position.value - source.position.value;
       final endSide = delta.dx.abs() > delta.dy.abs()
           ? (delta.dx > 0 ? 'left' : 'right')
           : (delta.dy > 0 ? 'top' : 'bottom');
@@ -529,33 +567,29 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
                   ),
                 ),
               ),
-              labelBuilder: (context, connection, label, position, _) {
+              labelBuilder: (context, connection, label, _, _) {
                 final line = connection.data;
                 if (line == null) return const SizedBox.shrink();
-                return Positioned(
-                  left: position.left,
-                  top: position.top,
-                  child: Material(
-                    color: colors['chip'],
+                return Material(
+                  color: colors['chip'],
+                  borderRadius: BorderRadius.circular(99),
+                  child: InkWell(
+                    key: ValueKey('line-${line.id}'),
                     borderRadius: BorderRadius.circular(99),
-                    child: InkWell(
-                      key: ValueKey('line-${line.id}'),
-                      borderRadius: BorderRadius.circular(99),
-                      onTap: () => _readLine(line, data),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 11,
-                          vertical: 4,
-                        ),
-                        child: Text(
-                          label.text,
-                          style: TextStyle(
-                            color: line.label.isEmpty
-                                ? colors['accent']
-                                : _lineColor(line.role) ?? colors['muted'],
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
+                    onTap: () => _readLine(line, data),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 4,
+                      ),
+                      child: Text(
+                        label.text,
+                        style: TextStyle(
+                          color: line.label.isEmpty
+                              ? colors['accent']
+                              : _lineColor(line.role) ?? colors['muted'],
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -691,10 +725,10 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
                     ),
                     if (constraints.maxWidth >= 460)
                       QuietButton(
-                      id: 'zoom-out',
-                      icon: Icons.remove,
-                      onPressed: () => controller.zoomBy(-0.12),
-                    ),
+                        id: 'zoom-out',
+                        icon: Icons.remove,
+                        onPressed: () => controller.zoomBy(-0.12),
+                      ),
                     ValueListenableBuilder(
                       valueListenable: controller.cameraViewportListenable,
                       builder: (context, viewport, _) => TextButton(
@@ -711,10 +745,10 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
                     ),
                     if (constraints.maxWidth >= 460)
                       QuietButton(
-                      id: 'zoom-in',
-                      icon: Icons.add,
-                      onPressed: () => controller.zoomBy(0.12),
-                    ),
+                        id: 'zoom-in',
+                        icon: Icons.add,
+                        onPressed: () => controller.zoomBy(0.12),
+                      ),
                     QuietButton(
                       id: 'fit',
                       icon: Icons.fullscreen,
