@@ -1,6 +1,6 @@
 import { head, museColor, type Expression } from './muses';
 
-type Point = { x: number; y: number };
+export type Point = { x: number; y: number };
 type Hand = 'point' | 'thumb' | 'open' | 'peace' | 'fist';
 type Limb = { start: Point; joint: Point; end: Point };
 
@@ -10,6 +10,7 @@ export type Pose = {
   lean: number; crouch: number;
   lumbar?: number; thoracic?: number; cervical?: number; toes?: number;
   handL?: Hand; handR?: Hand; expression?: Expression; planted?: boolean;
+  gait?: 'walk' | 'run' | 'slide'; distance?: number; headOnly?: boolean;
 };
 
 export const neutralPose: Pose = {
@@ -20,7 +21,7 @@ export const neutralPose: Pose = {
 const unit = .63;
 const armLength = 9.5 * unit, legLength = 11 * unit, radius = 7 * unit;
 const width = 4.6 / 1.35 * unit, mitten = 4.2 / 1.35 * unit;
-const tau = 2 * Math.PI;
+const tau = 2 * Math.PI, rad = Math.PI / 180;
 const clamp = (n: number, from: number, to: number) => Math.max(from, Math.min(to, n));
 const move = (p: Point, angle: number, length: number) => ({
   x: p.x + Math.sin(angle) * length, y: p.y + Math.cos(angle) * length,
@@ -39,43 +40,73 @@ export const rotationPivot = (p: Pose) => 12.825 - p.crouch * 6;
 
 export function rig(p: Pose, front: boolean) {
   const toes = p.toes ?? 0;
+  const lumbar = clamp(p.lumbar ?? p.lean * .43, -35 * rad, 25 * rad);
+  const thoracic = lumbar + clamp(p.thoracic ?? p.lean * .57, -30 * rad, 25 * rad);
+  const cervical = thoracic + clamp(p.cervical ?? -p.lean * .82, -50 * rad, 60 * rad);
   const hip = { x: front ? 0 : -3 * p.crouch, y: -2 * legLength - 1.5 + 5 * p.crouch };
+  const gait = !front && p.gait && p.distance !== undefined ? strideFeet(p.gait,p.distance) : undefined;
+  if (gait) { hip.x = 0; hip.y = -gait.height-1.5; }
   const leg = (side: number, thigh: number, knee: number) => {
-    const angle = clamp(thigh, -.35, 2.09);
-    const fold = clamp(Math.abs(knee), 0, 2.44);
+    const angle = -lumbar + clamp(thigh + lumbar, -20 * rad, 120 * rad);
+    const fold = clamp(Math.abs(knee), 0, 2.4434609);
     if (front) {
-      const reach = Math.cos(fold / 2) * 2 * legLength;
       const start = { x: hip.x + side * 3 * unit, y: hip.y };
-      return { start, joint: { x: start.x + side * Math.sin(fold / 2) * legLength, y: start.y + reach / 2 },
-        end: { x: start.x + side * 1.1, y: start.y + reach } };
+      const first = side * (fold / 2 + .08);
+      return jointed(start, first, first - side * fold, legLength);
     }
     return jointed(hip, angle, angle - fold, legLength);
   };
-  const legs = [leg(-1, p.hipL, p.kneeL), leg(1, p.hipR, p.kneeR)];
-  if (p.planted) {
+  const legs = gait ? gait.feet.map(end => {
+    const dx = end.x-hip.x, dy = end.y-hip.y;
+    const axis = Math.atan2(dx,dy), reach = Math.hypot(dx,dy);
+    const first = axis+Math.acos(Math.min(1,reach/(2*legLength)));
+    return {start:hip,joint:move(hip,first,legLength),end};
+  }) : [leg(-1, p.hipL, p.kneeL), leg(1, p.hipR, p.kneeR)];
+  if (p.planted && !gait) {
     const offset = -1.5 - Math.max(...legs.map(({end}) => end.y));
     const moved = new Set(legs.flatMap(({start, joint, end}) => [start, joint, end]));
     moved.add(hip);
     for (const point of moved) point.y += offset;
   }
-  const lumbar = front ? 0 : clamp(p.lumbar ?? p.lean * .43, -.44, .9);
-  const thoracic = lumbar + (front ? 0 : clamp(p.thoracic ?? p.lean * .57, -.55, .85));
-  const cervical = thoracic + (front ? 0 : clamp(p.cervical ?? -p.lean * .82, -1.05, .87));
   const back = move(hip, Math.PI - lumbar, 9 * unit);
   const shoulders = move(back, Math.PI - thoracic, 10 * unit);
   const neck = move(shoulders, Math.PI - cervical, 6 * unit);
   const crown = move(neck, Math.PI - cervical, radius - .6);
   const arm = (side: number, shoulder: number, elbow: number) => {
-    const fold = clamp(Math.abs(elbow), 0, 2.53);
-    const first = front ? side * Math.abs(shoulder) : shoulder;
-    const second = front ? first + side * fold : first + fold;
+    const fold = clamp(Math.abs(elbow), 0, 2.5307274);
+    const sign = front ? side : 1;
+    const aim = front ? side*Math.abs(shoulder) : shoulder;
+    const wrapped = (sign*(aim+thoracic)+3*Math.PI)%tau-Math.PI;
+    const relative = wrapped < -120*rad ? wrapped+tau : wrapped;
+    const first = -thoracic+sign*clamp(relative,-60*rad,Math.PI-1e-7);
+    const second = first+sign*fold;
     return jointed({ x: shoulders.x + (front ? side * 6 * unit : 0), y: shoulders.y + unit },
       first, second, armLength);
   };
-  return { hip, back, shoulders, neck, crown, toes, legs, arms: [arm(-1, p.shL, p.elL), arm(1, p.shR, p.elR)] };
+  return { hip, back, shoulders, neck, crown, toes, legs, gait, arms: [arm(-1, p.shL, p.elL), arm(1, p.shR, p.elR)] };
 }
 
 const ease = (u: number) => u * u * (3 - 2 * u);
+
+export function strideFeet(kind: NonNullable<Pose['gait']>, distance: number) {
+  const run = kind === 'run', stride = run ? 22 : 18;
+  const stance = run ? .42 : .60;
+  const lap = ((distance/stride)%1+1)%1;
+  const height = run ? 11.55-.45*Math.cos(lap*4*Math.PI) : 12.25-.4*Math.cos(lap*4*Math.PI);
+  const pins: (number | null)[] = [];
+  const rolls: number[] = [];
+  const feet = [0,.5].map(offset => {
+    const q = (lap+offset)%1, swing = Math.max(0,(q-stance)/(1-stance));
+    const x = stride*(stance/2-q+ease(swing));
+    const lift = (run ? 5 : 3.5)*Math.sin(Math.PI*swing)**2;
+    const roll = kind === 'slide' ? (swing ? -.2 : .34) : 0;
+    rolls.push(roll);
+    pins.push(swing ? null : x);
+    return {x,y:-1.5-lift-(roll>0 ? Math.sin(roll)*1.35 : 0)};
+  });
+  return {height,feet,pins,rolls};
+}
+
 
 export function jumpPose(phase: 'wind' | 'push' | 'air' | 'land', progress: number): Pose {
   const k = ease(progress);
@@ -169,10 +200,18 @@ export function drawMuseHand(c: CanvasRenderingContext2D, end: Point, joint: Poi
   c.restore();
 }
 
-export function drawMuse(c: CanvasRenderingContext2D, p: Pose, front: boolean, muse: string) {
-  const {hip, back, shoulders, neck, crown, toes, arms, legs} = rig(p, front);
+export function drawMuse(c: CanvasRenderingContext2D, p: Pose, front: boolean, muse: string, geometry = rig(p,front)) {
+  const {hip, back, shoulders, neck, crown, toes, arms, legs, gait} = geometry;
+  const mask = () => {
+    c.save();
+    c.translate(crown.x,crown.y);
+    c.scale(radius/5.6,radius/5.6);
+    head(c,muse,p.expression);
+    c.restore();
+  };
+  if (p.headOnly) { mask(); return arms[1].end; }
   const ink = museColor(muse);
-  const far = `color-mix(in srgb, ${ink} 62%, black)`;
+  const far = `color-mix(in srgb, ${ink} 76%, black)`;
   const pale = muse === 'round' || muse === 'astronaut';
   c.lineCap = 'round';
   c.lineJoin = 'round';
@@ -182,35 +221,32 @@ export function drawMuse(c: CanvasRenderingContext2D, p: Pose, front: boolean, m
     path(c, [start, bend, end], thickness, color);
   };
   const leg = (index: number, color: string) => {
-    limb(legs[index], width, color);
+    limb(legs[index], !index && !front ? width * .93 : width, color);
     const {end} = legs[index];
     c.save();
     c.translate(end.x, end.y);
-    if (!front) c.rotate(toes);
+    const roll = gait?.rolls[index] ?? (!front && !p.planted ? toes : 0);
+    if (roll) c.rotate(roll);
     const x = front ? (index ? .8 : -.8) : 1.2;
-    if (pale) oval(c, x, toes * .24, 2.88, 1.79, '#535867');
-    oval(c, x, toes * .24, 2.6, 1.49, color);
+    if (pale) oval(c, x, -.29 + roll * .24, 2.88, 1.79, '#535867');
+    oval(c, x, roll * .24, 2.6, 1.49, color);
     c.restore();
   };
   const arm = (index: number, color: string) => {
-    limb(arms[index], .95 * width, color);
+    limb(arms[index], (index || front ? .95 : .88) * width, color);
     const {end, joint} = arms[index];
     drawMuseHand(c, end, joint, index ? 1 : -1, index ? p.handR : p.handL, color);
   };
-  leg(0, front ? ink : far);
   arm(0, front ? ink : far);
+  leg(0, front ? ink : far);
   if (pale) path(c, [hip, back, shoulders, neck], width * 1.1 + .6, '#535867');
   path(c, [hip, back, shoulders, neck], width * 1.1, ink);
   if (front) {
     path(c, [arms[0].start, arms[1].start], width, ink);
     path(c, [legs[0].start, legs[1].start], width, ink);
   }
+  mask();
   leg(1, ink);
-  c.save();
-  c.translate(crown.x, crown.y);
-  c.scale(radius / 5.6, radius / 5.6);
-  head(c, muse, p.expression);
-  c.restore();
   arm(1, ink);
   return arms[1].end;
 }

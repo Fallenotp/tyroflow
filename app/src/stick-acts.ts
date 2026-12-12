@@ -1,5 +1,6 @@
 import { armToward, drawMuseHand, neutralPose, rig, rotationPivot, type Pose } from './muse-rig';
 import type { TextRow } from './stick-layout';
+import { hideSample, paintSample } from './muse-samples';
 
 type Point = { x: number; y: number };
 type Move = Partial<Pose>;
@@ -7,6 +8,7 @@ export type ActFrame = {
   c: CanvasRenderingContext2D;
   width: number; height: number; t: number; variant: number; ink: string; accent: string; skin: string;
   rows?: TextRow[];
+  muse?: string;
   ledges: { x1: number; x2: number; y: number }[];
   letters: Record<string, Point[]>;
   actor: (x: number, y: number, pose?: Move, face?: number, angle?: number, scale?: number, color?: string) => void;
@@ -29,7 +31,7 @@ const tuck = { hipL: 1.55, hipR: 1.32, kneeL: 2.2, kneeR: 1.85, crouch: 0.65, ..
 const strides = (t: number, run = false): Move => {
   const a = t * (run ? 19 : 12), kick = Math.sin(a) * (run ? 0.94 : 0.58);
   return { hipL: kick, hipR: -kick, kneeL: Math.max(0, Math.cos(a)), kneeR: Math.max(0, -Math.cos(a)),
-    shL: -kick, shR: kick, elR: .7, elL: .7, lean: run ? .24 : .07, planted: true };
+    shL: -kick, shR: kick, elR: run ? .9 : .45, elL: run ? .9 : .45, gait:run ? 'run' : 'walk', lean: run ? .24 : .07, planted: true };
 };
 
 function line(s: ActFrame, color: string, weight: number, ...points: number[]) {
@@ -98,9 +100,14 @@ function bow(s: ActFrame) {
   s.c.restore();
   if (arc(crack)) spark(s, x, bar, 11 * arc(crack));
   const drift = v === 2 ? -32 : 31;
-  actor(lerp(-20, end - 14, walk) + shake + drift * fall, y + 5 + (h - y + 52) * fall ** 2 - 7 * arc(fall),
-    t < 1 ? strides(t) : { lean: lean * (v === 1 ? 0.82 : 0.47), shL: -1.55 + crack * Math.sin(t * 26),
-      shR: 1.6 - crack * Math.cos(t * 25), hipL: -0.37, hipR: 0.3, expression: crack ? 'shock' : 'smile' },
+  const px = lerp(-20, end - 18, walk) + shake + drift * fall;
+  const py = y + 5 + (h - y + 52) * fall ** 2 - 7 * arc(fall);
+  const stance = {...neutralPose, planted:true, lean:lean * (v === 1 ? .82 : .47), hipL:-.3, hipR:.3};
+  const shoulder = rig(stance,false).arms[1].start;
+  const grip = armToward((end-px)/1.16-shoulder.x,(bar-py)/1.16-shoulder.y);
+  actor(px, py, t < 1 ? strides(t) : { ...stance, planted:!fall, shL: 1.1 + crack * Math.sin(t * 26),
+      shR:crack ? 1.6-crack*Math.cos(t*25) : grip.shoulder, elR:crack ? .35 : grip.elbow,
+      expression: crack ? 'shock' : 'smile' },
     1, fall * (v === 2 ? -tau : pi));
 }
 
@@ -112,20 +119,14 @@ function ape(s: ActFrame) {
   glyph(s, 'H', x, y - 20, 62);
   actor(px, py, { crouch: 0.5, hipL: 0.75, hipR: -0.78, kneeL: 0.85, shL: -2 + swat, shR: 2 + swat },
     1, 0, 1.42, '#a67554');
-  for (const side of [-1, 1]) {
-    oval(s, px + side * 8, py - 36, 3.8, 4.8, '#a67554');
-    line(s, '#a67554', 5, px + side * 3, py - 28, px + side * 13, py - 28 - side * swat * 7,
-      px + side * 20, py - 34 - side * swat * 13);
-  }
-  oval(s, px, py - 21, 8, 11, '#a67554');
-  oval(s, px, py - 21, 5, 8, '#dea46d');
+
   const flight = span(t, 1.1, 1.75) * (1 - span(t, 4.05, 4.9));
   for (let i = 0; i < 2; i++) {
     const p = source(s, 'T', i ? w - 18 : 18, y - 6, i);
     const a = (t - 1) * (v === 2 ? -4.8 : 4) + i * pi;
     const tx = lerp(p.x, x + 41 * Math.cos(a), flight);
     const ty = lerp(p.y, y - 69 + 17 * Math.sin(a * (v === 1 ? 2 : 1)), flight);
-    glyph(s, 'T', tx, ty, 15, flight * Math.sin(a) * 1.3, i ? teal : coral);
+    if (t<4.95) glyph(s, 'T', tx, ty, 15, flight * Math.sin(a) * 1.3, i ? teal : coral);
     oval(s, tx - Math.sin(a) * 9, ty + 4, 2, 2, honey);
   }
 }
@@ -171,11 +172,18 @@ function soccer(s: ActFrame) {
   const beat = Math.min(4, Math.floor(t / 0.73)), k = span(t, beat * 0.73, (beat + 1) * 0.73);
   const a = contact[order[Math.max(0, beat - 1)]], b = contact[order[beat]];
   const bend = span(t, 3.65, 4.02) * (1 - span(t, 4.63, 5));
-  const roll = span(t, 4, 4.75), back = span(t, 4.75, 5.5);
+  const roll = span(t, 4.25, 4.85), back = span(t, 4.85, 5.5);
+  const posture = {...neutralPose, ...wide, lean:bend*1.28, planted:true};
+  const spine = rig(posture,false);
+  const track = roll < .5 ? lerp(spine.neck.x, spine.shoulders.x, roll*2) :
+    lerp(spine.shoulders.x, spine.back.x, roll*2-1);
+  const trackY = roll < .5 ? lerp(spine.neck.y, spine.shoulders.y, roll*2) :
+    lerp(spine.shoulders.y, spine.back.y, roll*2-1);
+  const catchIt = span(t,3.65,4.02);
   const bx = t < 3.65 ? lerp(beat ? x + a[0] : start.x, x + b[0], k) :
-    lerp(x + 12 * bend - roll * 19, start.x, back);
+    lerp(x+1.16*track*catchIt, start.x, back);
   const by = t < 3.65 ? lerp(beat ? y + a[1] : start.y, y + b[1], k) - arc(k) * 29 :
-    lerp(y - 42 + bend * 14 + roll * 8, start.y, back) - arc(back) * 17;
+    lerp(lerp(y-42,y+1.16*trackY-4,catchIt), start.y, back) - arc(back) * 17;
   const lift = 1 - arc(k);
   actor(lerp(x, w + 24, out), y, out ? strides(t, true) : { ...wide, lean: bend * 1.28,
     hipR: 0.32 + lift * (order[beat] === 1 ? 1.43 : 0.72), kneeR: order[beat] === 1 ? 1.65 : 0.2,
@@ -194,7 +202,7 @@ function broom(s: ActFrame) {
   line(s, honey, 2, x + 5, y - 34, tip, base - 6);
   for (let i = -2; i <= 2; i++) line(s, honey, 2, tip, base - 6, tip + i * 2, base);
   for (let i = 0; i < 4; i++) {
-    const fly = span(t, i + 0.23, i + 1.05);
+    const fly = span(t, i + .46, i + 1.12);
     oval(s, x0 + i * 9 + fly * (v === 2 ? 39 : 23), y + 6 + fly ** 2 * 26 - arc(fly) * (v * 7 + 4), 2.3, 2.3, coral);
   }
 }
@@ -203,12 +211,12 @@ function vault(s: ActFrame) {
   const { width: w, height: h, t, variant: v, actor } = s;
   const y = h - 13, jump = span(t, 0.42, 1.65), launch = span(t, 1.85, 2.35);
   const step = span(t, 2.36, 3.1), kick = span(t, 2.95, 3.6), hoop = span(t, 3.55, 4.1);
-  const hat = span(t, 4.84, 5.5), drop = span(t, 5.72, 6.24), exit = span(t, 5.62, 7);
+  const hat = span(t, 4.84, 5.5), drop = span(t, 5.72, 6.24), exit = span(t, 5.92, 7);
   const x = lerp(w * 0.18, w * 0.46, jump) + step * 16 + (w * 0.54 + 20) * exit;
   const lift = arc(jump) * (37 + 6 * v), swing = Math.sin(t * (11 + 3 * v));
   const f = y - lift;
   const arms = t < 2.35 ? { ...reach, shR: 1.4 + 1.2 * arc(launch) } : wide;
-  actor(x + swing * 2 * hoop * (1 - drop), f, { ...strides(t), ...arms, hipR: 1.45 * arc(kick) + 0.7 * arc(jump),
+  actor(x + swing * 2 * hoop * (1 - drop), f, { ...(t>=5.5 && t<5.92 ? {planted:true} : strides(t)), ...arms, hipR: 1.45 * arc(kick) + 0.7 * arc(jump),
     shL: -1.25 - arc(hat) * 1.4, lean: swing * 0.16 * hoop }, 1, v === 2 ? jump * tau : 0);
   const quiver = Math.sin((t - 2.35) * 34) * Math.exp(-3 * Math.max(0, t - 2.35));
   const base = lerp(w * 0.32, w - 1, launch), top = lerp(x + 9, w - 40, launch);
@@ -228,7 +236,7 @@ function vault(s: ActFrame) {
 function sit(s: ActFrame) {
   const { c, t, width: w, height: h, variant: v, actor } = s;
   const x = w * 0.48, y = h - 33, pop = span(t, 0, 0.66), hop = span(t, 0.58, 1.35);
-  const watch = arc(span(t, 1.45, 2.26)), shrug = arc(span(t, 2.58, 3.18)), ending = span(t, 3.2, 3.82);
+  const watch = span(t,1.45,1.72)*(1-span(t,2.06,2.26)), shrug = arc(span(t, 2.58, 3.18)), ending = span(t, 3.2, 3.82);
   const lean = v === 2 ? -1.5 * ending : 0, roll = span(t, 4.48, 5.6);
   const sleep = v === 1 && t > 3.72, tip = v === 2 && t > 3.2;
   const approach = v === 0 ? ending : 0, knock = arc(span(t, 3.72, 4.3));
@@ -236,22 +244,15 @@ function sit(s: ActFrame) {
   const px = x + (sleep ? roll * 27 : 0) + (v === 0 ? span(t, 5.7, 6.35) * (w - x + 26) : 0);
   const py = y + 39 - pop * 24 - 13 * arc(hop) - approach * 15 +
     (sleep ? 60 * roll ** 2 - ending * 5 : 0) + (tip ? 36 * ending ** 2 : 0);
-  c.save();
-  if (t < 0.77 || tip) {
-    c.beginPath();
-    c.rect(0, 0, w, y + 2);
-    c.clip();
-  }
   const reachGlass = span(t, 4.4, 5.41);
   const drawing = reachGlass > 0 && reachGlass < 1;
   const seated: Move = { hipL: 1.45, hipR: 1.35, kneeL: 1.5 + Math.sin(t * 14) * 0.28, kneeR: 1.36,
     lean: watch * 0.52, shL: -0.35 - shrug, shR: 0.5 + watch * 0.6 + shrug, elR: -watch * 2,
-    expression: t > 2.34 && t < 2.48 ? 'blink' : undefined };
+    expression: t > 2.34 && t < 2.48 ? 'blink' : undefined, headOnly:t<.66 || tip };
   actor(px, py, approach ? { shR: 1.16 + knock + (drawing ? 0.65 - reachGlass : 0), elR: -0.62,
     handR: drawing ? 'point' : knock ? 'fist' : undefined, expression: 'smile' } :
     sleep ? { ...seated, expression: 'sleep' } : v === 1 && ending ? { ...cheer, expression: 'shock' } : seated,
     approach ? 0 : 1, lean + (sleep ? -ending * 1.57 + roll * tau : 0), size);
-  c.restore();
   glyph(s, 'Thinking', x - 3, y + 6, 15);
   if (watch) {
     oval(s, x + 11, y - 11, 4, 4, honey);
@@ -346,7 +347,7 @@ function mower(s: ActFrame) {
       rot += swing * tau;
       tilt = catchIt * 0.86;
       if (swing === 1) motion = leave ? { ...strides(t), ...reach } :
-        { shR: 1.6, elR: 1.15, handR: 'open', expression: 'wink' };
+        { shR: 1.6, elR: 1.15, handR: 'open', expression: 'wink', planted:true };
     }
   }
   const dir = chase ? Math.cos(turn * pi) : 1;
@@ -380,8 +381,8 @@ function paint(s: ActFrame) {
   const tip = x + 19 - 27 * hide, ty = y + 6 - 19 * hide;
   line(s, s.accent, 1.7, x + 10 - hide * 17, y - 18, tip + 6, ty - 5, tip + 6, ty);
   line(s, color, 6, tip - 5, ty, tip + 5, ty);
-  actor(x, y, { ...strides(t), lean: 0.42 * (1 - caught), shR: 0.67 - hide * 1.5, shL: -0.18,
-    expression: caught && !hide ? 'shock' : v === 2 && hide ? 'wink' : undefined }, caught && !hide ? -1 : 1);
+  actor(x, y, { ...(t<2.9 || t>5.12 ? strides(t) : {planted:true}), lean: 0.42 * (1 - caught), shR: 0.67 - hide * 1.5, shL: -0.18,
+    expression: caught && !hide ? 'shock' : v === 2 && hide ? 'wink' : undefined }, t>=2.9 && t<5.12 ? 0 : 1);
   if (hide && t < 5.35) {
     for (let i = 0; i <= v; i++) {
       const p = (t * 2 + i / 3) % 1;
@@ -462,11 +463,11 @@ function plank(s: ActFrame) {
   const { t, width: w, height: h, variant: v, actor } = s;
   const y = h - 19, walk = span(t, 0, 1.19), centre = w * 0.47;
   const hit = span(t, 1.21, 1.63), caught = span(t, 1.58, 2.06), help = span(t, 2, 2.5);
-  const raise = span(t, 2.93, 3.63), again = span(t, 3.86, 4.24), fling = span(t, 4.16, 5.2);
+  const raise = span(t, 3.15, 3.72), again = span(t, 3.86, 4.24), fling = span(t, 4.16, 5.2);
   const run = span(t, 5.05, 5.96), bridge = span(t, 5.85, 6.24), leave = span(t, 6.16, 7);
   const px = lerp(-14, centre, walk) - 17 * (help - raise) + run * (w - centre - 55);
   const x = lerp(px, w + 28, leave), friend = lerp(-39, centre - 29, walk) - fling * (centre + 28);
-  const brush = Math.sin(t * 32) * arc(span(t, 2.41, 3));
+  const brush = Math.sin(t * 26) * arc(span(t, 2.41, 3.13));
   const turn = hit - raise + again, flat = caught - raise;
   const dir = Math.cos(turn * pi);
   const grip = lerp(px, w - 54, bridge), my = y - 22 + 24 * bridge + 18 * flat;
@@ -475,7 +476,7 @@ function plank(s: ActFrame) {
   if (arc(hit) || arc(again)) spark(s, centre - 25, y - 23, 11 * (arc(hit) + arc(again)), coral);
   actor(friend, y + 7 * flat - (22 + v * 9) * arc(fling), caught ? { ...cheer, expression: 'shock' } : strides(t),
     1, -flat * pi / 2 - fling * (1 + v) * tau, 1.08, teal);
-  actor(x, y, { ...strides(t, !!run && !leave), shR: 1.25 + brush * 0.72, lean: flat * 0.75, crouch: flat,
+  actor(x, y, { ...(t<2.5 || t>=3.15 ? strides(t, !!run && !leave) : {planted:true}), shR: 1.25 + brush * 0.72, lean: flat * 0.75, crouch: flat,
     expression: again ? 'smile' : caught && !raise ? 'shock' : undefined }, turn > 0.5 && !again ? -1 : 1);
   if (again) for (const d of [-1, 1]) {
     line(s, coral, 2.8, x + 4 * d, y - 37, x + d * 7, y - 38 - 6 * again, x + d * 3, y - 40);
@@ -515,10 +516,10 @@ function gym(s: ActFrame) {
   const { t, width: w, height: h, actor, variant: v } = s;
   const base = h - 16, middle = base - 45, upper = base - 90, x = w / 2;
   const reachUp = span(t, 0.26, 0.76), rep = Math.sin(t * 6.7), accident = span(t, 2.65, 3.46);
-  const point = span(t, 3.69, 4.17), climb = v === 1 ? span(t, 4.38, 5.75) : 0;
+  const point = span(t, 3.88, 4.22), climb = v === 1 ? span(t, 4.38, 5.75) : 0;
   const shove = v === 2 ? arc(span(t, 4.66, 5.31)) : 0, leave = span(t, 5.85, 7.1);
   const laugh = v === 0 ? point : 0, panic = v === 1 ? span(t, 5.16, 6.78) : 0;
-  const ax = lerp(x - 34, w + 32, panic || leave), bx = lerp(x + 20 - 5 * accident, w + 45, leave);
+  const ax = lerp(x - 49, w + 32, panic || leave), bx = lerp(x + 29 - 5 * accident, w + 45, leave);
   const cx = lerp(x - 5 - 14 * shove, w + 23, leave);
   for (const [i, yy] of [upper, middle, base].entries()) {
     glyph(s, ['Training', 'Thinking', 'Stretch'][i], x - 14, yy + 7, 13);
@@ -528,7 +529,7 @@ function gym(s: ActFrame) {
   const shoulder = rig(benchPose, false).arms[0].start;
   const pivot = rotationPivot(benchPose);
   // The bench rotates the body's local x axis down and its y axis sideways.
-  const grip = bar - (base + 3) + pivot - shoulder.x;
+  const grip = (base + 3) - pivot - bar - shoulder.x;
   const left = armToward(grip, -2);
   const right = armToward(grip, 2);
   glyph(s, 'M', x + 4, base - 5, 22, plate * pi / 2, teal);
@@ -546,7 +547,7 @@ function gym(s: ActFrame) {
   actor(cx - 18 * point, lerp(base + 3 - point * 3, upper, climb) - 9 * arc(climb),
     point ? { ...strides(t, true), shR: 1.7 - fist * 0.56, elR: -0.9, expression: 'shock' } :
       { ...benchPose, shL: left.shoulder, shR: right.shoulder,
-        elL: left.elbow, elR: right.elbow }, 1, pi / 2 * (1 - point), 1, teal);
+        elL: left.elbow, elR: right.elbow }, point ? 1 : -1, pi / 2 * (1 - point), 1, teal);
   actor(ax, upper + laugh * (7 + 1.5 * fist), panic || leave ? strides(t, true) :
     { lean: 0.24, shL: -1.4, shR: 1.95 + 0.58 * fist, elR: -1.24, hipL: -0.45 + laugh * fist,
       kneeR: laugh * 1.55, handR: laugh ? 'point' : undefined, expression: laugh ? 'laugh' : 'smile' }, 1, laugh * 1.54, 1);
@@ -556,60 +557,36 @@ function gym(s: ActFrame) {
     line(s, coral, 2, fx - 6, fy + 1, fx + 6, fy + 1);
     line(s, teal, 1.6, fx - 5, fy - 1, fx + 5, fy - 1);
   } else {
-    line(s, s.accent, 2, ax + 9, upper - 7, ax + 24, upper + 6);
-    oval(s, ax + 12, upper - 3 - 4 * fist, 3, 3, s.accent);
+    if (fist>.7) spark(s, ax+24, upper+6, 3, honey);
   }
   if (v && accident && !point) oval(s, lerp(x - 25, bx, accident), upper - 25 + 67 * accident ** 2, 3.5, 3, honey);
 }
 
-function peek(s: ActFrame) {
-  const { t, width, height, rows, c, actor } = s;
-  if (!rows) return;
-  const [top, eyes, side, , bottom] = rows;
-  const f = t * 24;
-  const smooth = (start: number, end: number) => {
-    const k = span(f, start, end);
-    return k * k * (3 - 2 * k);
-  };
-  const snap = (start: number, end: number) => 1 - (1 - span(f, start, end)) ** 3;
-  const clip = (left: number, y: number, right: number, base: number) => {
-    c.beginPath(); c.rect(left, y, right - left, base - y); c.clip();
-  };
-  const middle = (row: TextRow, k: number) => lerp(row.left, row.right, k);
-  const scale = 1.16;
-  const headY = rig(neutralPose, false).crown.y * scale;
-  if (f >= 10 && f < 53) {
-    const up = f < 26 ? smooth(10, 26) : f < 50 ? 1 + .045 * Math.sin((f - 26) * .5) : 1 - snap(50, 53);
-    clip(eyes.left, top.bottom, eyes.right, eyes.top);
-    actor(middle(eyes, .5), eyes.top - headY + 7 - up * 8);
-  } else if (f >= 72 && f < 123) {
-    const out = f < 84 ? smooth(72, 84) : f < 96 ? 1 : f < 104 ? 1 - snap(96, 99) * .7
-      : f < 120 ? .3 + snap(104, 106) * .8 : 1.1 * (1 - snap(120, 123));
-    const lean = out * .46;
-    const wrist = armToward(3 + out * 6.6, 4.8 - out * 2.5);
-    clip(side.right, eyes.bottom, width, side.bottom);
-    actor(side.right - 9 + out * 2, side.top - headY - 1,
-      {lean, lumbar:lean * .4, thoracic:lean * .5, cervical:-lean * .35,
-        shR:wrist.shoulder, elR:wrist.elbow});
-  } else if (f >= 140 && f < 191) {
-    const drop = f < 150 ? smooth(140, 150) : 1 - snap(188, 191);
-    const hang = {...neutralPose, shL: -2.8, elL: .48, shR: 2.25, elR: .66};
-    const swing = f >= 150 && f < 188 ? Math.sin((f - 140) * .32) * .12 : 0;
-    clip(bottom.left, bottom.bottom, bottom.right, height);
-    actor(middle(bottom, .5), bottom.bottom + headY + 2 * rotationPivot(hang) - 12 + drop * 32,
-      hang, 1, pi + swing);
-  } else if (f >= 214 && f < 252) {
-    const x = middle(top, .35), wave = Math.sin((f - 222) * .9);
-    clip(top.left, 0, top.right, top.top);
-    if (f < 242) {
-      const up = f < 222 ? snap(214, 222) : 1 - smooth(236, 242);
-      actor(x, top.top - headY + 9 - up * 19,
-        {shR:2.25 + wave * .18, elR:.64, handR:'open'}, 0);
-    } else {
-      const wrist = {x:x + 9 + wave * 1.3, y:top.top - 2 + smooth(246, 252) * 10};
-      drawMuseHand(c, wrist, wrist, 1, 'open', s.skin);
-    }
+export function drawPeek(s: ActFrame, frame: number, withdraw = 0) {
+  if (!s.rows) return;
+  const [top,eyes,side,,bottom] = s.rows;
+  const p = hideSample(frame);
+  const middle = (row: TextRow, k: number) => lerp(row.left,row.right,k);
+  if (p.beat === 'peek') { p.x += middle(eyes,.57)-145; p.y += eyes.top-62; }
+  else if (p.beat === 'take') { p.x += side.right-158; p.y += side.bottom-96; }
+  else if (p.beat === 'hang') {
+    const x = middle(bottom,.55), y = bottom.bottom;
+    line(s,s.accent,1.5,x,y-5,x,y);
+    p.x += x-126; p.y += y-140;
+  } else if (p.beat === 'wave') { p.x += middle(top,.37)-99; p.y += top.top-26; }
+  if (withdraw) {
+    const head = p.parts.head[0];
+    const x = head[0]*p.scale, y = head[1]*p.scale;
+    p.x += (x*Math.cos(p.rotation)-y*Math.sin(p.rotation))*withdraw;
+    p.y += (x*Math.sin(p.rotation)+y*Math.cos(p.rotation))*withdraw;
+    p.scale *= 1-withdraw;
   }
+  paintSample(s.c,p,s.muse ?? 'frog');
+  return p.order.length ? {x:p.x,y:p.y} : undefined;
+}
+
+function peek(s: ActFrame) {
+  drawPeek(s,Math.floor(s.t*24+1e-7));
 }
 
 function boxing(s: ActFrame) {
@@ -627,7 +604,7 @@ function boxing(s: ActFrame) {
       const bounce = side < 0 ? Math.abs(beat) * 4 : 0;
       const pump = t < 1.88 && side > 0 ? beat * 0.67 : 0;
       const swing = side > 0 ? punch : 0;
-      actor(px, y - bounce, { ...strides(t), hipL: 0.54, hipR: -0.53, shL: 0.33 + pump, elL: -1.8,
+      actor(px, y - bounce, { ...strides(t), gait:'slide', hipL: 0.54, hipR: -0.53, shL: 0.33 + pump, elL: -1.8,
         shR: 0.8 + jab - wind + swing, elR: -1.84 + 1.8 * (jab + swing), lean: jab * 0.32 - wind * 0.35 },
         side, 0, 1.07, side > 0 ? s.accent : teal);
       const glove = side > 0 ? coral : purple;

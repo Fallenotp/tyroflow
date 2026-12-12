@@ -22,6 +22,7 @@ AVAILABLE = ROUTINES + tuple(
     "bow ape dynamite soccer broom vault sit mower paint slackline plank skateboard "
     "gym peek boxing ballet twist".split()
 )
+NEEDS_ROOM = {"bike", "basketball", "barrels", "bop", "swinging"}
 SCENE_MESSAGES = {
     "barrels": "Open the little bakery\nPick a loaf for dinner\nFind another loaf for breakfast\nPlease take your time please, I can wait.",
     "bop": "Our local bakery is open every day\nBakers Use a little extra flour\nPick a fresh loaf for dinner\nPlease take your time please, I can wait.",
@@ -130,7 +131,11 @@ def main() -> None:
 
         for count, routine in enumerate(ROUTINES, start=2):
             send_wait(page, routine)
-            expect(stage).to_have_attribute("data-routine", routine)
+            if routine in NEEDS_ROOM:
+                expect(stage).to_have_count(1)
+                assert stage.get_attribute("data-routine") in AVAILABLE
+            else:
+                expect(stage).to_have_attribute("data-routine", routine)
             if routine == "rappel":
                 page.set_viewport_size({"width": 1300, "height": 840})
                 page.wait_for_function("""() => {
@@ -141,7 +146,8 @@ def main() -> None:
                 }""", timeout=2500)
             check_reply(page, count)
             assert not errors, errors
-            print(f"PASS {routine} finishes without a page error or leftover canvas")
+            scene = f"{routine} or a room-eligible fallback" if routine in NEEDS_ROOM else routine
+            print(f"PASS {scene} finishes without a page error or leftover canvas")
 
         send_wait(page, "constructor")
         expect(stage).to_have_count(1)

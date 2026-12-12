@@ -8,8 +8,8 @@ export function peekRows(rows: TextRow[], width: number, height: number) {
     const [top, eyes, side, , bottom] = take;
     const above = rows[i - 1]?.bottom ?? 0;
     const below = rows[i + 5]?.top ?? height;
-    if (top.top - above < 14 || eyes.top - top.bottom < 5 || width - side.right < 18
-        || below - bottom.bottom < 29) continue;
+    if (top.top - above < 24 || eyes.top - top.bottom < 15 || width - side.right < 27
+        || below - bottom.bottom < 55) continue;
     if (take.every((row, index) => row.right - row.left >= 48
         && (!index || row.top >= take[index - 1].bottom))) return take;
   }

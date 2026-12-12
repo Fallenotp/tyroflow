@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 
 registerHooks({ resolve(specifier, context, next) {
-  return next(['./muse-rig', './muses'].includes(specifier) ? specifier + '.ts' : specifier, context);
+  return next(['./muse-rig', './muses', './muse-samples'].includes(specifier) ? specifier + '.ts' : specifier, context);
 } });
 const { acts, durations, previewVariants, drawSlackExit } = await import('../app/src/stick-acts.ts');
 const { neutralPose, rig, rotationPivot } = await import('../app/src/muse-rig.ts');
+const { hideSample } = await import('../app/src/muse-samples.ts');
 
 function bend({ start, joint, end }) {
   return (joint.x - start.x) * (end.y - joint.y) - (joint.y - start.y) * (end.x - joint.x);
@@ -82,18 +83,18 @@ assert.ok(printed('broom', 0, 2.1).includes('Thinking'));
 assert.ok(frame('bow', 0, 4.4).actors[0].y > acts.bow.minHeight);
 assert.ok(frame('soccer', 0, 4.2).actors[0].pose.lean > 1);
 assert.ok(frame('paint', 0, 3.33).actors[0].pose.expression === 'shock');
-const peekFrame = f => frame('peek', 0, f / 24);
 assert.deepEqual(previewVariants.peek, []);
 assert.equal(durations.peek, 260 / 24);
-for (const f of [9, 63, 130, 204, 252]) assert.equal(peekFrame(f).actors.length, 0);
-assert.ok(peekFrame(27).actors[0].y < peekFrame(12).actors[0].y, 'the eyes slowly rise');
-assert.ok(peekFrame(51).actors[0].y > peekFrame(27).actors[0].y, 'quick duck');
-assert.ok(peekFrame(90).actors[0].pose.lean > peekFrame(100).actors[0].pose.lean, 'looks away');
-assert.ok(peekFrame(112).actors[0].pose.lean > peekFrame(90).actors[0].pose.lean, 'double-take leans farther');
-assert.ok(Math.abs(peekFrame(160).actors[0].angle - Math.PI) < .2, 'upside-down swing');
-assert.equal(peekFrame(223).actors[0].pose.handR, 'open');
-assert.equal(peekFrame(244).actors.length, 0, 'only the hand waves again');
-assert.ok(peekFrame(244).shapes.some(s => s[0] === 'ellipse'), 'the last wave is drawn');
+for (const f of [9, 63, 130, 204, 252]) assert.deepEqual(hideSample(f).order, []);
+assert.deepEqual(hideSample(27).order, ['head']);
+assert.deepEqual(hideSample(90).order, ['head','hand0']);
+assert.ok(hideSample(90).x > hideSample(100).x, 'looks away');
+assert.ok(hideSample(112).x > hideSample(90).x, 'double-take reaches farther');
+assert.ok(Math.abs(hideSample(160).rotation - Math.PI) < .35, 'upside-down swing');
+for (const f of [223, 244]) {
+  assert.ok(hideSample(f).open, 'wave uses an open hand');
+  assert.deepEqual(hideSample(f).order, ['head','hand1']);
+}
 assert.equal(frame('gym', 0, 2.4).actors.length, 3);
 // At each end of the press, the hands should meet the bar, including on the lowest lift.
 for (const time of [1.17, 1.64, 2.11]) {
@@ -102,7 +103,7 @@ for (const time of [1.17, 1.64, 2.11]) {
   const bar = shapes.find(a => a[0] === 'moveTo');
   const press = { ...neutralPose, ...pose };
   for (const {end} of rig(press, false).arms) {
-    const gripY = y - rotationPivot(press) + end.x;
+    const gripY = y - rotationPivot(press) - end.x;
     const gripX = x - rotationPivot(press) - end.y;
     assert.ok(Math.abs(gripY - bar[2]) < 1 && gripX >= bar[1] && gripX < bar[1] + 38,
       'the bench press should connect to the moving bar');

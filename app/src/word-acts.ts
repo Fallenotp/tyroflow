@@ -1,4 +1,5 @@
 import type { ActFrame } from './stick-acts';
+import { armToward, neutralPose, rig } from './muse-rig';
 
 const turn = 2 * Math.PI;
 const rise = (x: number) => Math.sin(Math.PI * x);
@@ -8,7 +9,7 @@ const gold = '#ed982b', coral = '#e55b61', aqua = '#19af9b';
 function draw(name: string, s: ActFrame) {
   const { c, width: w, height: h, variant: v, actor, accent: ink, letters } = s;
   const p = Math.min(1, s.t / 6), beat = s.t * (11 + v * 1.8), stride = Math.sin(beat) * .72;
-  const walk = { hipL: stride, hipR: -stride, kneeR: Math.max(0,Math.cos(beat)), kneeL: Math.max(0,-Math.cos(beat)), shL: -stride, shR: stride };
+  const walk = { gait:'walk' as const, hipL: stride, hipR: -stride, kneeR: Math.max(0,Math.cos(beat)), kneeL: Math.max(0,-Math.cos(beat)), shL: -stride, shR: stride };
   const arms = { shL: -2.65, shR: 2.65 };
   const line = (color: string, ...points: number[]) => {
     c.beginPath(); c.strokeStyle = color; c.lineWidth = 1.8;
@@ -29,9 +30,9 @@ function draw(name: string, s: ActFrame) {
   switch(name) {
     case 'dog': {
       const dash = phase((p-.63)*3);
-      const owner = x-16 + dash*dash*(w-x+65);
-      const pet = owner + 31 + 13*dash;
-      const leg = rise(phase((p-.26)*3.1));
+      const owner = (dash ? x : Math.min(x,middle+21))-16 + dash*dash*(w-x+65);
+      const pet = owner + 29 + 15*phase((p-.55)*11);
+      const leg = rise(phase((p-.26)*2.8));
       const target = letters.l?.[0];
       text('l',target?.x ?? middle+15,target?.y ?? y);
       line(ink,owner+7,y-16,pet,y-7);
@@ -41,14 +42,14 @@ function draw(name: string, s: ActFrame) {
       line(coral,pet+3,y-4,pet+4+stride*3,y);
       if (v===1) text('!',pet+6,y-15);
       if (v===2) dot(pet+12,y-10-10*Math.abs(Math.sin(beat/3)),2.8,gold);
-      actor(owner,y,{...walk,shR:1.1,lean:-.5*dash,expression:leg>.5?'blink':'shock'},leg>.5?-1:1,-dash*.9);
+      actor(owner,y,{...(leg>.5 ? {planted:true} : walk),shR:1.1,lean:-.5*dash,expression:leg>.5?'blink':'shock'},leg>.5?0:1,-dash*.9);
       break;
     }
     case 'fish': {
       const k = phase((p-.35)*2), pull=rise(k), cast = phase(p*4);
       const hand = middle-14, tip = hand+20*cast-20*pull;
       const fy = y+30-61*pull, fx=tip+9+30*phase((k-.5)*2);
-      actor(hand-7,y,{shR:1.2+pull,shL:1.15,lean:-pull*.4,expression:'smile'});
+      actor(hand-7,y,{shR:1.2+pull,shL:1.15,lumbar:-pull*.25,thoracic:-pull*.34,cervical:pull*.22,expression:'smile',planted:true});
       line(gold,hand,y-17,tip,y-35-10*pull);
       line(ink,tip,y-35-10*pull,fx,fy);
       text([',','?',';'][v],fx-2,fy,coral);
@@ -58,7 +59,7 @@ function draw(name: string, s: ActFrame) {
     case 'vacuum': {
       const full = phase((p-.6)*4), burst = phase((p-.78)*5);
       const tx = middle-42+Math.min(p/.6,1)*60;
-      actor(tx-15,y,{...walk,lean:.38,shR:1.1,expression:full?'shock':'blink'});
+      actor(tx-15,y,{...(p<.6 ? walk : {}),planted:true,lean:.38,shR:1.1,expression:full?'shock':'blink'});
       line(ink,tx-8,y-16,tx+6,y-2,tx+16,y-2);
       dot(tx,y-6,6+full*3,coral);
       for(let j=0;j<4;j++) {
@@ -69,50 +70,60 @@ function draw(name: string, s: ActFrame) {
       break;
     }
     case 'uphill': {
-      const f=(p*(2+v))%1, k=f<.7?f/.7:(1-f)/.3;
+      const f=phase((p-.06)/(v===1?.85:.94)), k=f<.7?f/.7:(1-f)/.3;
       const bx=middle-48+k*66,by=y-k*26;
       line(aqua,middle-75,y+10,middle+77,y-50);
       text('Thinking',bx,by);
-      actor(bx-10,by+4,{...walk,lean:.42,shL:1.6,shR:1.7,expression:f>.7?'shock':'blink'},1,f>.7?-turn*k:0);
+      actor(bx-10,by+4,{...walk,planted:f<=.7,lean:.42,shL:1.6,shR:1.7,expression:f>.7?'shock':'blink'},1,f>.7?-turn*k:0);
       break;
     }
     case 'mime': {
       const a=turn*p+v*turn/3, side=Math.cos(a)>0?1:-1;
-      const mx=middle+Math.cos(a)*11;
-      c.save(); c.globalAlpha=.28;
-      c.strokeStyle=aqua; c.strokeRect(middle-25,y-47,50,47); c.restore();
-      actor(mx,y,{shL:1.5+Math.sin(a),shR:1.5-Math.sin(a),crouch:Math.abs(Math.sin(a*2)),expression:'shock'},side);
-      line(coral,middle+side*25,y-24,middle+side*25,y-14);
+      const wall = middle + side*17;
+      const mx = wall - side*(8 + 1.8*Math.sin(a)**2);
+      const posture = {...neutralPose, lean:.25*Math.sin(a), planted:true};
+      const shoulder = rig(posture,false).shoulders;
+      const hand = (height: number) => armToward((wall-mx)*side/1.16-shoulder.x,(height-y)/1.16-shoulder.y-.63);
+      const near = hand(y-24), far = hand(y-28);
+      if (p<.15) { c.save(); c.globalAlpha=.28; c.strokeStyle=aqua; c.strokeRect(middle-17,y-45,34,45); c.restore(); }
+      actor(mx,y,{...posture,shL:far.shoulder,elL:far.elbow,shR:near.shoulder,elR:near.elbow,expression:'shock'},side);
       break;
     }
     case 'kungfu': {
       const lean=phase((p-.4)*5)*(1-phase((p-.8)*6));
-      actor(middle-29,y,{...walk,shR:1.58,hipR:p<.35?1.45*Math.abs(stride):0});
+      actor(middle-29,y,{...walk,gait:undefined,shR:1.58,hipR:p<.35?1.45*Math.abs(stride):0});
       actor(middle+22,y,{hipL:.8,hipR:-.8,lean:-1.42*lean,shR:1.3,expression:'shock'},-1,0,1.16,coral);
       if(p>.4) {
         line(aqua,middle-16,y-23,middle-5,y-23);
         for(let j=0;j<=v+2;j++) {
           const k=(p-.4)*2.35-j*.09;
-          if(k>=0 && k<1) dot(middle-6+90*k,y-23-j*1.7,2.3,gold);
+          if(k>=0 && k<1) dot(middle-6+90*k,y-25-j*1.7-18*lean,2.3,gold);
         }
       }
       break;
     }
     case 'wire': {
-      const mark=['T','i','O'][v], target=letters[mark]?.find(a=>a.y>60);
-      const tx=target?.x ?? middle, ty=target?.y ?? y;
-      const f=phase(p*3)-phase((p-.46)*1.9);
-      const bodyY=-20+f*(ty+16), swing=Math.sin(beat/4)*(v+1)*2;
+      const mark=['T','i','O'][v], target=letters[mark]?.find(a=>Math.abs(a.y-(h-10))<.5);
+      if (!target) break;
+      const {x:tx,y:ty}=target, lower=phase(p*2.85), pull=phase((p-.43)*2.2);
+      const bodyY=ty-31-(ty+30)*(1-lower+pull);
+      const swing=Math.sin(beat/4)*(v+1)*2*(1-lower*(1-pull));
       line(ink,tx,0,tx+swing,bodyY-28);
-      actor(tx+swing,bodyY,{shL:1,shR:-1,expression:p>.6?'shock':'smile'},1,Math.PI);
-      if(p>.33 && p<.88) text(mark,tx-4,ty-(ty+16)*Math.max(0,Math.min(1-f,(.88-p)*1.8)),coral);
+      actor(tx+swing,bodyY,{shL:1.1,shR:2.85,elR:.2,expression:p>.6?'shock':'smile'},1,Math.PI);
+      if (p>.34 && p<.91) {
+        const drop=phase((p-.59)/.31);
+        c.save(); c.textAlign='center'; c.textBaseline='middle';
+        text(mark,tx,ty-(ty+30)*pull*(1-drop*drop),coral);
+        c.restore();
+      }
       break;
     }
     case 'boulder': {
       const k=phase((p-.18)*1.35), bx=start+ (w-start+60)*k;
       const r=3+phase(p*4)*(15+v*4);
       dot(bx,y-r,r,coral); dot(bx+Math.sin(beat/3)*r*.63,y-r+Math.cos(beat/3)*r*.63,3,gold);
-      actor(bx+r+18,y-13*Math.max(0, Math.sin(beat/3)),{...walk,lean:.3,expression:'shock'});
+      actor(bx+r+18,y-(p>.23?13*Math.max(0, Math.sin(beat/3)):0),
+        {...(p>.23?walk:{planted:true}),lean:.3,expression:'shock'},p>.23?1:-1);
       break;
     }
     case 'plane': case 'shooter': {
@@ -131,16 +142,17 @@ function draw(name: string, s: ActFrame) {
       break;
     }
     case 'hero': {
-      const fly=phase((p-.12)*1.6), tx=middle+(w-middle+25)*phase((p-.73)*4)+Math.sin(fly*turn)*(w*.27);
+      const fly=phase((p-.12)*1.6), tx=middle+(w-middle+25)*phase((p-.83)*6)+Math.sin(fly*turn)*(w*.27);
       const ty=y-(y-45)*rise(fly);
       c.fillStyle=coral; c.beginPath(); c.moveTo(tx,ty-25); c.lineTo(tx-34,ty-12+5*stride); c.lineTo(tx-17,ty-5); c.fill();
-      actor(tx,ty,{...arms,hipL:.65,hipR:-.65,expression:'smile'},1,fly<1?(v+1)*turn*fly:0);
+      actor(tx,ty,fly===1 && p<.83 ? {...arms,planted:true,crouch:Math.max(0,(.83-p)*4),expression:'smile'} :
+        {...arms,hipL:.65,hipR:-.65,expression:'smile'},1,fly<1?(v+1)*turn*fly:0);
       break;
     }
     case 'family': {
       for(let j=0;j<4;j++) {
-        const k=phase((p-j*.12)*2.65), dx=middle+(j%2?-1:1)*(w*(1-k)+j*12);
-        actor(dx,y-28*rise(k),{...walk,...arms},j%2?1:-1,0,1.15-j*.13,[ink,aqua,coral,gold][j]);
+        const k=phase((p-j*.12)*2.65), dx=middle+(j%2?-1:1)*(w*(1-k)+20+j*11);
+        actor(dx,y-28*rise(k),{...walk,...arms,gait:k===1?undefined:walk.gait,planted:k===1},j%2?1:-1,0,1.15-j*.13,[ink,aqua,coral,gold][j]);
         if(k>.7) text('Plan'[j],dx,y+14*rise(k*3+v),coral);
       }
     }
