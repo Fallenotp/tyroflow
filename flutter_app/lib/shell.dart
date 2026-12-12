@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import 'chart_data.dart';
+import 'chart_panel.dart';
 import 'look.dart';
 import 'plans.dart';
 import 'record.dart';
@@ -43,6 +45,7 @@ class _TyroflowShellState extends State<TyroflowShell> {
   bool plansOpen = false;
   List<double>? sizes;
   List<Panel>? stepAside;
+  ChartStep? selectedStep;
 
   @override
   void dispose() {
@@ -501,6 +504,53 @@ class _TyroflowShellState extends State<TyroflowShell> {
     ),
   );
 
+  void _openStep(ChartStep step, bool phone) {
+    setState(() {
+      selectedStep = step;
+      if (phone) {
+        phoneTab = Panel.details;
+        return;
+      }
+      stepAside ??= List.of(opened);
+      opened
+        ..clear()
+        ..addAll([Panel.canvas, Panel.details]);
+      focus = Panel.details;
+      sizes = null;
+    });
+  }
+
+  Widget _stepPreview(bool phone) {
+    final step = selectedStep;
+    if (step == null) {
+      return const Center(child: Text('Pick a step or a line on the chart.'));
+    }
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        if (phone)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const ValueKey('details-close'),
+              onPressed: () => tapTab(Panel.canvas, true),
+              icon: const Icon(Icons.arrow_back, size: 16),
+              label: const Text('Flowchart'),
+            ),
+          ),
+        Text(
+          step.name,
+          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+        ),
+        if (step.short.isNotEmpty) Text(step.short),
+        if (step.fields['explanation'] case final String explanation) ...[
+          const SizedBox(height: 12),
+          Text(explanation),
+        ],
+      ],
+    );
+  }
+
   Widget _pane(Panel panel, bool phone, bool canClose) => Listener(
     onPointerDown: (_) {
       if (!phone && focus != panel) setState(() => focus = panel);
@@ -521,9 +571,12 @@ class _TyroflowShellState extends State<TyroflowShell> {
               ),
             ),
           ),
-          Panel.details => const Center(
-            child: Text('Pick a step or a line on the chart.'),
+          Panel.canvas => ChartPanel(
+            key: ValueKey(record.current),
+            record: record,
+            openStep: (step) => _openStep(step, phone),
           ),
+          Panel.details => _stepPreview(phone),
           _ => const SizedBox.expand(),
         },
         if (canClose)

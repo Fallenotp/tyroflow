@@ -158,7 +158,21 @@ const palette = (theme) => {
 };
 fs.writeFileSync(path.join(out, 'palette.dart'),
   `${header}import 'package:flutter/material.dart';\n\nconst lightColors = {\n${palette('light')}\n};\n\nconst darkColors = {\n${palette('dark')}\n};\n`);
-fs.copyFileSync(path.join(src, 'generated', 'chart.json'), path.join(assets, 'chart.json'));
+const chartSource = fs.readFileSync(path.join(src, 'generated', 'chart.json'), 'utf8');
+fs.writeFileSync(path.join(assets, 'chart.json'), chartSource);
+const bridge = ts.transpileModule(fs.readFileSync(path.join(src, 'archify-bridge.ts'), 'utf8'), {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+}).outputText;
+const { toSurface } = await import('data:text/javascript;base64,' + Buffer.from(bridge).toString('base64'));
+const sample = JSON.parse(chartSource);
+const sampleSurface = JSON.stringify({
+  across: toSurface(sample, false),
+  down: toSurface(sample, true),
+}, null, 2) + '\n';
+const sampleLines = sampleSurface.split('\n').slice(0, -1)
+  .map((line) => '  ' + dartString(line + '\n')).join('\n');
+fs.writeFileSync(path.join(out, 'sample_surface.dart'),
+  `${header}const sampleSurfaceJson =\n${sampleLines};\n`);
 
 let total = 0;
 for (const name of fs.readdirSync(src).filter((file) => file.endsWith('.tsx'))) {
