@@ -39,8 +39,5 @@ ok(p.ok && p.items.length === 3 && p.items[0].rule === 1 && !p.items[0].inferenc
 ok(p.items[1].inference && p.items[1].wrongRule && p.items[1].rule === 0, 'a finding that names a rule the file does not have becomes an inference');
 ok(p.items[2].inference && !p.items[2].wrongRule, 'an inference is kept, marked as one');
 ok(fx.readPoke('FINDINGS\nnone', 3).ok && !fx.readPoke('The plan looks good to me!', 3).ok, '"none" is a valid answer; a ramble is not');
-ok(fx.readQuestions('QUESTIONS\n1. What must a groomer ask before a first visit?\n2. How long between dogs?\n3. x').length === 2, 'reads the questions for the notebook, dropping ones too short to mean anything');
-const pf = fx.passagesFile('Dog grooming', [{ question: 'What to ask?', passages: ['ask every owner about health problems before the first visit', 'short'] }, { question: 'Nothing', passages: [] }]);
-ok(pf.count === 1 && fx.ruleCount(pf.md) === 1 && fx.ruleStates(pf.md)[0].state === 'unproven', 'notebook passages become numbered rules, each from one source');
 ok(fx.slugOf('Dog Grooming & Care!') === 'dog-grooming-care' && fx.slugOf('../../etc') === 'etc', 'a field name cannot leave the experts folder');
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

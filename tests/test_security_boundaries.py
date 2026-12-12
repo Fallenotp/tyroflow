@@ -143,7 +143,8 @@ class SecurityBoundaries(unittest.TestCase):
             self.assertEqual(request('GET', '/api/log', headers=authenticated)[0], 200)
             self.assertEqual(request('GET', '/api/passcode', headers=authenticated)[0], 403)
             self.assertEqual(request('GET', '/api/folders', headers=authenticated)[0], 403)
-            self.assertEqual(request('POST', '/api/expert/source', {'source': 'notebook'}, authenticated)[0], 403)
+            notebook = {'plan': 'plant', 'notebook': 'fixture-id'}
+            self.assertEqual(request('POST', '/api/notebook/config', notebook, authenticated)[0], 403)
             for _ in range(8):
                 request('POST', '/api/passcode/login', {'code': 'wrong'}, {**forwarded, 'X-Forwarded-For': '192.0.2.13'})
             self.assertEqual(request('POST', '/api/passcode/login', {'code': code}, {**forwarded, 'X-Forwarded-For': '192.0.2.13'})[0], 429)
@@ -236,24 +237,25 @@ class SecurityBoundaries(unittest.TestCase):
             self.assertEqual(fake.received, f'Bearer {FAKE_KEY}')
             self.assertNotIn(FAKE_KEY, (self.data / 'voice.json').read_text())
 
-    def test_notebook_passages_are_user_data(self):
-        passage = 'A fixture passage about growing basil in a container.'
-        notebook = self.work / 'notebook'
-        notebook.write_text('#!/bin/sh\nprintf \'%s\\n\' ' + repr(json.dumps({'references': [{'cited_text': passage}]})) + '\n')
-        notebook.chmod(0o700)
+    def test_notebook_results_are_chat_history(self):
+        report = 'Notebook report on basil\n\nA fixture report about growing basil in a container.'
         with provider(4462) as fake, helper(self.work):
             received = []
+
             def answer(body):
                 received.append(body['messages'])
-                return 'QUESTIONS\n1. What do the sources say about basil?' if len(received) == 1 else 'FINDINGS\nnone'
+                return 'Use a pot that drains well.'
+
             fake.answer = answer
-            self.assertTrue(request('POST', '/api/expert/source', {'source': 'notebook', 'plan': 'plant', 'notebook': 'fixture-id'})[1]['ok'])
-            result = request('POST', '/api/expert/poke', {'field': 'Gardening', 'cards': 'Plant basil', 'plan': 'plant',
-                             'provider': {'kind': 'openai', 'baseUrl': 'http://127.0.0.1:4462/v1', 'model': 'test'}})[1]
+            result = request('POST', '/api/chat', {
+                'message': 'What is the practical next step?',
+                'history': [{'role': 'assistant', 'content': report}],
+                'provider': {'kind': 'openai', 'baseUrl': 'http://127.0.0.1:4462/v1',
+                             'model': 'test'},
+            })[1]
             self.assertTrue(result['ok'])
-            self.assertEqual(result['source'], 'notebook')
-            self.assertNotIn(passage, received[1][0]['content'])
-            self.assertIn(passage, received[1][-1]['content'])
+            self.assertNotIn(report, received[0][0]['content'])
+            self.assertIn({'role': 'assistant', 'content': report}, received[0])
 
     def test_browser_refusal_pairing_and_key_migration(self):
         from playwright.sync_api import sync_playwright

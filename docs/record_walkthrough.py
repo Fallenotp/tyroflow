@@ -105,7 +105,6 @@ class DemoServices:
         self.fixture = scratch / "Bakery notes"
         self.fixture.mkdir()
         (self.fixture / "README.md").write_text("Saturday stock starts at twenty.\n")
-        self.source = "file"
         self.notebooks: dict[str, str] = {}
         self.voice = {
             "ok": True,
@@ -179,7 +178,6 @@ class DemoServices:
             route.fulfill(
                 json={
                     "ok": True,
-                    "source": self.source,
                     "notebooks": self.notebooks,
                     "notebookTool": True,
                     "outsideTools": [{"id": "codex", "name": "Codex"}],
@@ -193,11 +191,9 @@ class DemoServices:
                     ],
                 }
             )
-        elif path == "/api/expert/source":
+        elif path == "/api/notebook/config":
             body = request.post_data_json
-            self.source = body.get("source", self.source)
-            if "notebook" in body:
-                self.notebooks[body["plan"]] = body["notebook"]
+            self.notebooks[body["plan"]] = body["notebook"]
             route.fulfill(json={"ok": True})
         elif path == "/api/voice":
             if request.method == "POST":
@@ -478,7 +474,6 @@ class Walkthrough:
         self.t("set-outside-model").select_option("tool:codex")
         self.t("outside-why-btn").click()
         self.shot("checker")
-        self.t("set-expert-source").select_option("notebook")
         self.t("set-notebook").fill("bakery-demo")
         self.t("set-notebook").press("Tab")
         self.shot("notebook")
