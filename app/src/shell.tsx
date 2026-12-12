@@ -17,6 +17,7 @@ import { setOpen, onShow } from './live';
 import { cap } from './claude-runtime';
 import { useTheme } from './theme';
 import { UsageNotice } from './usage';
+import { canMove, play } from './ui-motion';
 import './shell.css';
 
 export type PanelId = 'chat' | 'canvas' | 'scratch' | 'extra1' | 'extra2';
@@ -330,6 +331,24 @@ export function Shell({ panels, talk }: { panels: Record<PanelId, ReactNode>; ta
     return () => clearTimeout(t);
   }, [shownKey, phone, order.join()]);
 
+  const shellRef = useRef<HTMLDivElement>(null);
+  const lastPanes = useRef<PanelId[]>();
+  useLayoutEffect(() => {
+    const visible = phone ? [phoneTab] : shown;
+    const previous = lastPanes.current;
+    lastPanes.current = visible;
+    if (!previous || !canMove()) return;
+    const cleanups = visible.flatMap((id, index) => {
+      const pane = shellRef.current?.querySelector<HTMLElement>(`[data-testid="pane-${id}"]`);
+      if (!pane || previous.includes(id)) return [];
+      const from = phone && order.indexOf(phoneTab) < order.indexOf(previous[0]) ? -18 : 18;
+      return [play(pane, { transform: [`translateX(${from}px)`, 'none'], opacity: [0.85, 1] },
+        { duration: 0.26, delay: Math.min(index, 3) * 0.025,
+          transform: { type: 'spring', duration: 0.26, bounce: 0.12 } })];
+    });
+    return () => cleanups.forEach((clear) => clear?.());
+  }, [phone, phone ? phoneTab : shownKey]);
+
   const toggle = (id: PanelId) =>
     setOpen((o) => {
       if (aside.current) {
@@ -427,7 +446,7 @@ export function Shell({ panels, talk }: { panels: Record<PanelId, ReactNode>; ta
 
   if (phone) {
     return (
-      <div className="shell phone">
+      <div ref={shellRef} className="shell phone">
         <UsageNotice />
         <div className="shell-body">
           {(Object.keys(LABELS) as PanelId[]).map((id) => (
@@ -443,7 +462,7 @@ export function Shell({ panels, talk }: { panels: Record<PanelId, ReactNode>; ta
   }
 
   return (
-    <div className="shell">
+    <div ref={shellRef} className="shell">
       {bar}
       <UsageNotice />
       <Group className="shell-body" orientation="horizontal" key={order.join()} groupRef={groupRef}>

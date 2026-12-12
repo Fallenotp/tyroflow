@@ -14,9 +14,10 @@ import { getEar, sayAloud, hush, primeAudio, voiceInfo, setVoice, dictationTarge
 // where the voice button last sat in the chat panel, and where it last floated: it slides between the two
 let micHome: DOMRect | null = null, micAway: DOMRect | null = null;
 const glide = (el: HTMLElement | null, from: DOMRect | null) => {
-  if (!el || !from || !el.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!el || !from || !canMove()) return;
   const to = el.getBoundingClientRect(); if (!to.width) return;
-  el.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})`, transformOrigin: 'top left' }, { transform: 'none', transformOrigin: 'top left' }], { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  play(el, { transform: [`translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})`, 'none'] },
+    { duration: 0.34, ease: [0.2, 0.8, 0.2, 1] });
 };
 import { X, SlidersHorizontal, ArrowUp, Mic, Keyboard, Plus, ImagePlus, Sparkles, RefreshCw, Link2, Undo2, Pencil } from 'lucide-react';
 import { cap, api, localPreferences, signIn, storeKey } from './claude-runtime';
@@ -24,7 +25,8 @@ import { onAsk, takeAsk, showPanel, setPageView, onGate, setExpertBusy, panelCmd
 import { RULES } from './rules';
 import { HOW } from './how';
 import { kindOf, kindName, areaOf } from './kinds';
-import { building, PLAYFUL_CHANGE, playful, setPlayful } from './buildup';
+import { building } from './buildup';
+import { canMove, play, PLAYFUL_CHANGE, READING_CHANGE, playful, setPlayful } from './ui-motion';
 import { startTour, tourSeen, skipTour } from './tour';
 import { startStick } from './stick';
 import { muses } from './muses';
@@ -264,17 +266,20 @@ function useWaitingMuse(visible: boolean) {
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const allowed = () => playful() && !reduced.matches && lsGet('tyroflow.acts', '1') !== '0';
+    const allowed = () => playful() && !reduced.matches && !body.current?.hasAttribute('data-reading')
+      && lsGet('tyroflow.acts', '1') !== '0';
     if (!visible || !body.current || !allowed()) return;
     const stage = startStick(body.current, lsGet('tyroflow.stick', ''), lsGet('tyroflow.muse', 'round'));
     const stopIfCalm = () => { if (!allowed()) stage?.stop(); };
     reduced.addEventListener('change', stopIfCalm);
     window.addEventListener(PLAYFUL_CHANGE, stopIfCalm);
     window.addEventListener('storage', stopIfCalm);
+    window.addEventListener(READING_CHANGE, stopIfCalm);
     return () => {
       reduced.removeEventListener('change', stopIfCalm);
       window.removeEventListener(PLAYFUL_CHANGE, stopIfCalm);
       window.removeEventListener('storage', stopIfCalm);
+      window.removeEventListener(READING_CHANGE, stopIfCalm);
       if (allowed()) stage?.leave(); else stage?.stop();
     };
   }, [visible]);
@@ -283,7 +288,7 @@ function useWaitingMuse(visible: boolean) {
 
 function PlayfulSwitch() {
   const [on, setOn] = useState(() => playful());
-  return <Toggle testid="set-playful" on={on} set={(v) => { setPlayful(v); setOn(v); }} name="Playful motion" note="On: each new step arrives its own way (drops in, slides, grows, flips). Off: steps still appear one at a time with their names written out and their lines drawn, just calmly." />;
+  return <Toggle testid="set-playful" on={on} set={(v) => { setPlayful(v); setOn(v); }} name="Playful motion" note="Show movement as steps, panels, and replies arrive. Switch it off to show everything straight away." />;
 }
 
 function UsageSettings() {
@@ -386,7 +391,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [showSet, setShowSet] = useState(false);
   const [model, setModel] = useState(() => lsGet('flowchart.model', ''));
-  const end = useRef<HTMLDivElement>(null);
+  const streaming = useRef<HTMLDivElement>(null);
   const [who, setWho] = useState(() => lsGet('tyroflow.who', 'claude-code'));      // which AI answers when opened from the helper
   const [other, setOther] = useState(() => localPreferences('tyroflow.other'));
   const [locked, setLocked] = useState(false);
@@ -438,7 +443,15 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
         if (was === next) return was;
         // remember where each button is, so it can slide to its new place instead of jumping
         const kids = Array.from(row.children) as HTMLElement[]; const from = kids.map((k) => k.getBoundingClientRect());
-        requestAnimationFrame(() => kids.forEach((k, i) => { const to = k.getBoundingClientRect(); if (!to.width || !k.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return; k.animate([{ transform: `translate(${from[i].left - to.left}px, ${from[i].top - to.top}px)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.8,.2,1)' }); }));
+        requestAnimationFrame(() => {
+          const to = kids.map((kid) => kid.getBoundingClientRect());
+          kids.forEach((kid, i) => {
+            if (!to[i].width) return;
+            const dx = from[i].left - to[i].left, dy = from[i].top - to[i].top;
+            if (dx || dy) play(kid, { transform: [`translate(${dx}px, ${dy}px)`, 'none'] },
+              { duration: 0.3, ease: [0.2, 0.8, 0.2, 1] });
+          });
+        });
         return next;
       });
     });
@@ -496,7 +509,43 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
     })();
     return () => { live = false; };
   }, []);
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [shown.length, busy, stream]);
+  const readingChat = useRef({ thread: '', scrolledBack: false, selected: false, count: 0, streamed: false });
+  const markReading = (body: HTMLDivElement) => {
+    const { scrolledBack, selected } = readingChat.current;
+    const wasReading = body.hasAttribute('data-reading');
+    if (wasReading === (scrolledBack || selected)) return;
+    body.toggleAttribute('data-reading', scrolledBack || selected);
+    window.dispatchEvent(new Event(READING_CHANGE));
+  };
+  useEffect(() => {
+    const checkSelection = () => {
+      const body = chatBody.current, selection = window.getSelection();
+      if (!body) return;
+      readingChat.current.selected = !!selection && !selection.isCollapsed
+        && (body.contains(selection.anchorNode) || body.contains(selection.focusNode));
+      markReading(body);
+    };
+    document.addEventListener('selectionchange', checkSelection);
+    return () => document.removeEventListener('selectionchange', checkSelection);
+  }, []);
+  useLayoutEffect(() => {
+    const body = chatBody.current;
+    if (!body) return;
+    const view = readingChat.current, thread = `${rec.current}:${about}`;
+    if (view.thread !== thread) {
+      Object.assign(view, { thread, scrolledBack: false, selected: false, count: shown.length, streamed: false });
+      markReading(body);
+    }
+    if (!body.hasAttribute('data-reading')) {
+      body.scrollTop = body.scrollHeight;
+      const last = body.querySelector<HTMLElement>('.msg.ai:last-child .bubble');
+      const arrived = stream && !view.streamed ? streaming.current
+        : !busy && !view.streamed && shown.length > view.count && shown[shown.length - 1]?.who === 'ai' ? last : null;
+      if (arrived) play(arrived, { opacity: [0.85, 1] }, { duration: 0.14 });
+    }
+    view.streamed = busy && (view.streamed || !!stream);
+    view.count = shown.length;
+  }, [rec.current, about, shown.length, busy, stream]);
 
   const send = async (given?: string, skill = '', imported?: ChatSource, generated = false) => {
     const extra = (skill === 'how' ? `${HOW}\n\n` : '') + (skill ? '' : kitText(rec));
@@ -779,7 +828,11 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   return (
     <div className="sidepane" data-testid="chat">
       <ChatTitle p={p} name={p?.kind === 'box' ? (rec.edits[p.id]?.name || p.label || '') : ''} />
-      <div ref={chatBody} className="sidepane-body chat-body">
+      <div ref={chatBody} className="sidepane-body chat-body" onScroll={(event) => {
+        const body = event.currentTarget;
+        readingChat.current.scrolledBack = body.scrollHeight - body.scrollTop - body.clientHeight > 24;
+        markReading(body);
+      }}>
         {!ask && info.latest && hideNew !== info.latest && (
           <p className="update-strip" data-testid="update-strip">A newer Tyroflow is out ({info.latest}). {info.repo ? <a href={`https://github.com/${info.repo}`} target="_blank" rel="noreferrer">Get it</a> : 'Download it again from where you got it.'} Your plans are kept.
             <button aria-label="Hide this" data-testid="update-hide" onClick={() => { setHideNew(info.latest); try { localStorage.setItem('tyroflow.update.hide', info.latest); } catch {} }}><X size={12} strokeWidth={2} /></button></p>
@@ -802,8 +855,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
             {!m.tokens && (m as any).by && <div className="cost">Answered by {String((m as any).by)}</div>}
           </div>
         ))}
-        {busy && <div className="msg ai"><div className={`bubble${stream ? '' : ' dim'}`} data-testid="streaming">{notebookWaiting ? <span data-testid="notebook-wait" role="status">Making this in your notebook… <Waiting /></span> : stream || <Waiting />}</div></div>}
-        <div ref={end} />
+        {busy && <div className="msg ai"><div ref={streaming} className={`bubble${stream ? '' : ' dim'}`} data-testid="streaming">{notebookWaiting ? <span data-testid="notebook-wait" role="status">Making this in your notebook… <Waiting /></span> : stream || <Waiting />}</div></div>}
       </div>
       <div className="sidepane-foot">
         {showSet && createPortal(
@@ -812,7 +864,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
             <header className="settings-top"><h2>Settings</h2><button type="button" className="speak" data-testid="settings-close" aria-label="Close settings" onClick={() => setShowSet(false)}><X size={18} strokeWidth={1.5} /></button></header>
             <div className="settings-body">
               <nav className="settings-toc" aria-label="Settings sections" data-testid="settings-toc">
-                {SECTIONS.filter((x) => !(ask && x.helper)).map((x) => <button key={x.id} type="button" data-testid={`toc-${x.id}`} onClick={() => document.getElementById(`set-${x.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{x.name}</button>)}
+                {SECTIONS.filter((x) => !(ask && x.helper)).map((x) => <button key={x.id} type="button" data-testid={`toc-${x.id}`} onClick={() => document.getElementById(`set-${x.id}`)?.scrollIntoView({ behavior: canMove() ? 'smooth' : 'instant', block: 'start' })}>{x.name}</button>)}
               </nav>
               <div className="chat-set settings-main" data-testid="chat-settings">
                 <section id="set-ai"><h3>Your AI</h3><div className="set-card">

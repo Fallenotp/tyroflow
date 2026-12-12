@@ -27,7 +27,10 @@ import { tidyPlaces } from './tidy';
 import { KINDS, kindOf, areaOf } from './kinds';
 import { PlanningStrip } from './planning-strip';
 import { setSurface, registerApplier, applyOp, setOpen, useOpen, useSurface, setFileNote, useFileNote, registerFit, registerPan, sizeHeld, closeStep, onRemoveSteps } from './live';
-import { skipBuild, building, playful } from './buildup';
+import { skipBuild, building } from './buildup';
+import { animate, spring } from 'motion';
+import { canMove, stopWhenStill } from './ui-motion';
+import { stepIntoView } from './live';
 import { log, currentState, subscribe } from './record';
 import { FlickStroke, flickStep } from './chart-flick';
 
@@ -125,6 +128,55 @@ function useProps(startNarrow: boolean) {
   );
 }
 
+type Position = { x: number; y: number };
+type ChartMove = Position & { id: string };
+
+function moveNodes(ctx: ReturnType<typeof useClientContext>, from: Map<string, Position>,
+    moves: ChartMove[], tidy: boolean, land: () => void) {
+  if (!canMove()) { land(); return; }
+  const moving = moves.flatMap((move) => {
+    const origin = from.get(move.id), node = ctx.document.getNode(move.id);
+    if (!origin || !node) return [];
+    const dx = move.x - origin.x, dy = move.y - origin.y, distance = Math.hypot(dx, dy);
+    return distance < 1 ? [] : [{ origin, node, dx, dy, distance }];
+  });
+  if (!moving.length) { land(); return; }
+  const duration = tidy ? 0.76 : 0.32;
+  const farthest = Math.max(...moving.map(({ distance }) => distance));
+  const tracks = moving.map(({ distance, ...move }, index) => {
+    const delay = tidy ? duration * 0.16 * distance / farthest : Math.min(index, 6) * 0.012;
+    const windup = tidy ? (duration - delay) * 0.2 : 0;
+    const settle = duration - delay - windup;
+    const tug = tidy ? Math.min(0.07, 16 / distance) : 0;
+    // The approved tidy uses exp(-7t) cos(8t). Match its decay and frequency in the Motion spring.
+    const curve = spring({ keyframes: [-tug, 1], stiffness: 113 / settle ** 2, damping: 14 / settle,
+      velocity: 7 * (1 + tug) / settle, restSpeed: 0, restDelta: 0 });
+    if (!tidy) move.node.getData(TransformData).update({ position: move.origin });
+    return { ...move, delay, windup, tug, curve };
+  });
+  const animation = animate(0, duration, { duration, ease: 'linear', onUpdate: (elapsed) => {
+    for (const { node, origin, dx, dy, delay, windup, tug, curve } of tracks) {
+      if (node.disposed || elapsed <= delay) continue;
+      const time = elapsed - delay;
+      const k = time < windup ? -tug * Math.sin(time / windup * Math.PI / 2)
+        : curve.next((time - windup) * 1000).value;
+      node.getData(TransformData).update({ position: { x: origin.x + dx * k, y: origin.y + dy * k } });
+    }
+    stepIntoView();
+  } });
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    unwatch();
+    animation.stop();
+    land();
+  };
+  const unwatch = stopWhenStill(finish);
+  void animation.then(finish);
+  return finish;
+}
+
 // Re-arranges the chart when its panel is squeezed or widened, and holds the two quiet corner controls.
 function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
   const tools = usePlaygroundTools();
@@ -157,6 +209,8 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
   const fitRef = useRef(fit); fitRef.current = fit;
   useEffect(() => { registerFit(() => fitRef.current()); return () => registerFit(null); }, []);
   useEffect(() => { registerPan((dx, dy) => { const c = ctx.playground.config.config; ctx.playground.config.updateConfig({ scrollX: c.scrollX + dx, scrollY: c.scrollY + dy }); }, { get: () => ctx.playground.config.config.zoom || 1, set: (zoom) => ctx.playground.config.updateConfig({ zoom }) }); }, [ctx]);
+  const reflow = useRef<() => void>();
+  useEffect(() => () => reflow.current?.(), []);
   const lastW = useRef(0);
   const openRef = useRef<string | null>(null);
   const doneRef = useRef<string[]>(['plan:first']);
@@ -169,7 +223,11 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
   const want = (w: number) => (flowRef.current === 'down' ? 'narrow' : flowRef.current === 'across' ? 'wide' : w < NARROW ? 'narrow' : 'wide');
   // re-arranges every box and line for the new direction
   const arrange = (next: 'wide' | 'narrow') => {
+    reflow.current?.();
+    skipBuild();
+    const laidOut = mode.current !== null;
     const now = ctx.document.toJSON() as any;
+    const from = new Map<string, Position>(now.nodes.map((n: any) => [n.id, { ...n.meta.position }]));
     const target = toSurface(chart as any, next === 'narrow');
     const known = new Map<string, any>(target.nodes.map((n: any) => [n.id, n]));
     if (next === 'narrow') wideSaved.current = new Map(now.nodes.map((n: any) => [n.id, n.meta.position]));
@@ -204,7 +262,16 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
     });
     if (next === 'wide') wasWide.current = true;
     box.current?.setAttribute('data-mode', next);
-    setSurface(ctx.document.toJSON());
+    const layout = ctx.document.toJSON() as any;
+    const moves = layout.nodes.map((n: any) => ({ id: n.id, ...n.meta.position }));
+    if (laidOut) {
+      reflow.current = moveNodes(ctx, from, moves, false, () => {
+        reflow.current = undefined;
+        for (const { id, x, y } of moves) ctx.document.getNode(id)?.getData(TransformData).update({ position: { x, y } });
+        stepIntoView();
+      });
+    }
+    setSurface(layout);
   };
   const arrangeRef = useRef(arrange); arrangeRef.current = arrange;
   const cycleFlow = () => {
@@ -213,7 +280,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
     setOpen(null);
     const next = want(box.current?.clientWidth || 1000);
     if (next !== (mode.current ?? 'wide')) arrange(next);
-    [60, 400].forEach((ms) => setTimeout(() => fitRef.current(), ms));
+    [60, 400].forEach((ms) => setTimeout(() => { fitRef.current(); stepIntoView(); }, ms));
   };
 
   useEffect(() => {
@@ -230,7 +297,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
         if (next !== (mode.current ?? 'wide')) arrangeRef.current(next);
         mode.current = next;
         box.current?.setAttribute('data-mode', next);
-        if (changed && !openRef.current && !sizeHeld()) [60, 400].forEach((ms) => setTimeout(() => fitRef.current(), ms));
+        if (changed && !openRef.current && !sizeHeld()) [60, 400].forEach((ms) => setTimeout(() => { fitRef.current(); stepIntoView(); }, ms));
       }, 150);
     });
     ro.observe(box.current);
@@ -351,6 +418,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
     let flick: { step: HTMLElement; stroke: FlickStroke } | undefined;
     const drag = ctx.get<WorkflowDragService>(WorkflowDragService).onNodesDrag((ev) => {
       if (ev.type === 'onDragStart') {
+        reflow.current?.();
         const target = ev.triggerEvent.target;
         const step = target instanceof Element && (target.closest<HTMLElement>('.box')
           ?? target.closest('.box-wrap')?.querySelector<HTMLElement>('.box'));
@@ -377,38 +445,22 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
   }, [ctx]);
 
   // Tidy up: every step back to an even, readable spacing for the direction the chart is in. One Undo puts it back.
-  const tidying = useRef(false);
   const tidy = () => {
+    skipBuild();
     setOpen(null);
-    const j = ctx.document.toJSON() as any; const narrow = mode.current === 'narrow';
+    if (reflow.current) return;
+    const plan = currentState().current;
+    const j = ctx.document.toJSON() as any, narrow = mode.current === 'narrow';
     const moves = tidyPlaces(j.nodes, j.edges, narrow); if (!moves.length) return;
     const op = { op: 'move', moves, narrow, tidy: true };
-    const land = () => { tidying.current = false; log('chart.op', { op }); applyOp(op); setTimeout(() => fit(), 80); };
-    // The steps do not jump: each is tugged a little away from where it is going, like a stretched rubber band, then
-    // springs into place, the far ones a touch later. With playful motion off they glide. The saved result is the same.
-    if (tidying.current) return;
-    let calm = false; try { calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch {}
-    if (calm) return land();
-    const from = new Map<string, any>(j.nodes.map((x: any) => [x.id, { ...x.meta.position }])); const lively = playful();
-    const far = Math.max(1, ...moves.map((m: any) => { const a = from.get(m.id); return a ? Math.hypot(m.x - a.x, m.y - a.y) : 0; }));
-    const t0 = performance.now(), length = lively ? 760 : 380; tidying.current = true;
-    const frame = (now: number) => {
-      const t = Math.min(1, (now - t0) / length);
-      moves.forEach((m: any) => {
-        const a = from.get(m.id), node = ctx.document.getNode(m.id); if (!a || !node) return;
-        const dx = m.x - a.x, dy = m.y - a.y, dist = Math.hypot(dx, dy); if (dist < 1) return;
-        let k: number;
-        if (!lively) k = 1 - Math.pow(1 - t, 3);
-        else {
-          const late = 0.16 * (dist / far), u = Math.max(0, (t - late) / (1 - late)), tug = Math.min(0.07, 16 / dist);
-          if (u < 0.2) k = -tug * Math.sin((u / 0.2) * Math.PI / 2);
-          else { const v = (u - 0.2) / 0.8; k = -tug + (1 + tug) * (1 - Math.exp(-7 * v) * Math.cos(8 * v)); }
-        }
-        node.getData(TransformData).update({ position: { x: a.x + dx * k, y: a.y + dy * k } });
-      });
-      if (t < 1 && tidying.current) requestAnimationFrame(frame); else land();
-    };
-    requestAnimationFrame(frame);
+    const from = new Map<string, Position>(j.nodes.map((n: any) => [n.id, { ...n.meta.position }]));
+    reflow.current = moveNodes(ctx, from, moves, true, () => {
+      reflow.current = undefined;
+      if (currentState().current !== plan) return;
+      log('chart.op', { op });
+      applyOp(op);
+      setTimeout(() => { fitRef.current(); stepIntoView(); }, 80);
+    });
   };
   const addBox = () => {
     const op = { op: 'add_box', id: `mine_${Date.now()}`, name: 'New idea', by: 'human' }; building();
@@ -419,6 +471,9 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
   // Hold a finger or the pen still on empty space, then drag: a box appears, and everything inside it is picked.
   // Drag any picked step and they all move together. (With a mouse, just drag on empty space.)
   const anyOpen = useOpen(); openRef.current = anyOpen;
+  useEffect(() => {
+    if (anyOpen) { skipBuild(); reflow.current?.(); }
+  }, [anyOpen]);
   const [pick, setPick] = useState<any>(null);
   const [picked, setPicked] = useState(0);
   const pickedByBox = useRef(false);   // the note shows for a pick made with the pick box (or for any group), not for a plain tap on one box
@@ -471,6 +526,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
   };
   useEffect(() => onRemoveSteps((ids) => removeSteps(ids)), [ctx]);
   const zoomNow = Math.round(((tools as any).zoom || 1) * 100);
+  useEffect(() => { stepIntoView(); }, [zoomNow]);
   // A reading card closes when you zoom the chart a good way. Any card closes when you tap or click (not drag) outside it, or press Escape.
   // A tap on empty chart also lets go of whatever was picked or pointed at.
   const zoomAtOpen = useRef(1);

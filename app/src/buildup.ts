@@ -1,62 +1,80 @@
-// Watching the plan being built. When steps are added (by the AI or by hand) they come in one after another, each name
-// writes itself out, and each line draws from one step to the next. A tap anywhere on the chart finishes it at once.
-// The calm version is always on. "Playful motion" (a switch in Settings, on to start) gives each step a different entrance.
-const ENTRANCES = ['drop', 'slide', 'grow', 'flip', 'pop'];
-const STEP = 320, LONGEST = 6000, QUIET = 1400;
-let until = 0, n = 0, lastStyle = '';
-let watching: MutationObserver | null = null;
+// New steps arrive in order. A tap skips the reveal without changing the chart.
+import { steps } from 'motion';
+import { canMove, play } from './ui-motion';
 
-export const playful = () => { try { return localStorage.getItem('tyroflow.playful') !== '0'; } catch { return true; } };
-export const PLAYFUL_CHANGE = 'tyroflow.playful';
-export const setPlayful = (on: boolean) => {
-  try { localStorage.setItem(PLAYFUL_CHANGE, on ? '1' : '0'); } catch { return; }
-  window.dispatchEvent(new Event(PLAYFUL_CHANGE));
-};
-const still = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
-const active = () => Date.now() < until;
+const entrances = [
+  ['translateY(-90px)', 0.56],
+  ['translateX(-70px)', 0.48],
+  ['scale(.3)', 0.46],
+  ['perspective(600px) rotateX(-88deg)', 0.56],
+  ['scale(.6) rotate(-6deg)', 0.48],
+] as const;
+const STEP = 0.32, LONGEST = 6;
+let until = 0, n = 0, lastStyle = -1;
+const pending = new Set<() => void>();
+const arrival = new Map<string, number>();
+const active = () => performance.now() < until;
 
-// called just before steps or lines are added: opens a short window in which new steps and lines animate in
 export function building() {
-  if (still()) return;
-  if (!active()) { n = 0; document.body.classList.remove('build-skip'); }
-  until = Date.now() + QUIET; watch();
+  if (!canMove()) return;
+  if (!active()) { n = 0; arrival.clear(); }
+  until = performance.now() + 1400;
 }
-// tap to skip: everything still on its way in lands at once
-export function skipBuild() { if (!active() && !document.querySelector('.box-holder.enter')) return; until = 0; document.body.classList.add('build-skip'); setTimeout(() => document.body.classList.remove('build-skip'), 900); }
 
-// asked once by each step as it is first drawn: how it should come in, or null to just be there
-export function entrance(): { delay: number; style: string } | null {
+export function skipBuild() {
+  until = 0;
+  for (const stop of pending) stop();
+  pending.clear();
+}
+
+export function entrance(id: string) {
+  if (!active() || !canMove()) return null;
+  let style: number;
+  do { style = Math.floor(Math.random() * entrances.length); } while (style === lastStyle);
+  lastStyle = style;
+  const index = n++;
+  const delay = index < 8 ? index * STEP : LONGEST - (LONGEST - 8 * STEP) * Math.exp(-(index - 8) / 42);
+  const [transform, duration] = entrances[style];
+  arrival.set(id, performance.now() + (delay + duration) * 1000);
+  until = performance.now() + 1400 + delay * 1000;
+  return { delay, duration, transform };
+}
+
+export function playEntrance(el: HTMLDivElement, entry: NonNullable<ReturnType<typeof entrance>>) {
+  if (!active()) return;
+  const { delay, duration, transform } = entry;
+  const label = el.querySelector<HTMLElement>('.box-label');
+  const chars = Math.max(1, Array.from(label?.textContent || '').length);
+  const cleanups = [
+    play(el, { opacity: [0, 1], transform: [transform, 'none'] },
+      { duration, delay, transform: { type: 'spring', duration, bounce: 0.18 } }),
+    label && play(label, { clipPath: ['inset(-4px 100% -4px -4px)', 'inset(-4px -4px -4px -4px)'] },
+      { duration: Math.min(0.22, chars * 0.018), delay: delay + 0.14, ease: steps(chars) }),
+  ];
+  const stop = () => { cleanups.forEach((clear) => { if (clear) clear(); }); pending.delete(stop); };
+  pending.add(stop);
+  const timeout = window.setTimeout(() => pending.delete(stop), (delay + duration + 0.1) * 1000);
+  return () => { window.clearTimeout(timeout); stop(); };
+}
+
+export function lineWait(from: string, to: string) {
   if (!active()) return null;
-  until = Date.now() + QUIET + Math.min(n * STEP, LONGEST);
-  let style = 'rise';
-  if (playful()) { do { style = ENTRANCES[Math.floor(Math.random() * ENTRANCES.length)]; } while (style === lastStyle); lastStyle = style; }
-  return { delay: Math.min(n++ * STEP, LONGEST), style };
+  return Math.max(0, (Math.max(arrival.get(from) ?? 0, arrival.get(to) ?? 0) - performance.now()) / 1000);
 }
 
-// asked once by a line's words as they are first drawn: how long to wait so they arrive with their line
-export const lineWait = (): number | null => (active() ? Math.min(n * STEP, LONGEST) + 380 : null);
-
-// lines drawn while building: each one is traced from its start to its end
-function draw(path: SVGPathElement, wait: number) {
-  let len = 0; try { len = path.getTotalLength(); } catch {}
-  if (!(len > 8) || path.dataset.drawn) return; path.dataset.drawn = '1';
-  const was = { a: path.style.strokeDasharray, o: path.style.strokeDashoffset, t: path.style.transition };
-  path.style.transition = 'none'; path.style.strokeDasharray = `${len}`; path.style.strokeDashoffset = `${len}`;
-  void path.getBoundingClientRect();
-  const done = () => { path.style.transition = was.t; path.style.strokeDasharray = was.a; path.style.strokeDashoffset = was.o; };
-  if (document.body.classList.contains('build-skip')) return done();
-  path.style.transition = `stroke-dashoffset 520ms ease-out ${wait}ms`; path.style.strokeDashoffset = '0';
-  setTimeout(done, wait + 600);
-}
-function watch() {
-  if (watching || typeof MutationObserver === 'undefined') return;
-  watching = new MutationObserver((list) => {
-    if (!active()) { watching?.disconnect(); watching = null; return; }
-    for (const m of list) m.addedNodes.forEach((x) => {
-      if (!(x instanceof Element)) return;
-      const edges = x.matches?.('.gedit-flow-activity-edge') ? [x] : Array.from(x.querySelectorAll('.gedit-flow-activity-edge'));
-      edges.forEach((e) => e.querySelectorAll('path').forEach((p) => { if (getComputedStyle(p).fill === 'none') draw(p as SVGPathElement, Math.min(n * STEP, LONGEST)); }));
-    });
-  });
-  watching.observe(document.body, { childList: true, subtree: true });
+export function playLine(el: Element, wait: number, label: HTMLElement) {
+  const cleanups = [play(label, { opacity: [0, 1] }, { delay: wait, duration: 0.18 })];
+  for (const path of Array.from(el.querySelectorAll<SVGPathElement>('path'))) {
+    if (path.dataset.drawn || getComputedStyle(path).fill !== 'none') continue;
+    let length = 0;
+    try { length = path.getTotalLength(); } catch { continue; }
+    if (length <= 8) continue;
+    path.dataset.drawn = '1';
+    cleanups.push(play(path, { strokeDasharray: [String(length), String(length)], strokeDashoffset: [length, 0] },
+      { delay: wait, duration: 0.42 }));
+  }
+  const stop = () => { cleanups.forEach((clear) => clear?.()); pending.delete(stop); };
+  pending.add(stop);
+  const timeout = window.setTimeout(() => pending.delete(stop), (wait + 0.5) * 1000);
+  return () => { window.clearTimeout(timeout); stop(); };
 }

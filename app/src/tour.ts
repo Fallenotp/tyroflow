@@ -3,7 +3,7 @@
 // The pointing and the dimming are driver.js (MIT). The words and the choices are ours.
 import { driver, type DriveStep, type PopoverDOM } from 'driver.js';
 import 'driver.js/dist/driver.css';
-import { setPlayful } from './buildup';
+import { setPlayful } from './ui-motion';
 import { changeUsage, readUsage, usageDescription } from './usage';
 
 const set = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };

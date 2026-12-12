@@ -1,5 +1,6 @@
 import { TransformData, type FreeLayoutPluginContext } from '@flowgram.ai/free-layout-editor';
-import { playful } from './buildup';
+import { animate, inertia, spring } from 'motion';
+import { canMove, play, stopWhenStill } from './ui-motion';
 import { applyOp, removeStepsNow } from './live';
 import { currentState, log } from './record';
 
@@ -20,7 +21,9 @@ const length = ({ x, y }: Point) => Math.hypot(x, y);
 const minus = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
 const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
 const sample = (e: MouseEvent): Sample => ({ x: e.clientX, y: e.clientY, time: e.timeStamp });
-const motion = () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Motion expects milliseconds for the decay and pixels per second for release speed.
+const DECAY = -(1000 / 60) / Math.log(0.85);
+const FLIGHT = 0.32;
 
 export class FlickStroke {
   readonly start: Sample;
@@ -62,7 +65,7 @@ export function flickEdge(box: HTMLElement, event: PointerEvent): Side | undefin
 const outside = (r: DOMRect, view: DOMRect) =>
   r.right <= view.left || r.left >= view.right || r.bottom <= view.top || r.top >= view.bottom;
 
-function throwLeaves(step: DOMRect, view: DOMRect, flick: Flick, travel: Point) {
+function exitDistance(step: DOMRect, view: DOMRect, flick: Flick, aim: Point, reach: number) {
   const { end, velocity } = flick;
   const exits: [Side, number, number, number][] = [
     ['left', end.x - view.left, step.left - view.left, step.right - view.left],
@@ -70,15 +73,50 @@ function throwLeaves(step: DOMRect, view: DOMRect, flick: Flick, travel: Point) 
     ['top', end.y - view.top, step.top - view.top, step.bottom - view.top],
     ['bottom', view.bottom - end.y, view.bottom - step.bottom, view.bottom - step.top],
   ];
-  return exits.some(([side, pointerGap, stepGap, remaining]) => {
-    const normal = NORMALS[side];
-    return pointerGap <= EDGE_MARGIN && stepGap <= 32 && dot(flick.travel, normal) >= DELETE_TRAVEL
-      && dot(velocity, normal) >= DELETE_SPEED && dot(travel, normal) >= remaining + 6;
-  });
+  let distance = Infinity;
+  for (const [side, pointerGap, stepGap, remaining] of exits) {
+    const normal = NORMALS[side], along = dot(aim, normal);
+    if (pointerGap <= EDGE_MARGIN && stepGap <= 32 && dot(flick.travel, normal) >= DELETE_TRAVEL
+      && dot(velocity, normal) >= DELETE_SPEED && along * reach >= remaining + 6) {
+      distance = Math.min(distance, Math.max(0, (remaining + 6) / along));
+    }
+  }
+  return distance;
 }
 
-const translate = (x: number, y: number) => `translate(${x}px, ${y}px)`;
-const clamp = (n: number, low: number, high: number) => Math.min(Math.max(n, low), high);
+const flights = new WeakMap<HTMLElement, () => void>();
+
+function fly(step: HTMLElement, speed: number, distance: number, draw: (travel: number) => void,
+    finishFlight: () => void, settle: boolean) {
+  flights.get(step)?.();
+  if (!canMove() || distance <= 0) { finishFlight(); return; }
+  const reach = speed * DECAY;
+  const curve = inertia({ keyframes: [0], velocity: speed * 1000, timeConstant: DECAY, power: DECAY / 1000, restDelta: 0 });
+  const edgeTime = -DECAY * Math.log1p(-distance / reach);
+  const coast = Math.min(settle ? 0.155 : FLIGHT, edgeTime / 1000);
+  const reached = curve.next(coast * 1000).value;
+  const rebound = settle && reached < distance ? spring({ keyframes: [reached, distance],
+    velocity: (reach - reached) / DECAY * 1000, stiffness: 2300, damping: 35 }) : null;
+  const duration = rebound ? coast + 0.19 : coast;
+  // Use the individual translate property so the box's hover transform does not ease each flight sample.
+  const before = step.style.translate;
+  draw(0);
+  const animation = animate(0, duration, { duration, ease: 'linear', onUpdate: (t) => {
+    if (step.isConnected) draw(t <= coast || !rebound ? curve.next(t * 1000).value : rebound.next((t - coast) * 1000).value);
+  } });
+  const finish = () => {
+    if (flights.get(step) !== finish) return;
+    flights.delete(step);
+    unwatch();
+    animation.stop();
+    draw(distance);
+    finishFlight();
+    step.style.translate = before;
+  };
+  const unwatch = stopWhenStill(finish);
+  flights.set(step, finish);
+  void animation.then(finish);
+}
 
 export function flickStep(ctx: FreeLayoutPluginContext, step: HTMLElement, flick: Flick, narrow: boolean) {
   const host = step.closest('.chart'), id = step.dataset.nodeId;
@@ -89,22 +127,25 @@ export function flickStep(ctx: FreeLayoutPluginContext, step: HTMLElement, flick
   const speed = length(flick.velocity);
   const state = currentState();
   const { x, y } = node.getData(TransformData).position;
-  const factor = Math.min(125, 220 / speed);
-  const throwBy = { x: flick.velocity.x * factor, y: flick.velocity.y * factor };
-  if (throwLeaves(rect, view, flick, throwBy)) {
-    const finish = () => {
-      if (currentState().current !== state.current || node.disposed || !step.isConnected) return;
+  const aim = { x: flick.velocity.x / speed, y: flick.velocity.y / speed };
+  const reach = speed * DECAY, flightReach = reach * (1 - Math.exp(-FLIGHT * 1000 / DECAY));
+  const leave = exitDistance(rect, view, flick, aim, flightReach);
+  if (Number.isFinite(leave)) {
+    const stillAtRelease = () => {
       const position = node.getData(TransformData).position;
-      if (position.x !== x || position.y !== y) return;
-      if (outside(step.getBoundingClientRect(), host.getBoundingClientRect())) removeStepsNow([id]);
-      else log('chart.op', { op: { op: 'move', narrow, moves: [{ id, x: Math.round(x), y: Math.round(y) }] } });
+      return step.isConnected && !node.disposed && currentState().current === state.current
+        && position.x === x && position.y === y;
     };
-    if (outside(rect, view)) finish();
-    else {
-      const flight = step.animate([
-        { transform: 'none' }, { transform: translate(throwBy.x / scale, throwBy.y / scale) },
-      ], { duration: motion() ? 120 : 0, easing: 'ease-out', fill: 'forwards' });
-      void flight.finished.then(finish, finish).finally(() => flight.cancel());
+    if (outside(rect, view) || !canMove()) {
+      if (stillAtRelease()) removeStepsNow([id]);
+    } else {
+      fly(step, speed, leave, (travel) => {
+        step.style.translate = `${aim.x * travel / scale}px ${aim.y * travel / scale}px`;
+      }, () => {
+        if (!stillAtRelease()) return;
+        if (outside(step.getBoundingClientRect(), host.getBoundingClientRect())) removeStepsNow([id]);
+        else log('chart.op', { op: { op: 'move', narrow, moves: [{ id, x: Math.round(x), y: Math.round(y) }] } });
+      }, false);
     }
     return true;
   }
@@ -114,23 +155,22 @@ export function flickStep(ctx: FreeLayoutPluginContext, step: HTMLElement, flick
     && !!op.narrow === narrow && op.moves?.some((move: { id: string }) => move.id === id));
   if (!added || placed || length(flick.travel) < 45 || outside(rect, view)) return false;
 
-  const dx = clamp(throwBy.x * 0.64, view.left + 12 - rect.left, view.right - 12 - rect.right);
-  const dy = clamp(throwBy.y * 0.64, view.top + 12 - rect.top, view.bottom - 12 - rect.bottom);
+  const toX = aim.x > 0 ? (view.right - 12 - rect.right) / aim.x
+    : aim.x < 0 ? (view.left + 12 - rect.left) / aim.x : Infinity;
+  const toY = aim.y > 0 ? (view.bottom - 12 - rect.bottom) / aim.y
+    : aim.y < 0 ? (view.top + 12 - rect.top) / aim.y : Infinity;
+  const boundary = Math.max(0, Math.min(toX, toY));
+  const distance = Math.min(reach, boundary);
   const op = {
     op: 'move', narrow,
-    moves: [{ id, x: Math.round(x + dx / scale), y: Math.round(y + dy / scale) }],
+    moves: [{ id, x: Math.round(x + aim.x * distance / scale), y: Math.round(y + aim.y * distance / scale) }],
   };
   log('chart.op', { op });
   applyOp(op);
-  if (motion()) {
-    const arrive = { transform: 'none' };
-    const from = { transform: translate(-dx / scale, -dy / scale) };
-    const bounce = { transform: translate(dx * 0.07 / scale, dy * 0.07 / scale), offset: 0.7 };
-    const lively = playful();
-    step.animate(lively ? [from, bounce, arrive] : [from, arrive], {
-      duration: lively ? 300 : 160, easing: 'ease-out',
-    });
-  }
+  fly(step, speed, distance, (travel) => {
+    const remaining = travel - distance;
+    step.style.translate = `${aim.x * remaining / scale}px ${aim.y * remaining / scale}px`;
+  }, () => {}, distance === reach);
   return true;
 }
 
@@ -147,22 +187,18 @@ function shoot(host: Element, { x, y }: Point, tip: Point, hit: boolean, land: (
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.classList.add('grapple-shot');
   svg.setAttribute('aria-hidden', 'true');
-  const path = document.createElementNS(svg.namespaceURI, 'path');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   path.setAttribute('d', `M ${x - view.left} ${y - view.top} L ${end.x} ${end.y}
     M ${wing(0.55)} L ${end.x} ${end.y} L ${wing(-0.55)}`);
   path.setAttribute('pathLength', '1');
   svg.append(path);
   host.append(svg);
 
-  const shot = path.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], {
-    duration: 140, easing: 'ease-out', fill: 'both',
+  play(path, { strokeDashoffset: [1, 0] }, { duration: 0.14, ease: 'easeOut' }, () => {
+    if (hit) { land(); svg.remove(); return; }
+    play(svg, { opacity: [1, 0], transform: ['none', 'translateY(12px)'] },
+      { duration: 0.14 }, () => svg.remove());
   });
-  void shot.finished.then(() => {
-    if (hit) { land(); return; }
-    return svg.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(12px)' }], {
-      duration: 140, fill: 'forwards',
-    }).finished;
-  }).finally(() => svg.remove());
 }
 
 export function isGrapple(side: Side, flick: Flick) {
@@ -188,7 +224,12 @@ export function grapple(ctx: FreeLayoutPluginContext, step: HTMLElement, side: S
   const target = to && ctx.document.getNode(to);
   const hasLine = () => ctx.document.linesManager.getAllLines().some((line) => line.from?.id === from && line.to?.id === to);
   if (!nearest || !target || !to || hasLine()) {
-    if (motion()) shoot(host, origin, { x: origin.x + aim.x * 145, y: origin.y + aim.y * 145 }, false, () => {});
+    const reach = length(flick.velocity) * DECAY;
+    const tip = {
+      x: Math.max(view.left, Math.min(view.right, origin.x + aim.x * reach)),
+      y: Math.max(view.top, Math.min(view.bottom, origin.y + aim.y * reach)),
+    };
+    if (canMove()) shoot(host, origin, tip, false, () => {});
     return;
   }
 
@@ -202,6 +243,6 @@ export function grapple(ctx: FreeLayoutPluginContext, step: HTMLElement, side: S
     log('chart.op', { op });
     applyOp(op);
   };
-  if (motion()) shoot(host, origin, edgeCenter(nearest.rect, face), true, land);
+  if (canMove()) shoot(host, origin, edgeCenter(nearest.rect, face), true, land);
   else land();
 }

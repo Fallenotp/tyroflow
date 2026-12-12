@@ -35,6 +35,8 @@ class _TyroflowShellState extends State<TyroflowShell> {
   final opened = <Panel>[Panel.chat, Panel.canvas];
   final draftNote = TextEditingController();
   Panel phoneTab = Panel.canvas;
+  bool panelChanged = false;
+  double phoneSlide = 18;
   Panel focus = Panel.canvas;
   Panel? naming;
   Panel? lastTapped;
@@ -62,7 +64,9 @@ class _TyroflowShellState extends State<TyroflowShell> {
 
   void tapTab(Panel panel, bool phone) {
     setState(() {
+      panelChanged = true;
       if (phone) {
+        phoneSlide = order.indexOf(panel) < order.indexOf(phoneTab) ? -18 : 18;
         phoneTab = panel;
         return;
       }
@@ -361,7 +365,10 @@ class _TyroflowShellState extends State<TyroflowShell> {
     );
     final icon = Icon(panel.icon, size: phone ? 20 : 16, color: color);
     final tab = AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
+      duration: Duration(
+        milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 180,
+      ),
+      curve: Curves.easeInOut,
       height: phone ? 48 : 32,
       padding: EdgeInsets.symmetric(
         horizontal: phone
@@ -425,7 +432,7 @@ class _TyroflowShellState extends State<TyroflowShell> {
   }
 
   Widget _panes(List<Panel> visible, bool phone) {
-    if (phone) return _pane(visible.single, true, false);
+    if (phone) return _openingPane(visible.single, true, false, 0);
     return LayoutBuilder(
       builder: (context, box) {
         final available = box.maxWidth - (visible.length - 1) * 11;
@@ -442,13 +449,35 @@ class _TyroflowShellState extends State<TyroflowShell> {
           children: [
             for (var i = 0; i < visible.length; i++) ...[
               SizedBox(
+                key: ValueKey(visible[i]),
                 width: widths[i],
-                child: _pane(visible[i], false, visible.length > 1),
+                child: _openingPane(visible[i], false, visible.length > 1, i),
               ),
               if (i + 1 < visible.length)
                 _separator(i, widths, available, visible),
             ],
           ],
+        );
+      },
+    );
+  }
+
+  Widget _openingPane(Panel panel, bool phone, bool canClose, int index) {
+    final pane = _pane(panel, phone, canClose);
+    final disabled = MediaQuery.disableAnimationsOf(context);
+    final delay = math.min(index, 3) * 25;
+    final duration = 260 + delay;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(panel),
+      tween: Tween<double>(begin: panelChanged && !disabled ? 0 : 1, end: 1),
+      duration: Duration(milliseconds: disabled ? 0 : duration),
+      curve: Interval(delay / duration, 1, curve: Curves.easeInOut),
+      child: pane,
+      builder: (context, progress, child) {
+        final t = disabled ? 1.0 : progress;
+        return Transform.translate(
+          offset: Offset((phone ? phoneSlide : 18) * (1 - t), 0),
+          child: Opacity(opacity: 0.85 + 0.15 * t, child: child),
         );
       },
     );

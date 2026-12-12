@@ -33,6 +33,27 @@ void main() {
     }
   });
 
+  testWidgets('phone panels slide in unless the system reduces motion', (
+    tester,
+  ) async {
+    await openApp(tester, const Size(390, 844));
+    await tester.tap(control('btn-chat'));
+    await tester.pump();
+    expect(tester.getTopLeft(control('pane-chat')).dx, -18);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(control('pane-chat')).dx, 0);
+
+    tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(
+      tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(control('btn-canvas'));
+    await tester.pump();
+    expect(tester.getTopLeft(control('pane-canvas')).dx, 0);
+  });
+
   testWidgets(
     'tablet and desktop show resizable panels and retain a last panel',
     (tester) async {

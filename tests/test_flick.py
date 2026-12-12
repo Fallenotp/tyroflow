@@ -12,7 +12,9 @@ from urllib.request import urlopen
 from playwright.sync_api import Browser, Page, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-URL = "http://127.0.0.1:4380/"
+PORT = 4524
+URL = f"http://127.0.0.1:{PORT}/"
+APP = Path(os.environ.get("TYROFLOW_MOTION_APP", ROOT / "app"))
 VIEWPORT = {"width": 1280, "height": 800}
 VIDEO = Path(os.environ["FLICK_VIDEO"]) if os.environ.get("FLICK_VIDEO") else None
 Point = tuple[float, float]
@@ -275,8 +277,8 @@ def grapple(browser: Browser, errors: list[str], *, touch: bool) -> None:
     swipe(page, start, (start[0], start[1] - 90), frames=5)
     check(f"{device}: a grapple into empty space leaves no line or move",
           (ops(page, "add_line"), ops(page, "move")) == before)
-    check(f"{device}: the miss shows a shot that clears from the chart",
-          page.evaluate("window.sawShot") and page.locator(".grapple-shot").count() == 0)
+    check(f"{device}: a missed shot respects Playful motion",
+          page.evaluate("window.sawShot") is (not touch) and page.locator(".grapple-shot").count() == 0)
     page.context.close()
 
 
@@ -317,7 +319,7 @@ def placement(browser: Browser, errors: list[str], *, touch: bool,
           and len(ops(page, "move")) == 1 and not ops(page, "remove_box"))
     trajectory = page.evaluate("window.landing")
     overshoot = max(trajectory) - trajectory[-1]
-    check(f"{device}: placement {'glides' if touch else 'bounces'}",
+    check(f"{device}: placement {'is still' if touch else 'bounces'}",
           len(trajectory) > 4 and (overshoot < 2 if touch else overshoot > 3))
     page.get_by_test_id("undo").click()
     page.wait_for_timeout(550)
@@ -343,14 +345,14 @@ def wait_for_server(server: subprocess.Popen) -> None:
 def main() -> None:
     errors: list[str] = []
     with subprocess.Popen(
-        [sys.executable, "-m", "http.server", "4380", "--bind", "127.0.0.1",
-         "--directory", str(ROOT / "app" / "dist")],
+        [sys.executable, "-m", "http.server", str(PORT), "--bind", "127.0.0.1",
+         "--directory", str(APP / "dist")],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     ) as server:
         try:
             wait_for_server(server)
             with sync_playwright() as playwright:
-                browser = playwright.chromium.launch()
+                browser = playwright.chromium.launch(executable_path=os.environ.get("TYROFLOW_TEST_CHROMIUM"))
                 for touch in (False, True):
                     edge_drags(browser, errors, touch=touch)
                     deletion(browser, errors, touch=touch)

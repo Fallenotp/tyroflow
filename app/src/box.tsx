@@ -1,6 +1,6 @@
 // One box on the chart, in Archify's look, with a drop-down that opens inside it.
 import { Grow } from './grow';
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNodeRender, usePlaygroundTools, useClientContext, TransformData, WorkflowNodeEntity } from '@flowgram.ai/free-layout-editor';
 import {
@@ -11,7 +11,7 @@ import { Speak } from './speak';
 import { log, useRecord } from './record';
 import { KINDS, areaOf } from './kinds';
 import { useOpen, setOpen, isPhone, applyOp, useSurface, useKeepInView, showPanel, askChat , focusStep , askAI } from './live';
-import { entrance, building } from './buildup';
+import { entrance, building, playEntrance } from './buildup';
 import { FlickStroke, flickEdge, flickStep, grapple, isGrapple } from './chart-flick';
 
 const ICONS: Record<string, any> = {
@@ -42,7 +42,11 @@ export function Box({ data }: { data: any }) {
   const openId = useOpen();
   const [pin, setPin] = useState('');
   const el = useRef<HTMLDivElement>(null);
-  const [ent] = useState(() => entrance());   // how this step comes in when it is first drawn (nothing, when the plan was already there)
+  const holder = useRef<HTMLDivElement>(null);
+  const [ent] = useState(() => entrance(node.id));
+  useLayoutEffect(() => {
+    if (holder.current && ent) return playEntrance(holder.current, ent);
+  }, [ent]);
   const press = useRef<any>(null);
   const lastTap = useRef(0);
   const Icon = ICONS[data?.icon as string];
@@ -181,7 +185,7 @@ export function Box({ data }: { data: any }) {
 
   const kd = (e: any) => { e.stopPropagation(); if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); };
   return (
-    <div className={`box-holder${ent ? ` enter enter-${ent.style}` : ''}`} style={{ width: data?.w ?? 175, ...(ent ? { ['--enter-wait' as any]: `${ent.delay}ms`, ['--enter-chars' as any]: Math.max(4, String(data?.label || '').length) } : {}) }}>
+    <div ref={holder} className="box-holder" style={{ width: data?.w ?? 175 }}>
       <div
         ref={el}
         className={`box kind-${data?.kind ?? 'external'}${human ? ' human' : ''}${pointed ? ' pointed' : ''}${data?.shape === 'decision' ? ' decision' : ''}`} data-shape={data?.shape || 'step'} data-status={data?.status || 'todo'}

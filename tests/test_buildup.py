@@ -1,41 +1,97 @@
-# Watching the plan being built: new steps come in one at a time, and the playful part is a switch.
-import subprocess, time, os, json
+"""Watch chart steps arrive and verify that a tap lands them immediately."""
+import json
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+import time
+from urllib.request import urlopen
+
 from playwright.sync_api import sync_playwright
-os.environ.setdefault("SEED_SWITCHES","no_kit")
-R=[]
-def ok(n,c): R.append(bool(c)); print(("PASS " if c else "FAIL ")+n)
-LOGF="/tmp/hmh-4352.ndjson"
-if os.path.exists(LOGF): os.remove(LOGF)
-env=dict(os.environ, CLAUDE_BIN=os.path.abspath("tests/fake_claude.sh"), PORT="4352", LOG_FILE=LOGF, MEMORY_DIR="/tmp/tf-mem-4352")
-srv=subprocess.Popen(["node","app/helper/server.mjs"],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1.5)
-ENT="() => [...document.querySelectorAll('.box-holder.enter')].map(e => ({name: e.querySelector('.box-label').textContent, cls: e.className, wait: getComputedStyle(e).getPropertyValue('--enter-wait').trim(), anim: getComputedStyle(e).animationName}))"
-try:
-  with sync_playwright() as p:
-    b=p.chromium.launch(); cx=b.new_context(viewport={"width":1500,"height":900}); pg=cx.new_page(); errs=[]; pg.on("pageerror", lambda e: errs.append(str(e)))
-    pg.goto("http://127.0.0.1:4352/"); pg.wait_for_timeout(2500)
-    T=lambda s: pg.locator(f'[data-testid="{s}"]')
-    ok("a plan that was already there does not replay its arrival", pg.evaluate(ENT)==[])
-    T("chat-input").fill("lines before their steps"); T("chat-send").click()
-    pg.wait_for_function("() => document.querySelectorAll('.box-holder.enter').length === 3")
-    e=pg.evaluate(ENT); names=[x["name"] for x in e]
-    ok("the three steps the AI drew are each arriving", sorted(names)==sorted(["Pick a loaf","Pay","Thank you page"]))
-    waits=sorted(int(x["wait"].replace("ms","")) for x in e)
-    ok("one after another, not all at once", waits==[0,320,640])
-    ok("with playful motion on, they do not all arrive the same way", len({x["anim"] for x in e})>=2 and all(x["anim"].startswith("enter-") for x in e))
-    ok("each name is in full for anyone reading the page by code", all(pg.locator(f'[data-testid="box-{n}"]').count()==1 for n in names))
-    pg.mouse.click(760, 860); pg.wait_for_timeout(150)
-    ok("a tap on the chart lands everything at once", pg.evaluate("document.body.classList.contains('build-skip')") and all(a=="none" for a in pg.evaluate("() => [...document.querySelectorAll('.box-holder.enter')].map(e => getComputedStyle(e).animationName)")))
-    pg.wait_for_timeout(2200)
-    ok("the steps and their lines are all there afterwards", all(T("box-"+n).is_visible() for n in names) and '"add_line"' in open(LOGF).read())
-    T("chat-set-btn").click(); pg.wait_for_timeout(700)
-    ok("Settings has a Playful motion switch, on to start", T("set-playful").count()==1 and T("set-playful").is_checked())
-    T("set-playful").uncheck(); pg.wait_for_timeout(200); T("settings-close").click(); pg.wait_for_timeout(300)
-    T("add-box").click(); pg.wait_for_timeout(250)
-    e=pg.evaluate(ENT); mine=[x for x in e if x["name"]=="New idea"]
-    ok("with it off a new step still arrives, the calm way", len(mine)==1 and mine[0]["anim"]=="enter-rise")
-    pg.reload(); pg.wait_for_timeout(2500)
-    ok("the switch is remembered, and nothing replays after a reload", pg.evaluate("localStorage.getItem('tyroflow.playful')")=="0" and pg.evaluate(ENT)==[])
-    ok("no page errors", not errs)
-    b.close()
-finally: srv.terminate()
-print(f"{sum(R)}/{len(R)} passed")
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = Path(os.environ.get("TYROFLOW_MOTION_APP", ROOT / "app"))
+URL = "http://127.0.0.1:4523/"
+NAMES = ["Pick a loaf", "Pay", "Thank you page"]
+OPS = [
+    {"op": "add_line", "from": "pick", "to": "pay"},
+    {"op": "add_line", "from": "pay", "to": "thanks"},
+    *[{"op": "add_box", "id": node, "name": name}
+      for node, name in zip(["pick", "pay", "thanks"], NAMES)],
+]
+STEPS = "names => names.map(name => document.querySelector('[data-testid=\"box-' + name + '\"]').closest('.box-holder'))"
+MOTION = f"names => ({STEPS})(names).map(node => node.getAnimations({{subtree: true}}).length)"
+
+
+def run():
+    with TemporaryDirectory(prefix="buildup-test-", dir=ROOT) as tmp:
+        record = Path(tmp) / "record.ndjson"
+        env = dict(os.environ, PORT="4523", HOST="127.0.0.1", PUBLIC_URL="",
+                   LOG_FILE=str(record), CHAT_CWD=tmp, TMPDIR=tmp,
+                   SEED_SWITCHES="no_kit", UPDATE_URL=f"{URL}unused")
+        server = subprocess.Popen(["node", "helper/server.mjs"], cwd=APP, env=env,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            for _ in range(100):
+                try:
+                    with urlopen(f"{URL}api/health", timeout=1):
+                        break
+                except OSError:
+                    time.sleep(0.1)
+            else:
+                raise AssertionError("Test helper did not start")
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(executable_path=os.environ.get("TYROFLOW_TEST_CHROMIUM"))
+                page = browser.new_page(viewport={"width": 1500, "height": 900})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.add_init_script("localStorage.setItem('tyroflow.tour', 'skipped')")
+                reply = {"ok": True, "text": "I drew the steps.\nCHART: " + json.dumps(OPS)}
+                page.route("**/api/chat", lambda route: route.fulfill(json=reply))
+                page.goto(URL)
+                test = page.get_by_test_id
+                test("box-Your idea").wait_for()
+                assert not any(page.evaluate(MOTION, ["Your idea"]))
+                print("PASS saved steps do not replay their arrival")
+                test("chat-input").fill("lines before their steps")
+                test("chat-send").click()
+                page.wait_for_function("names => names.every(name => document.querySelector('[data-testid=\"box-' + name + '\"]'))", arg=NAMES)
+                sampled = page.evaluate(f"""names => ({STEPS})(names).map(node => ({{
+                    opacity: Number(getComputedStyle(node).opacity),
+                    name: node.querySelector('.box-label').textContent
+                }}))""", NAMES)
+                assert [step["name"] for step in sampled] == NAMES
+                assert any(page.evaluate(MOTION, NAMES)), sampled
+                assert sampled[0]["opacity"] >= sampled[-1]["opacity"], sampled
+                print("PASS new steps arrive in order with all names present")
+                chart = test("chart").bounding_box()
+                assert chart
+                page.mouse.click(chart["x"] + chart["width"] - 90,
+                                 chart["y"] + chart["height"] - 100)
+                page.wait_for_function(f"names => !({MOTION})(names).some(Boolean)", arg=NAMES)
+                assert all(test("box-" + name).is_visible() for name in NAMES)
+                assert '"add_line"' in record.read_text()
+                print("PASS a tap lands the steps and their lines")
+                test("chat-set-btn").click()
+                assert test("set-playful").is_checked()
+                test("set-playful").uncheck()
+                test("settings-close").click()
+                test("add-box").click()
+                test("box-New idea").wait_for()
+                assert not any(page.evaluate(MOTION, ["New idea"]))
+                print("PASS switching Playful motion off shows new steps immediately")
+                page.reload()
+                test("box-New idea").wait_for()
+                assert page.evaluate("localStorage.getItem('tyroflow.playful')") == "0"
+                assert not any(page.evaluate(MOTION, ["New idea"]))
+                assert not errors, errors
+                print("PASS the switch is remembered and the chart reloads without page errors")
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+    print("5/5 passed")
+
+
+if __name__ == "__main__":
+    run()

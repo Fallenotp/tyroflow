@@ -4,12 +4,12 @@ import { createPortal } from 'react-dom';
 import { usePlaygroundTools, useClientContext } from '@flowgram.ai/free-layout-editor';
 import type { LineRenderProps } from '@flowgram.ai/free-lines-plugin';
 import { X, Trash2, Sparkles, Pencil } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useRef, useState, useLayoutEffect } from 'react';
 import { BUILT_IN, DEFAULT_FIELDS, type Field } from './record';
 import { Settings2, Plus, Eye, EyeOff, RotateCcw } from 'lucide-react';
 import { Speak } from './speak';
 import { log, useRecord } from './record';
-import { lineWait } from './buildup';
+import { lineWait, playLine } from './buildup';
 import { useOpen, setOpen, isPhone, applyOp, showPanel, askChat, useKeepInView, useSurface , askAI } from './live';
 
 const quiet = { onMouseDown: (e: any) => e.stopPropagation(), onKeyDown: (e: any) => e.stopPropagation() };
@@ -22,7 +22,14 @@ export function LineLabel({ line }: LineRenderProps) {
   const cctx = useClientContext();
   const hold = useRef<any>(null);
   const [setup, setSetup] = useState(false);
-  const [wait] = useState(() => lineWait());   // while the plan is being drawn, a line's words arrive with the line
+  const label = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const el = label.current;
+    if (!el || !d?.id) return;
+    const wait = lineWait(line.from?.id ?? '', line.to?.id ?? '');
+    const edge = el.closest('.gedit-flow-activity-edge');
+    if (wait != null && edge) return playLine(edge, wait, el);
+  }, [d?.id, line]);
   const fields: Field[] = rec.fields?.length ? rec.fields : DEFAULT_FIELDS;
   const shown = fields.filter((f) => !f.off && !f.gone);
   const has = (id: string) => shown.some((f) => f.id === id);
@@ -64,8 +71,9 @@ export function LineLabel({ line }: LineRenderProps) {
   const edit = () => { setOpen(`lineedit:${d.id}`); pointAt(); };
   const aiFill = () => { log('point', { kind: 'line', id: d.id, label: `${fromName} to ${toName}` }); setOpen(null); askAI('Fill in this handoff for me: what it is for, how to tell it is good enough, and what should happen if it is not. Then tell me in one or two sentences what you put.'); };
   return (
-    <div className={`line-anchor${wait != null ? ' enter-line' : ''}`} style={{ transform: `translate(-50%, -50%) translate(${center.labelX}px, ${center.labelY}px)`, ...(wait != null ? { ['--enter-wait' as any]: `${wait}ms` } : {}) }}>
+    <div className="line-anchor" style={{ transform: `translate(-50%, -50%) translate(${center.labelX}px, ${center.labelY}px)` }}>
       <button
+        ref={label}
         className={`line-label role-${d.role}${pointed ? ' pointed' : ''}${c.grade ? ' graded' : ''}`} data-testid={`line-${d.id}`} aria-expanded={open}
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => { e.stopPropagation(); if (hold.current === 'done') { hold.current = null; return; } if (editing) return; setOpen(open ? null : `line:${d.id}`); pointAt(); }}
