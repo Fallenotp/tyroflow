@@ -8,6 +8,25 @@ import 'package:tyroflow/chat.dart';
 import 'package:tyroflow/record.dart';
 
 void main() {
+  test('speech checks that the helper returned audio', () async {
+    final helper = HelperChat(
+      Uri.parse('http://127.0.0.1:4480'),
+      client: MockClient((request) async {
+        expect(request.url.path, '/api/voice/say');
+        expect(jsonDecode(request.body), {'text': 'Your idea.'});
+        return http.Response.bytes(
+          [1, 2, 3],
+          200,
+          headers: {'content-type': 'audio/wav'},
+        );
+      }),
+    );
+    addTearDown(helper.close);
+    final result = await helper.speak('Your idea.');
+    expect(result.mimeType, 'audio/wav');
+    expect(result.bytes, [1, 2, 3]);
+  });
+
   test('dictation posts WAV and returns the helper transcript', () async {
     final helper = HelperChat(
       Uri.parse('http://127.0.0.1:4480'),

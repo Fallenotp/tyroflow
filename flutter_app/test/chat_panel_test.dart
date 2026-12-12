@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -32,7 +34,7 @@ void main() {
       String? step = 'idea';
       await tester.pumpWidget(
         MaterialApp(
-        theme: ThemeData(splashFactory: NoSplash.splashFactory),
+          theme: ThemeData(splashFactory: NoSplash.splashFactory),
           home: StatefulBuilder(
             builder: (context, setState) => Scaffold(
               body: ChatPanel(
@@ -72,4 +74,62 @@ void main() {
       expect(find.text('Start with the menu.'), findsNothing);
     },
   );
+
+  testWidgets('highlighted plan words keep their own conversation', (
+    tester,
+  ) async {
+    final record = TyroflowRecord();
+    record.log('point', {
+      'kind': 'text',
+      'id': 'excerpt',
+      'label': 'Your idea',
+    });
+    String? sentContext;
+    final session = ChatSession(
+      record,
+      HelperChat(
+        Uri.parse('http://127.0.0.1:4482'),
+        client: MockClient((request) async {
+          switch (request.url.path) {
+            case '/api/health':
+              return http.Response('{"ok":true,"locked":false}', 200);
+            case '/api/voice':
+              return http.Response('{"ok":true,"hear":false,"say":false}', 200);
+            default:
+              sentContext = jsonDecode(request.body)['context'] as String;
+              return http.Response(
+                '{"ok":true,"text":"Describe the end result."}',
+                200,
+              );
+          }
+        }),
+      ),
+    );
+    addTearDown(record.dispose);
+    addTearDown(session.dispose);
+    await session.checkConnection();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(splashFactory: NoSplash.splashFactory),
+        home: Scaffold(
+          body: ChatPanel(
+            session: session,
+            stepId: null,
+            whole: () => record.log('point', {'id': null}),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Nothing said about these words yet.'), findsOneWidget);
+    await tester.enterText(byId('chat-input'), 'What belongs here?');
+    await tester.pump();
+    await tester.tap(byId('chat-send'));
+    await tester.pumpAndSettle();
+    expect(sentContext, contains('highlighted these words'));
+    expect(session.messages('text:excerpt'), hasLength(2));
+    expect(session.messages('plan'), isEmpty);
+    await tester.tap(byId('chat-back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Describe the end result.'), findsNothing);
+  });
 }

@@ -32,7 +32,11 @@ class HelperChat {
     final response =
         await (body == null
                 ? _client.get(uri, headers: _headers())
-                : _client.post(uri, headers: _headers('application/json'), body: jsonEncode(body)))
+                : _client.post(
+                    uri,
+                    headers: _headers('application/json'),
+                    body: jsonEncode(body),
+                  ))
             .timeout(
               body == null
                   ? const Duration(seconds: 8)
@@ -51,14 +55,34 @@ class HelperChat {
   }
 
   Future<String> transcribe(Uint8List pcm) async {
-    final response = await _client.post(
-      _url('/api/voice/hear'),
-      headers: _headers('audio/wav'),
-      body: dictationWave(pcm),
-    ).timeout(const Duration(minutes: 4));
+    final response = await _client
+        .post(
+          _url('/api/voice/hear'),
+          headers: _headers('audio/wav'),
+          body: dictationWave(pcm),
+        )
+        .timeout(const Duration(minutes: 4));
     final value = _json(response);
-    if (value['ok'] == true && value['text'] is String) return value['text'] as String;
+    if (value['ok'] == true && value['text'] is String)
+      return value['text'] as String;
     throw const FormatException('That recording could not be written down.');
+  }
+
+  Future<({String mimeType, Uint8List bytes})> speak(String text) async {
+    final response = await _client
+        .post(
+          _url('/api/voice/say'),
+          headers: {..._headers('application/json'), 'accept': 'audio/wav'},
+          body: jsonEncode({'text': text}),
+        )
+        .timeout(const Duration(minutes: 4));
+    final type = response.headers['content-type']?.split(';').first;
+    if (response.statusCode != 200 ||
+        type == null ||
+        !type.startsWith('audio/')) {
+      throw const FormatException('The voice did not answer.');
+    }
+    return (mimeType: type, bytes: response.bodyBytes);
   }
 
   void close() => _client.close();
@@ -71,6 +95,7 @@ class ChatSession extends ChangeNotifier {
   final HelperChat helper;
   bool ready = false;
   bool canDictate = false;
+  bool canSpeak = false;
   bool busy = false;
   bool _disposed = false;
 
@@ -86,24 +111,27 @@ class ChatSession extends ChangeNotifier {
       ready = false;
     }
     if (_disposed) return;
+    canDictate = false;
+    canSpeak = false;
     notifyListeners();
     if (!ready) return;
     try {
       final voice = await helper.request('/api/voice');
       canDictate = voice['ok'] == true && voice['hear'] == true;
+      canSpeak = voice['ok'] == true && voice['say'] == true;
     } on Exception {
       canDictate = false;
     }
     if (!_disposed) notifyListeners();
   }
 
-  Future<void> send(
+  Future<String?> send(
     String draft, {
     required String about,
     required String context,
   }) async {
     final message = draft.trim();
-    if (_disposed || busy || message.isEmpty) return;
+    if (_disposed || busy || message.isEmpty) return null;
     final plan = record.current;
     final thread = messages(about)
         .where((entry) => entry['who'] == 'you' || entry['who'] == 'ai')
@@ -129,7 +157,7 @@ class ChatSession extends ChangeNotifier {
         'returning': true,
         'connections': false,
       });
-      if (_disposed) return;
+      if (_disposed) return null;
       if (reply['ok'] == true && reply['text'] is String) {
         final text = _readReply(reply['text'] as String, plan);
         record.log('chat.msg', {
@@ -139,6 +167,7 @@ class ChatSession extends ChangeNotifier {
           'text': text,
           if (reply['by'] is String) 'by': reply['by'],
         });
+        return text;
       } else {
         final detail = reply['error'];
         _problem(
@@ -153,6 +182,7 @@ class ChatSession extends ChangeNotifier {
       busy = false;
       if (!_disposed) notifyListeners();
     }
+    return null;
   }
 
   void _problem(String plan, String about, String problem) {

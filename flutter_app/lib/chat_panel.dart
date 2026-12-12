@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
 import 'chart_data.dart';
 import 'chat.dart';
 import 'generated/sample_surface.dart';
 import 'look.dart';
+import 'voice_bytes.dart';
 import 'voice_capture.dart';
 
 class ChatPanel extends StatefulWidget {
@@ -31,11 +33,14 @@ class _ChatPanelState extends State<ChatPanel> {
   final scroll = ScrollController();
   final name = TextEditingController();
   final microphone = VoiceCapture();
+  AudioPlayer? _speaker;
+  int _speechRun = 0;
   bool renaming = false;
   bool listening = false;
   bool voiceBusy = false;
-  String? listeningToStep;
+  String? listeningToScope;
   String? voiceNote;
+  bool dictated = false;
 
   @override
   void didUpdateWidget(ChatPanel oldWidget) {
@@ -45,6 +50,8 @@ class _ChatPanelState extends State<ChatPanel> {
 
   @override
   void dispose() {
+    _speechRun++;
+    unawaited(_speaker?.dispose());
     unawaited(microphone.close());
     draft.dispose();
     scroll.dispose();
@@ -52,7 +59,7 @@ class _ChatPanelState extends State<ChatPanel> {
     super.dispose();
   }
 
-  Future<void> _dictate() async {
+  Future<void> _dictate(String about) async {
     if (voiceBusy) return;
     final wasListening = listening;
     setState(() {
@@ -66,7 +73,8 @@ class _ChatPanelState extends State<ChatPanel> {
         if (pcm.isNotEmpty) {
           final words = await widget.session.helper.transcribe(pcm);
           if (!mounted) return;
-          if (listeningToStep == widget.stepId && words.trim().isNotEmpty) {
+          if (listeningToScope == _scope && words.trim().isNotEmpty) {
+            dictated = true;
             final next = [
               draft.text.trimRight(),
               words.trim(),
@@ -79,7 +87,10 @@ class _ChatPanelState extends State<ChatPanel> {
         }
         if (mounted) setState(() => voiceNote = null);
       } else {
-        listeningToStep = widget.stepId;
+        listeningToScope = about;
+        _speechRun++;
+        await _speaker?.stop();
+        if (!mounted) return;
         await microphone.start();
         if (mounted) {
           setState(() {
@@ -104,9 +115,27 @@ class _ChatPanelState extends State<ChatPanel> {
     }
   }
 
-  void _send(ChartData data, ChartStep? step, String? quote, String about) {
+  String get _scope {
+    final event = widget.session.record.planEvents.lastWhere(
+      (event) => event['type'] == 'point',
+      orElse: () => const {},
+    );
+    if (event['kind'] == 'text' && event['label'] is String) {
+      return 'text:${event['id']}';
+    }
+    return widget.stepId == null ? 'plan' : 'box:${widget.stepId}';
+  }
+
+  Future<void> _send(
+    ChartData data,
+    ChartStep? step,
+    String? quote,
+    String about,
+  ) async {
     final text = draft.text.trim();
     if (text.isEmpty || widget.session.busy || !widget.session.ready) return;
+    final speak = dictated && widget.session.canSpeak;
+    dictated = false;
     draft.clear();
     final packet = StringBuffer('The plan so far, as short cards:\n');
     for (final box in data.steps.values) {
@@ -133,7 +162,47 @@ class _ChatPanelState extends State<ChatPanel> {
         }
       }
     }
-    widget.session.send(text, about: about, context: packet.toString());
+    final reply = await widget.session.send(
+      text,
+      about: about,
+      context: packet.toString(),
+    );
+    if (mounted && speak && reply != null && about == _scope) {
+      unawaited(_readAloud(reply));
+    }
+  }
+
+  Future<void> _readAloud(String reply) async {
+    final run = ++_speechRun;
+    try {
+      final speaker = _speaker ??= AudioPlayer();
+      await speaker.stop();
+      for (final piece in speechPieces(reply)) {
+        if (!mounted || run != _speechRun) return;
+        final sound = await widget.session.helper.speak(piece);
+        if (!mounted || run != _speechRun) return;
+        final completed = Completer<void>();
+        final states = speaker.onPlayerStateChanged.listen((state) {
+          if (!completed.isCompleted &&
+              (state == PlayerState.completed ||
+                  state == PlayerState.stopped)) {
+            completed.complete();
+          }
+        });
+        try {
+          await speaker.play(
+            BytesSource(sound.bytes, mimeType: sound.mimeType),
+          );
+          await completed.future.timeout(const Duration(minutes: 4));
+        } finally {
+          await states.cancel();
+        }
+      }
+    } on Exception {
+      if (mounted && run == _speechRun) {
+        setState(() => voiceNote = 'The voice did not answer.');
+      }
+    }
   }
 
   Widget _title(ChartStep? step, String? quote) => LayoutBuilder(
@@ -265,11 +334,7 @@ class _ChatPanelState extends State<ChatPanel> {
       final quote = pointer['kind'] == 'text'
           ? pointer['label'] as String?
           : null;
-      final about = quote != null
-          ? 'text:${pointer['id']}'
-          : step == null
-          ? 'plan'
-          : 'box:${step.id}';
+      final about = _scope;
       final messages = session.messages(about);
       final palette = colorsOf(context);
       final enabled =
@@ -279,45 +344,73 @@ class _ChatPanelState extends State<ChatPanel> {
         children: [
           _title(step, quote),
           Expanded(
-            child: ListView(
-              controller: scroll,
-              reverse: true,
-              padding: const EdgeInsets.all(22),
-              children: [
-                if (session.busy) _bubble('Thinking....', false, palette),
-                for (final message in messages.reversed)
-                  _bubble(
-                    message['text'] as String? ?? '',
-                    message['who'] == 'you',
-                    palette,
-                  ),
-                if (!session.ready)
-                  Text(
-                    'The chat is not connected. It connects to your own AI when the app is opened from the helper on your computer.',
-                    key: const ValueKey('chat-off'),
-                    style: TextStyle(color: palette['muted']),
-                  ),
-                if (session.ready && messages.isEmpty && !session.busy)
-                  step == null
-                      ? const Column(
+            child:
+                session.ready &&
+                    messages.isEmpty &&
+                    !session.busy &&
+                    step == null &&
+                    quote == null
+                ? Align(
+                    alignment: const Alignment(-1, -0.18),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 340),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(38, 8, 18, 24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
+                            const Text(
                               'What do you want to make?',
                               style: TextStyle(
                                 fontSize: 26,
                                 fontWeight: FontWeight.w800,
+                                height: 1.15,
                               ),
                             ),
-                            SizedBox(height: 8),
+                            const SizedBox(height: 8),
                             Text(
                               'Say it however it comes out. I will ask questions and draw it as we go.',
+                              style: TextStyle(
+                                fontSize: 16,
+                                height: 1.5,
+                                color: palette['muted'],
+                              ),
                             ),
                           ],
-                        )
-                      : const Text('Nothing said about this step yet.'),
-              ],
-            ),
+                        ),
+                      ),
+                    ),
+                  )
+                : ListView(
+                    controller: scroll,
+                    reverse: true,
+                    padding: const EdgeInsets.all(22),
+                    children: [
+                      if (session.busy) _bubble('Thinking....', false, palette),
+                      for (final message in messages.reversed)
+                        _bubble(
+                          message['text'] as String? ?? '',
+                          message['who'] == 'you',
+                          palette,
+                        ),
+                      if (!session.ready)
+                        Text(
+                          'The chat is not connected. It connects to your own AI when the app is opened from the helper on your computer.',
+                          key: const ValueKey('chat-off'),
+                          style: TextStyle(color: palette['muted']),
+                        ),
+                      if (session.ready &&
+                          messages.isEmpty &&
+                          !session.busy &&
+                          (step != null || quote != null))
+                        Text(
+                          quote != null
+                              ? 'Nothing said about these words yet.'
+                              : 'Nothing said about this step yet.',
+                        ),
+                    ],
+                  ),
           ),
           if (voiceNote case final String note)
             Padding(
@@ -326,51 +419,75 @@ class _ChatPanelState extends State<ChatPanel> {
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const ValueKey('chat-input'),
-                    controller: draft,
-                    enabled: enabled,
-                    minLines: 1,
-                    maxLines: 6,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => _send(data, step, quote, about),
-                    decoration: InputDecoration(
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(23),
-                        borderSide: BorderSide.none,
-                      ),
-                      filled: true,
-                      fillColor: palette['chip'],
-                      hintText: session.ready ? 'Type here' : 'Not connected',
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final input = TextField(
+                  key: const ValueKey('chat-input'),
+                  controller: draft,
+                  onChanged: (value) {
+                    if (value.isEmpty) dictated = false;
+                  },
+                  enabled: enabled,
+                  minLines: 1,
+                  maxLines: 6,
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: (_) => _send(data, step, quote, about),
+                  decoration: InputDecoration(
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(23),
+                      borderSide: BorderSide.none,
                     ),
+                    filled: true,
+                    fillColor: palette['chip'],
+                    hintText: session.ready ? 'Type here' : 'Not connected',
                   ),
-                ),
-                const SizedBox(width: 6),
-                if (session.canDictate) ...[
-                  QuietButton(
-                    id: 'chat-mic',
-                    label: listening
-                        ? 'Stop listening'
-                        : 'Talk instead of typing',
-                    size: 44,
-                    icon: listening ? Icons.mic : Icons.mic_none,
-                    onPressed: voiceBusy || session.busy ? null : _dictate,
+                );
+                final controls = [
+                  if (session.canDictate) ...[
+                    QuietButton(
+                      id: 'chat-mic',
+                      label: listening
+                          ? 'Stop listening'
+                          : 'Talk instead of typing',
+                      size: 44,
+                      icon: listening ? Icons.mic : Icons.mic_none,
+                      onPressed: voiceBusy || session.busy
+                          ? null
+                          : () => _dictate(about),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  IconButton.filled(
+                    key: const ValueKey('chat-send'),
+                    tooltip: 'Send',
+                    onPressed: enabled && draft.text.trim().isNotEmpty
+                        ? () => _send(data, step, quote, about)
+                        : null,
+                    icon: const Icon(Icons.arrow_upward, size: 18),
                   ),
-                  const SizedBox(width: 6),
-                ],
-                IconButton.filled(
-                  key: const ValueKey('chat-send'),
-                  tooltip: 'Send',
-                  onPressed: enabled && draft.text.trim().isNotEmpty
-                      ? () => _send(data, step, quote, about)
-                      : null,
-                  icon: const Icon(Icons.arrow_upward, size: 18),
-                ),
-              ],
+                ];
+                if (constraints.maxWidth < 360) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      input,
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: controls,
+                      ),
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(child: input),
+                    const SizedBox(width: 6),
+                    ...controls,
+                  ],
+                );
+              },
             ),
           ),
         ],
