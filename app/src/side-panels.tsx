@@ -1,3 +1,4 @@
+import { setFewerPanels, useFewerPanels } from './panel-backs';
 // Chat panel (talks to the person's own AI through the helper on their computer) and the scratch pad.
 import { FileText , Volume2 } from 'lucide-react';
 import { readDoc, ACCEPT, DOC_MAX, CONVERTERS, type Doc, type Converter } from './read-file';
@@ -289,6 +290,11 @@ function useWaitingMuse(visible: boolean) {
 function PlayfulSwitch() {
   const [on, setOn] = useState(() => playful());
   return <Toggle testid="set-playful" on={on} set={(v) => { setPlayful(v); setOn(v); }} name="Playful motion" note="Show movement as steps, panels, and replies arrive. Switch it off to show everything straight away." />;
+}
+
+function PanelSettings() {
+  const fewer = useFewerPanels();
+  return <Toggle testid="set-fewer-panels" on={fewer} set={setFewerPanels} name="Show fewer panels at once and keep the rest on the back" />;
 }
 
 function UsageSettings() {
@@ -935,6 +941,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
                 </div></section>}
                 <section id="set-look"><h3>Look and text</h3><div className="set-card">
                   <PlayfulSwitch />
+                  <PanelSettings />
                   <MuseSettings />
                   <label><span>The tour<em>A one-minute walk round the screen, with a few choices to make on the way.</em></span><button type="button" className="set-btn" data-testid="set-tour" onClick={() => { setShowSet(false); setTimeout(() => startTour(), 250); }}>Take the tour</button></label>
                   <label><span>Theme</span><span className="seg" role="group" aria-label="Theme">{(['system', 'light', 'dark'] as const).map((t) => <button key={t} type="button" data-testid={`theme-${t}`} aria-pressed={themeNow === t} className={themeNow === t ? 'on' : ''} onClick={() => setThemeChoice(t)}>{t === 'system' ? 'Device' : t === 'light' ? 'Light' : 'Dark'}</button>)}</span></label>

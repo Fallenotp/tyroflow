@@ -1,57 +1,99 @@
-"""How many panels show at once, an X on each panel, and the AI showing and hiding panels when asked."""
-import subprocess, time, os, shutil, sys, json
-from playwright.sync_api import sync_playwright
-ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-D="/tmp/tyro-panels"; shutil.rmtree(D, ignore_errors=True); os.makedirs(D)
-env=dict(os.environ, CLAUDE_BIN=os.path.join(ROOT,"tests/fake_claude.sh"), PORT="4510", LOG_FILE=D+"/record.ndjson")
-srv=subprocess.Popen(["node",os.path.join(ROOT,"app/helper/server.mjs")],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1.5)
-res=[]
-def ok(name,c): res.append(bool(c)); print(("ok   " if c else "FAIL ")+name)
-args=lambda: open("/tmp/fake_claude_args.txt").read()
-try:
-  with sync_playwright() as p:
-    b=p.chromium.launch(); pg=b.new_page(viewport={"width":1500,"height":900}); errs=[]; pg.on("pageerror", lambda e: errs.append(str(e)))
-    pg.add_init_script("delete window.SpeechRecognition; Object.defineProperty(window,'webkitSpeechRecognition',{value:undefined}); Object.defineProperty(window,'SpeechRecognition',{value:undefined});")
-    pg.goto("http://127.0.0.1:4510/"); pg.wait_for_timeout(3500); T=lambda s: pg.locator(f'[data-testid="{s}"]')
-    panes=lambda: [x for x in ["chat","canvas","scratch","extra1","extra2"] if T(f"pane-{x}").count() and T(f"pane-{x}").is_visible()]
-    say=lambda t: (T("chat-input").fill(t), T("chat-send").click(), pg.wait_for_timeout(2600))
-    m=T("max-panels")
-    ok("the bar has a control for how many panels show at once, starting at four", m.count()==1 and m.inner_text().strip()=="4" and "Panels shown at once: 4" in m.get_attribute("aria-label"))
-    m.click(); ok("pressing it goes round: 4, then 1", m.inner_text().strip()=="1"); pg.wait_for_timeout(400)
-    ok("at one, only the panel opened last stays", panes()==["canvas"])
-    m.click(); pg.wait_for_timeout(200); ok("then 2", m.inner_text().strip()=="2")
-    T("btn-chat").click(); pg.wait_for_timeout(500); ok("at two: flowchart and chat", panes()==["chat","canvas"])
-    T("btn-scratch").click(); pg.wait_for_timeout(600)
-    ok("opening a third puts away the one opened first, and keeps the other", panes()==["chat","scratch"])
-    T("btn-canvas").click(); pg.wait_for_timeout(600)
-    ok("and again: the oldest goes, whichever it is", panes()==["canvas","scratch"])
-    pg.screenshot(path=D+"/two.png")
-    m.click(); pg.wait_for_timeout(200); T("btn-chat").click(); pg.wait_for_timeout(500); T("btn-extra1").click(); pg.wait_for_timeout(600)
-    ok("at three, a fourth pushes the first one off", m.inner_text().strip()=="3" and panes()==["chat","canvas","extra1"])
-    pg.reload(); pg.wait_for_timeout(3500)
-    ok("the number is kept on this device", T("max-panels").inner_text().strip()=="3")
-    # an X on each panel
-    T("btn-scratch").click(); pg.wait_for_timeout(600); now=panes()
-    ok("every panel has an X in its corner", all(T("pane-x-"+x).is_visible() for x in now))
-    ok("the X is not hidden under anything", all(pg.evaluate("""(id)=>{const b=document.querySelector(`[data-testid="pane-x-${id}"]`).getBoundingClientRect();const e=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);return !!e.closest(`[data-testid="pane-x-${id}"]`)}""", x) for x in now))
-    T("pane-x-"+now[1]).click(); pg.wait_for_timeout(500)
-    ok("the X puts that panel away, the middle one included", panes()==[now[0],now[2]])
-    pg.screenshot(path=D+"/x.png")
-    # the AI does it when asked
-    if "chat" not in panes(): T("btn-chat").click(); pg.wait_for_timeout(500)
-    say("hello"); a=args()
-    ok("the AI is told which panels are on screen, left to right, and the limit", "Panels on screen now, left to right:" in a and "At most 3 show at once." in a and '"op":"panel"' in a)
-    say("open the scratch pad and close chat")
-    ok("asked to open one panel and close another, the AI does both", "scratch" in panes() and "chat" not in panes())
-    ok("putting the chat away does not end the conversation: the way back is still there", T("talk-type").count()==1)
-    T("talk-type").click(); pg.wait_for_timeout(600); ok("and the conversation is all still there", "open the scratch pad and close chat" in T("pane-chat").inner_text())
-    say("drop the middle panel")
-    ok("asked to drop a panel, the AI drops it", "canvas" not in panes())
-    for x in panes()[1:]: T("pane-x-"+x).click(); pg.wait_for_timeout(300)
-    ok("the last panel on screen has no X, so the screen is never left empty", len(panes())==1 and T("pane-x-"+panes()[0]).count()==0)
-    ok("no page errors", not errs); print(errs[:2])
-    ph=b.new_page(viewport={"width":390,"height":800}); ph.goto("http://127.0.0.1:4510/"); ph.wait_for_timeout(3000)
-    ok("a phone shows one panel at a time, so it has no such control", ph.locator('[data-testid="max-panels"]').count()==0 and ph.locator('.pane-x').count()==0)
-    b.close()
-finally: srv.terminate()
-print(f"{sum(res)}/{len(res)} passed"); sys.exit(0 if all(res) else 1)
+"""Panel controls, divider layout, and the AI showing and hiding panels."""
+
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+URL = "http://127.0.0.1:4531"
+PROOF = Path(os.environ.get("PANEL_BACKS_PROOF", ROOT.parent / "panelbacks-proof"))
+
+
+def verify(page, output):
+    page.add_init_script("localStorage.setItem('tyroflow.tour', 'skipped')")
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(URL)
+    test = page.get_by_test_id
+    max_panels = test("max-panels")
+    expect(max_panels).to_have_text("4")
+    max_panels.click()
+    expect(max_panels).to_have_text("1")
+    expect(test("pane-chat")).to_be_visible()
+    expect(test("pane-canvas")).to_be_hidden()
+    expect(page.get_by_role("button", name="Flip to Flowchart")).to_be_visible()
+    max_panels.click()
+    expect(max_panels).to_have_text("2")
+    expect(test("pane-canvas")).to_be_visible()
+    max_panels.click()
+    expect(max_panels).to_have_text("3")
+    test("btn-scratch").click()
+    expect(test("pane-scratch")).to_be_visible()
+    expect(test("sep-1")).to_be_visible()
+    page.reload()
+    expect(max_panels).to_have_text("3")
+    expect(test("pane-scratch")).to_be_visible()
+    print("ok   the panel limit cycles, saves, and preserves the open panels")
+
+    test("pane-x-scratch").click()
+    expect(test("pane-scratch")).to_have_count(0)
+    expect(test("pane-canvas")).to_be_visible()
+    test("chat-input").fill("hello")
+    test("chat-send").click()
+    expect(test("chat-input")).to_be_enabled()
+    args = (output / "args.txt").read_text()
+    assert "Panels on screen now, left to right: Chat, Flowchart." in args
+    assert "At most 3 show at once." in args
+    assert '"op":"panel"' in args
+    print("ok   the AI gets the visible faces and current front limit")
+
+    test("chat-input").fill("open the scratch pad and close chat")
+    test("chat-send").click()
+    expect(test("pane-scratch")).to_be_visible()
+    expect(test("pane-chat")).to_have_count(0)
+    expect(test("talk-type")).to_be_visible()
+    test("talk-type").click()
+    expect(test("pane-chat")).to_contain_text("open the scratch pad and close chat")
+    print("ok   AI panel commands work and the whole chat returns")
+
+    test("chat-input").fill("drop the middle panel")
+    test("chat-send").click()
+    expect(test("pane-canvas")).to_have_count(0)
+    test("pane-x-scratch").click()
+    expect(test("pane-x-chat")).to_have_count(0)
+    expect(test("pane-chat")).to_be_visible()
+    assert not errors, errors
+    print("ok   commands and corner buttons preserve the last panel")
+
+
+if __name__ == "__main__":
+    PROOF.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=PROOF) as output, (
+        PROOF / "panels-helper.log"
+    ).open("w") as log:
+        data = Path(output)
+        env = dict(
+            os.environ, PORT="4531", LOG_FILE=str(data / "record.ndjson"),
+            FAKE_CLAUDE_ARGS_FILE=str(data / "args.txt"), SEED_SWITCHES="no_kit",
+            CLAUDE_BIN=str(ROOT / "tests/fake_claude.sh"),
+        )
+        with subprocess.Popen(
+            ["node", str(ROOT / "app/helper/server.mjs")],
+            env=env, stdout=log, stderr=subprocess.STDOUT,
+        ) as helper, sync_playwright() as playwright:
+            try:
+                browser = playwright.chromium.launch(
+                    executable_path=os.environ.get("PANEL_BACKS_CHROMIUM"),
+                    timeout=30000,
+                )
+                page = browser.new_page(
+                    viewport={"width": 1500, "height": 900}, reduced_motion="reduce",
+                )
+                verify(page, data)
+                browser.close()
+            finally:
+                helper.terminate()
+    print("4/4 passed")

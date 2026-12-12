@@ -8,13 +8,13 @@ import { kindName } from './kinds';
 import { useSurface, setOpen, showPanel, askChat, usePageView, setPageView, closeStep , askAI, removeStepsNow } from './live';
 import { Speak, Dictate } from './speak';
 
-function FreePage({ id }: { id: string }) {
+export function FreePage({ id, standalone = false }: { id: string; standalone?: boolean }) {
   const rec = useRecord();
   const text = rec.panelText[id] ?? '';
   return (
     <div className="freepage">
       <div className="page-tools"><Dictate testid="page-mic" label="the blank page" onText={(t) => log('panel.text', { id, text: (text ? text.replace(/\s+$/, '') + ' ' : '') + t })} /></div>
-      <textarea key={rec.current + ':' + text} data-testid={`page-${id}`} defaultValue={text} placeholder="A blank page. Write anything you want to keep with this plan. Tap a step on the chart to see its details here instead." aria-label="Blank page"
+      <textarea key={rec.current + ':' + text} data-testid={`page-${id}`} defaultValue={text} placeholder={standalone ? "Write anything you want to keep with this plan." : "A blank page. Write anything you want to keep with this plan. Tap a step on the chart to see its details here instead."} aria-label="Blank page"
         onBlur={(e) => { if (e.target.value !== text) log('panel.text', { id, text: e.target.value }); }} />
     </div>
   );

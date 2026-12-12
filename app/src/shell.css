@@ -37,3 +37,13 @@ html, body, #root { height: 100%; margin: 0; font-family: -apple-system, BlinkMa
 .plans li input, .plans form input { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--text); background: var(--panel); border: 1px solid var(--hair); border-radius: 8px; padding: 8px 10px; }
 .plans form { display: flex; gap: 6px; }
 .plans form button { display: inline-flex; align-items: center; gap: 6px; background: var(--accent); color: #fff; font-weight: 600; white-space: nowrap; }
+
+.panel-slot { position: relative; height: 100%; width: 100%; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.panel-slot .shell-pane { grid-area: 1 / 1; }
+.panel-slot[data-backed] { box-sizing: border-box; padding-top: 32px; }
+.pane-flip { position: absolute; top: 1px; right: 6px; z-index: 26; width: 32px; height: 30px; border: 0; border-radius: 9px; display: grid; place-items: center; color: var(--text); background: var(--chip); cursor: pointer; }
+.pane-flip:hover { background: var(--raise); }
+.pane-flip:focus-visible { outline: 2px solid var(--accent); }
+.panel-back-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #c88b16; }
+.shell .tabs { min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+.shell .tabs button { flex: none; }

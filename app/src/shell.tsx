@@ -1,8 +1,7 @@
 // The frame: sliding panels around the canvas. Panels piece = react-resizable-panels.
 import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Group, Panel, Separator, useGroupRef } from 'react-resizable-panels';
-import { Moon, Sun, Download, Layers, Plus, Pencil, Trash2, Check, MessageCircle, Workflow, StickyNote, FileText, PanelRight, PanelLeftClose, PanelRightClose, BookOpen, Columns3, X } from 'lucide-react';
-const TAB_ICON: Record<string, any> = { chat: MessageCircle, canvas: Workflow, scratch: StickyNote, extra1: FileText, extra2: BookOpen };
+import { Moon, Sun, Download, Layers, Plus, Pencil, Trash2, Check, MessageCircle, Workflow, StickyNote, FileText, BookOpen, Columns3, Repeat2, X } from 'lucide-react';
 import { log, useRecord, currentEvents, currentState, stateBefore, startsFromSample } from './record';
 import { chartAt, changes, type Mini } from './chart-at';
 import { useMemo } from 'react';
@@ -20,24 +19,23 @@ import { UsageNotice } from './usage';
 import { canMove, play } from './ui-motion';
 import './shell.css';
 
-export type PanelId = 'chat' | 'canvas' | 'scratch' | 'extra1' | 'extra2';
-const LABELS: Record<PanelId, string> = {
-  chat: 'Chat',
-  canvas: 'Flowchart',
-  scratch: 'Scratch pad',
-  extra1: 'Plan',
-  extra2: 'Details',
-};
-const MIN_PX = 260; // a panel can't be squeezed smaller than this; drag past it and it closes
+import { FreePage } from './details-panel';
+import {
+  BLANK_PANELS, BUILT_IN_PANELS, MAX_FRONT_PANELS, MIN_PANEL_WIDTH, PANEL_DIVIDER_WIDTH, PANEL_LABELS as LABELS,
+  closePanel, frontLimit, openPanel, panelSlots, readPanelLayout, savePanelLayout, useFewerPanels,
+  type PanelId, type PanelLayout, type PanelSlot,
+} from './panel-backs';
 
-function usePhone() {
-  const [phone, setPhone] = useState(() => window.innerWidth < 700);
+const TAB_ICON = { chat: MessageCircle, canvas: Workflow, scratch: StickyNote, extra1: FileText, extra2: BookOpen };
+
+function useViewportWidth() {
+  const [width, setWidth] = useState(() => window.innerWidth);
   useEffect(() => {
-    const f = () => setPhone(window.innerWidth < 700);
-    window.addEventListener('resize', f);
-    return () => window.removeEventListener('resize', f);
+    const resize = () => setWidth(window.innerWidth);
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
   }, []);
-  return phone;
+  return width;
 }
 
 const ago = (t: number) => { const s = Math.max(1, Math.round((Date.now() - t) / 1000)); return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : new Date(t).toLocaleDateString(); };
@@ -166,7 +164,7 @@ function FolderPick({ onUse, onBack }: { onUse: (path: string) => void; onBack: 
   );
 }
 
-function Plans({ onClose }: { onClose: () => void }) {
+function Plans({ onClose, addPanel }: { onClose: () => void; addPanel?: () => void }) {
   const [view, setView] = useState<'plans' | 'history' | 'writing' | 'folder'>('plans');
   const [note, setNote] = useState('');
   const rec = useRecord();
@@ -240,6 +238,7 @@ function Plans({ onClose }: { onClose: () => void }) {
       <div className="plan-extras">
         <button data-testid="from-writing" onClick={() => setView('writing')}><ClipboardPaste size={14} strokeWidth={1.5} />Start from writing</button>
         {!inClaude && <button data-testid="from-folder" onClick={() => setView('folder')}><FolderOpen size={14} strokeWidth={1.5} />Start from a folder</button>}
+        {addPanel && <button data-testid="add-blank-panel" onClick={() => { addPanel(); onClose(); }}><Plus size={14} strokeWidth={1.5} />Add a blank panel</button>}
         <button data-testid="open-history" onClick={() => setView('history')}><HistoryIcon size={14} strokeWidth={1.5} />History</button>
         <button data-testid="save-picture" onClick={() => { setNote('Making the picture…'); savePicture(live.find((p) => p.id === here)?.name || 'chart', setNote); }}><ImageIcon size={14} strokeWidth={1.5} />Save the chart as a picture</button>
       </div>
@@ -254,17 +253,35 @@ function Plans({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function Shell({ panels, talk }: { panels: Record<PanelId, ReactNode>; talk?: ReactNode }) {
-  const phone = usePhone();
-  const [open, setOpen] = useState<Record<PanelId, boolean>>({
-    chat: true, canvas: true, scratch: false, extra1: false, extra2: false,
+type BuiltInPanel = typeof BUILT_IN_PANELS[number];
+
+export function Shell({ panels, talk }: { panels: Record<BuiltInPanel, ReactNode>; talk?: ReactNode }) {
+  const width = useViewportWidth();
+  const phone = width < 700;
+  const shellRef = useRef<HTMLDivElement>(null);
+  const [measuredWidth, setMeasuredWidth] = useState<number>();
+  useLayoutEffect(() => {
+    const shell = shellRef.current;
+    if (!shell) return;
+    const observer = new ResizeObserver(([entry]) => setMeasuredWidth(entry.contentRect.width));
+    observer.observe(shell);
+    return () => observer.disconnect();
+  }, []);
+  const availableWidth = measuredWidth ?? width;
+  const [layout, setLayout] = useState(() => readPanelLayout(phone));
+  const [order, setOrder] = useState<PanelId[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('tyroflow.order') || '[]');
+      if (Array.isArray(saved)) {
+        const valid = saved.filter((id): id is PanelId => typeof id === 'string' &&
+          Object.prototype.hasOwnProperty.call(LABELS, id));
+        return [...new Set([...valid, ...BUILT_IN_PANELS, ...BLANK_PANELS])];
+      }
+    } catch {}
+    return [...BUILT_IN_PANELS, ...BLANK_PANELS];
   });
-  // the order of the panels, left to right. Drag a panel's name in the top switch to move it.
-  const ALL: PanelId[] = ['chat', 'canvas', 'scratch', 'extra1', 'extra2'];
-  const [order, setOrder] = useState<PanelId[]>(() => { try { const o = JSON.parse(localStorage.getItem('tyroflow.order') || '[]'); return ALL.every((x) => o.includes(x)) && o.length === ALL.length ? o : ALL; } catch { return ALL; } });
   const dragTab = useRef<any>(null);
   const [dragging, setDragging] = useState<{ id: PanelId; dx: number } | null>(null);
-  const [phoneTab, setPhoneTab] = useState<PanelId>('canvas');
   const [theme, toggleTheme] = useTheme();
   const [install, setInstall] = useState<any>(null);
   const [plansOpen, setPlansOpen] = useState(false);
@@ -280,89 +297,127 @@ export function Shell({ panels, talk }: { panels: Record<PanelId, ReactNode>; ta
   const startNaming = (id: PanelId) => { namingAt.current = Date.now(); setNaming(id); };
   const topPlan = (id: string): any => { const p = rec.plans.find((x) => x.id === id); return p?.parent ? topPlan(p.parent) : p; };
   const planName = topPlan(rec.current)?.name || 'Plan';
-  useEffect(() => onShow((id) => { setPhoneTab(id as PanelId); setOpen((o) => ({ ...o, [id]: true })); }), []);
-  // A step was pressed: the chart and the step's panel, side by side. What was open before is remembered in `aside`
-  // and comes back when the step panel is closed. Opening or closing any other panel yourself keeps things as you set them.
-  // How many panels show at once (1 to 4, kept on this device). Opening one more puts away the one that was opened first.
-  const [max, setMaxState] = useState(() => { try { const n = Number(localStorage.getItem('tyroflow.maxPanels')); return n >= 1 && n <= 4 ? n : 4; } catch { return 4; } });
-  const setMax = (n: number) => { setMaxState(n); try { localStorage.setItem('tyroflow.maxPanels', String(n)); } catch {} };
-  const since = useRef<Record<string, number>>({ chat: 1, canvas: 2 }), turn = useRef(3), before = useRef<Record<string, boolean>>({});
+  const fewer = useFewerPanels();
+  const [max, setMaxState] = useState(() => {
+    try {
+      const n = Number(localStorage.getItem('tyroflow.maxPanels'));
+      if (Number.isInteger(n) && n >= 1 && n <= MAX_FRONT_PANELS) return n;
+    } catch {}
+    return MAX_FRONT_PANELS;
+  });
+  const limit = phone ? 1 : frontLimit(availableWidth, max, fewer);
+  const setMax = (n: number) => {
+    setMaxState(n);
+    try { localStorage.setItem('tyroflow.maxPanels', String(n)); } catch {}
+  };
+  const aside = useRef<PanelLayout | null>(null);
+  const slots = panelSlots(layout, limit).sort((a, b) => order.indexOf(a.front) - order.indexOf(b.front));
+  const shown = slots.map((slot) => slot.face);
+  const current = shown.includes(focus) ? focus : shown[0];
+  const select = (id: PanelId, show: boolean) => {
+    setLayout((old) => openPanel(old, id, limit, show));
+    setFocus(id);
+  };
+
+  useLayoutEffect(() => { savePanelLayout(layout); }, [layout]);
   useEffect(() => {
-    (Object.keys(open) as PanelId[]).forEach((id) => { if (open[id] && !before.current[id]) since.current[id] = turn.current++; });
-    before.current = open;
-    const on = (Object.keys(open) as PanelId[]).filter((id) => open[id]);
-    if (!phone && on.length > max) { const first = [...on].sort((x, y) => (since.current[x] || 0) - (since.current[y] || 0))[0]; setOpen((o) => ({ ...o, [first]: false })); }
-  }, [open, max, phone]);
-  // the AI is told what is on screen, left to right, and can show or hide a panel when asked
-  useEffect(() => { setOnScreen(phone ? `On screen now: ${LABELS[phoneTab]} (a phone shows one panel at a time).` : `Panels on screen now, left to right: ${order.filter((id) => open[id]).map((id) => LABELS[id]).join(', ')}. At most ${max} show at once.`); });
-  useEffect(() => onPanelCmd((c) => {
-    const find = (w?: string) => { const t = String(w || '').toLowerCase(); return (Object.keys(LABELS) as PanelId[]).find((id) => id === t || LABELS[id].toLowerCase() === t) || ({ chat: 'chat', flowchart: 'canvas', chart: 'canvas', flow: 'canvas', scratch: 'scratch', 'scratch pad': 'scratch', notes: 'scratch', plan: 'extra1', details: 'extra2', step: 'extra2' } as Record<string, PanelId>)[t]; };
-    const show = find(c.show), hide = find(c.hide);
-    if (show) { setPhoneTab(show); setOpen((o) => ({ ...o, [show]: true })); }
-    if (hide) setOpen((o) => (o[hide] && Object.values(o).filter(Boolean).length > 1 ? { ...o, [hide]: false } : o));
-  }), []);
-  const aside = useRef<Record<PanelId, boolean> | null>(null);
-  const [stepView, setStepView] = useState(false);
-  const phoneRef = useRef(phone); phoneRef.current = phone;
+    setOnScreen(`Panels on screen now, left to right: ${shown.map((id) => LABELS[id]).join(', ')}. At most ${limit} show at once.`);
+  }, [shown.join(','), limit]);
+  useEffect(() => onShow((id) => {
+    const panel = [...BUILT_IN_PANELS, ...layout.added].find((available) => available === id);
+    if (panel) select(panel, true);
+  }), [limit, layout.added]);
+  useEffect(() => onPanelCmd((command) => {
+    const find = (words?: string) => {
+      const text = words?.toLowerCase() || '';
+      return [...BUILT_IN_PANELS, ...layout.added].find((id) =>
+        id === text || LABELS[id].toLowerCase() === text || nameOf(id).toLowerCase() === text)
+        || ({ chart: 'canvas', flow: 'canvas', notes: 'scratch', step: 'extra2' } as Record<string, PanelId>)[text];
+    };
+    const show = find(command.show), hide = find(command.hide);
+    if (show) select(show, true);
+    if (hide && hide !== show) setLayout((old) => closePanel(old, hide));
+  }), [limit, layout.added, rec.panelNames]);
   useEffect(() => onStepFocus((on) => {
-    if (phoneRef.current) { setPhoneTab(on ? 'extra2' : 'canvas'); return; }
-    if (on) setOpen((o) => { if (o.canvas && o.extra2 && !o.chat && !o.scratch && !o.extra1) return o; if (!aside.current) aside.current = o; return { chat: false, canvas: true, scratch: false, extra1: false, extra2: true }; });
-    else setOpen((o) => { const back = aside.current; aside.current = null; return back ? { ...back, extra2: false, canvas: true } : { ...o, extra2: false, canvas: true }; });
-    setStepView(on); setFocus(on ? 'extra2' : 'canvas'); setTimeout(on ? stepIntoView : fitChart, 420);
-  }), []);
+    const id = on ? 'extra2' : 'canvas';
+    if (phone) { select(id, true); return; }
+    const previous = aside.current;
+    if (!on) aside.current = null;
+    setLayout((old) => {
+      if (on) {
+        aside.current ??= old;
+        return openPanel({ ...old, open: ['canvas'], turned: [] }, id, limit, true);
+      }
+      return openPanel(closePanel(previous ?? old, 'extra2'), id, limit, true);
+    });
+    setFocus(id);
+    setTimeout(on ? stepIntoView : fitChart, 420);
+  }), [phone, limit]);
   useEffect(() => {
     cap('desktop').then(async (d) => { try { if (d?.install && (await d.install.state()) === 'available') setInstall(() => d.install); } catch {} });
   }, []);
 
-  const shown = order.filter((id) => open[id]);
+  const close = (id: PanelId) => {
+    const previous = aside.current;
+    aside.current = null;
+    if (id === 'extra2' && previous) {
+      setLayout(openPanel(closePanel(previous, id), 'canvas', limit, true));
+      setFocus('canvas');
+      setTimeout(fitChart, 420);
+    } else setLayout((old) => closePanel(old, id));
+  };
 
-  // when a panel is opened or closed, share the width out again: chat a third when it is
-  // with one other panel, otherwise equal shares
+  const pressTab = (id: PanelId) => {
+    if (!phone && shown.includes(id)) { close(id); return; }
+    aside.current = null;
+    select(id, phone || layout.open.includes(id));
+  };
+
+  const addPanel = BLANK_PANELS.find((id) => !layout.added.includes(id));
+  const addBlank = addPanel ? () => {
+    aside.current = null;
+    setLayout((old) => openPanel({ ...old, added: [...old.added, addPanel] }, addPanel, limit, phone));
+    setFocus(addPanel);
+  } : undefined;
+
   const groupRef = useGroupRef();
-  const shownKey = shown.join(',');
+  const fronts = slots.map((slot) => slot.front);
+  const frontsKey = fronts.join(',');
+  const chatThird = fronts.length === 2 && fronts.includes('chat') && availableWidth >= 3 * MIN_PANEL_WIDTH + PANEL_DIVIDER_WIDTH;
+  const share = (id: PanelId) => chatThird ? (id === 'chat' ? 100 / 3 : 200 / 3) : 100 / fronts.length;
   useLayoutEffect(() => {
     if (phone || !groupRef.current) return;
-    const layout: Record<string, number> = {};
-    if (shown.length === 2 && shown.includes('chat')) {
-      shown.forEach((id) => (layout[id] = id === 'chat' ? 100 / 3 : 200 / 3));
-    } else shown.forEach((id) => (layout[id] = 100 / shown.length));
-    const apply = () => { try { groupRef.current?.setLayout(layout); } catch {} };
-    apply(); const t = setTimeout(apply, 0);
-    return () => clearTimeout(t);
-  }, [shownKey, phone, order.join()]);
+    const sizes = Object.fromEntries(fronts.map((id) => [id, share(id)]));
+    const apply = () => { try { groupRef.current?.setLayout(sizes); } catch {} };
+    apply();
+    const timer = setTimeout(apply, 0);
+    return () => clearTimeout(timer);
+  }, [frontsKey, phone, chatThird]);
 
-  const shellRef = useRef<HTMLDivElement>(null);
-  const lastPanes = useRef<PanelId[]>();
+  const shownKey = shown.join(',');
+  const lastSlots = useRef<PanelSlot[]>();
   useLayoutEffect(() => {
-    const visible = phone ? [phoneTab] : shown;
-    const previous = lastPanes.current;
-    lastPanes.current = visible;
+    const previous = lastSlots.current;
+    lastSlots.current = slots;
     if (!previous || !canMove()) return;
-    const cleanups = visible.flatMap((id, index) => {
-      const pane = shellRef.current?.querySelector<HTMLElement>(`[data-testid="pane-${id}"]`);
-      if (!pane || previous.includes(id)) return [];
-      const from = phone && order.indexOf(phoneTab) < order.indexOf(previous[0]) ? -18 : 18;
-      return [play(pane, { transform: [`translateX(${from}px)`, 'none'], opacity: [0.85, 1] },
+    const cleanups = slots.flatMap(({ face, front, back }, index) => {
+      const pane = shellRef.current?.querySelector<HTMLElement>(`[data-testid="pane-${face}"]`);
+      const last = previous.find((slot) => slot.front === front);
+      if (!pane || last?.face === face) return [];
+      if (back && last && (last.face === front || last.face === back)) {
+        const angle = face === back ? -84 : 84;
+        return [play(pane, { transform: [`perspective(900px) rotateY(${angle}deg)`, 'none'], opacity: [0.72, 1] },
+          { duration: 0.10 })];
+      }
+      if (previous.some((slot) => slot.face === face)) return [];
+      const direction = phone && order.indexOf(face) < order.indexOf(previous[0].face) ? -18 : 18;
+      return [play(pane, { transform: [`translateX(${direction}px)`, 'none'], opacity: [0.85, 1] },
         { duration: 0.26, delay: Math.min(index, 3) * 0.025,
           transform: { type: 'spring', duration: 0.26, bounce: 0.12 } })];
     });
     return () => cleanups.forEach((clear) => clear?.());
-  }, [phone, phone ? phoneTab : shownKey]);
+  }, [phone, shownKey, frontsKey]);
 
-  const toggle = (id: PanelId) =>
-    setOpen((o) => {
-      if (aside.current) {
-        // closing the step panel from its name in the bar brings the other panels back; any other change keeps things as they are now
-        const back = aside.current; aside.current = null; setStepView(false);
-        if (id === 'extra2' && o.extra2) { setFocus('canvas'); setTimeout(fitChart, 420); return { ...back, extra2: false, canvas: true }; }
-      }
-      const next = { ...o, [id]: !o[id] };
-      if (next[id] && Object.values(next).some(Boolean)) setFocus(id);
-      // never leave the screen empty
-      return Object.values(next).some(Boolean) ? next : o;
-    });
-
-  const current: PanelId = phone ? phoneTab : (open[focus] ? focus : shown[0]);
   useLayoutEffect(() => {
     const place = () => {
       const el = tabsRef.current?.querySelector<HTMLElement>(`[data-testid="btn-${current}"]`);
@@ -377,15 +432,19 @@ export function Shell({ panels, talk }: { panels: Record<PanelId, ReactNode>; ta
     <div className="shell-bar" data-testid="shell-bar">
       {!phone && <span className="brand" data-testid="brand">Tyroflow</span>}
       <button data-testid="btn-plans" className="plans-btn" aria-expanded={plansOpen} aria-label="Your plans" onClick={() => setPlansOpen((o) => !o)}><Layers size={14} strokeWidth={1.5} />{!phone && <span>{planName}</span>}</button>
-      {plansOpen && <Plans onClose={() => setPlansOpen(false)} />}
+      {plansOpen && <Plans addPanel={addBlank} onClose={() => setPlansOpen(false)} />}
       <div className="tabs" role="group" aria-label="What is on screen" ref={tabsRef}>
       {thumb && <span className="thumb" data-testid="thumb" data-on={current} style={{ transform: `translate(${thumb.left}px, ${thumb.top}px)`, width: thumb.width, height: thumb.height }} />}
-      {order.map((id) => { const Ic = TAB_ICON[id]; return (
+      {order.filter((id) => layout.added.includes(id) || !id.startsWith('page')).map((id) => {
+        const Ic = TAB_ICON[id as BuiltInPanel] || FileText;
+        const back = slots.find((slot) => slot.front === id)?.back;
+        return (
         <button
           key={id}
           data-testid={`btn-${id}`}
-          className={`${(phone ? phoneTab === id : open[id]) ? 'on' : ''}${current === id ? ' here' : ''}`}
-          aria-pressed={phone ? phoneTab === id : open[id]}
+          className={`${shown.includes(id) ? 'on' : ''}${current === id ? ' here' : ''}`}
+          aria-pressed={shown.includes(id)}
+          aria-label={back ? `${nameOf(id)}, with ${nameOf(back)} on the back` : nameOf(id)}
           aria-current={current === id ? 'true' : undefined}
           title="Drag to move this panel. Double-click, or press and hold, to rename"
           style={dragging?.id === id ? { transform: `translateX(${dragging.dx}px)`, zIndex: 3, transition: 'none' } : undefined}
@@ -400,15 +459,15 @@ export function Shell({ panels, talk }: { panels: Record<PanelId, ReactNode>; ta
             setDragging(null); hold.current = 'done';   // swallow the click that follows a drag
             setTimeout(() => { if (hold.current === 'done') hold.current = null; }, 300);
             // where it was let go: before the first name whose middle is to the right of the pointer
-            const others = order.filter((x) => x !== id);
+            const others = order.filter((x) => x !== id && (!x.startsWith('page') || layout.added.includes(x)));
             const mids = others.map((x) => { const r = tabsRef.current?.querySelector(`[data-testid="btn-${x}"]`)?.getBoundingClientRect(); return r ? r.left + r.width / 2 : 0; });
             let at = mids.findIndex((m) => e.clientX < m); if (at < 0) at = others.length;
-            const next = [...others.slice(0, at), id, ...others.slice(at)];
+            const next = [...others.slice(0, at), id, ...others.slice(at), ...order.filter((x) => x !== id && !others.includes(x))];
             if (next.join() !== order.join()) { setOrder(next); try { localStorage.setItem('tyroflow.order', JSON.stringify(next)); } catch {} setFocus(id); }
           }}
           onPointerCancel={() => { dragTab.current = null; setDragging(null); }}
-          onClick={() => { if (naming === id) return; if (hold.current === 'done') { hold.current = null; return; } phone ? setPhoneTab(id) : toggle(id); }}
-          onDoubleClick={() => { startNaming(id); setOpen((o) => ({ ...o, [id]: true })); }}
+          onClick={() => { if (naming === id) return; if (hold.current === 'done') { hold.current = null; return; } pressTab(id); }}
+          onDoubleClick={() => { startNaming(id); select(id, true); }}
           onTouchStart={() => { hold.current = setTimeout(() => { hold.current = 'done'; startNaming(id); }, 550); }}
           onTouchMove={() => { if (hold.current !== 'done') clearTimeout(hold.current); }}
           onTouchEnd={() => { if (hold.current !== 'done') clearTimeout(hold.current); }}
@@ -419,12 +478,13 @@ export function Shell({ panels, talk }: { panels: Record<PanelId, ReactNode>; ta
                 onBlur={(e) => { if (Date.now() - namingAt.current < 900) { const el = e.target; setTimeout(() => el.focus(), 0); return; } const v = e.target.value.trim(); if (v !== nameOf(id)) log('panel.name', { id, name: v === LABELS[id] ? '' : v }); setNaming(null); }}
                 onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') { namingAt.current = 0; (e.target as HTMLInputElement).blur(); } if (e.key === 'Escape') { namingAt.current = 0; setNaming(null); } }} />
             : <span>{nameOf(id)}</span>}
+          {back && <i className="panel-back-dot" data-testid="panel-back-dot" aria-hidden="true" />}
         </button>
       ); })}
       </div>
       {!phone && (
-        <button data-testid="max-panels" className="max-panels" aria-label={`Panels shown at once: ${max}. Press to change`} title={`At most ${max} panel${max === 1 ? '' : 's'} at once. Opening another puts away the one you opened first. Press to change`}
-          onClick={() => setMax(max >= 4 ? 1 : max + 1)}><Columns3 size={15} strokeWidth={1.5} /><b>{max}</b></button>
+        <button data-testid="max-panels" className="max-panels" aria-label={`Panels shown at once: ${max}. Press to change`} title={`Show up to ${max} side by side when they fit. More panels go on the back. Press to change`}
+          onClick={() => setMax(max >= MAX_FRONT_PANELS ? 1 : max + 1)}><Columns3 size={15} strokeWidth={1.5} /><b>{max}</b></button>
       )}
       <span className="spacer" />
       {install && (
@@ -444,54 +504,63 @@ export function Shell({ panels, talk }: { panels: Record<PanelId, ReactNode>; ta
     </div>
   );
 
-  if (phone) {
+  const renderSlot = ({ front, back, face }: PanelSlot) => {
+    const other = face === front ? back : front;
     return (
-      <div ref={shellRef} className="shell phone">
-        <UsageNotice />
-        <div className="shell-body">
-          {(Object.keys(LABELS) as PanelId[]).map((id) => (
-            <div key={id} className="shell-pane" data-testid={`pane-${id}`} hidden={phoneTab !== id}>
-              {panels[id]}
-            </div>
-          ))}
-        </div>
-        {bar}
-        {phoneTab !== 'chat' && talk}
+      <div className="panel-slot" data-backed={back ? '' : undefined}>
+        {other && (
+          <button type="button" className="pane-flip" data-testid="pane-flip"
+            aria-label={`Flip to ${nameOf(other)}`} title={`Flip to ${nameOf(other)}`}
+            aria-controls={`panel-face-${other}`} onClick={(event) => {
+              const pane = event.currentTarget.parentElement?.querySelector<HTMLElement>(`#panel-face-${face}`);
+              if (!pane || !canMove()) { select(other, true); return; }
+              const angle = face === front ? 84 : -84;
+              play(pane, { transform: ['none', `perspective(900px) rotateY(${angle}deg)`], opacity: [1, 0.72] },
+                { duration: 0.08 }, () => { if (pane.isConnected) select(other, true); });
+            }}>
+            <Repeat2 size={16} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        )}
+        {[front, back].map((id) => id && (
+          <div key={id} id={`panel-face-${id}`} className="shell-pane" data-testid={`pane-${id}`}
+            style={id !== face ? { visibility: 'hidden' } : undefined} aria-hidden={id !== face || undefined}
+            ref={(node) => { if (node) node.inert = id !== face; }}
+            onPointerDownCapture={() => setFocus(id)}>
+            {fronts.length > 1 && <button className="pane-x" data-testid={`pane-x-${id}`} aria-label={`Put the ${nameOf(id)} panel away`} title="Put this panel away" onClick={() => close(id)}><X size={13} strokeWidth={2} /></button>}
+            {id.startsWith('page') ? <FreePage id={id} standalone /> : panels[id as BuiltInPanel]}
+          </div>
+        ))}
       </div>
     );
-  }
+  };
 
   return (
-    <div ref={shellRef} className="shell">
-      {bar}
+    <div ref={shellRef} className={phone ? 'shell phone' : 'shell'}>
+      {!phone && bar}
       <UsageNotice />
-      <Group className="shell-body" orientation="horizontal" key={order.join()} groupRef={groupRef}>
-        {shown.flatMap((id, i) => {
-          const els = [
-            <Panel
-              key={id}
-              id={id}
-              minSize={MIN_PX}
-              collapsible
-              collapsedSize={0}
-              defaultSize={String(shown.length === 2 && shown.includes('chat') ? (id === 'chat' ? 100 / 3 : 200 / 3) : 100 / shown.length)}
-              onResize={(size) => {
-                if (size.inPixels < 2) setOpen((o) => ({ ...o, [id]: false }));
-              }}
-            >
-              <div className="shell-pane" data-testid={`pane-${id}`} onPointerDownCapture={() => setFocus(id)}>
-                {shown.length > 1 && <button className="pane-x" data-testid={`pane-x-${id}`} aria-label={`Put the ${LABELS[id]} panel away`} title="Put this panel away" onClick={() => toggle(id)}><X size={13} strokeWidth={2} /></button>}
-                {panels[id]}
-              </div>
-            </Panel>,
-          ];
-          if (i < shown.length - 1)
-            els.push(<Separator key={`sep-${id}`} className="shell-sep" data-testid={`sep-${i}`} />);
-          return els;
-        })}
-      </Group>
-      {/* with the chat closed, the voice button stays on screen */}
-      {!(phone ? phoneTab === 'chat' : open.chat) && talk}
+      {phone ? (
+        <div className="shell-body">{renderSlot(slots[0])}</div>
+      ) : (
+        <Group className="shell-body" orientation="horizontal" key={order.join()} groupRef={groupRef}>
+          {slots.flatMap((slot, index) => {
+            const { front, face } = slot;
+            const pane = (
+              <Panel key={front} id={front} minSize={MIN_PANEL_WIDTH} collapsible collapsedSize={0}
+                defaultSize={String(share(front))}
+                onResize={(size, _id, previous) => {
+                  if (previous && size.inPixels < 2) close(face);
+                }}>
+                {renderSlot(slot)}
+              </Panel>
+            );
+            return index === slots.length - 1 ? [pane] : [
+              pane, <Separator key={`sep-${front}`} className="shell-sep" data-testid={`sep-${index}`} />,
+            ];
+          })}
+        </Group>
+      )}
+      {phone && bar}
+      {!shown.includes('chat') && talk}
     </div>
   );
 }
