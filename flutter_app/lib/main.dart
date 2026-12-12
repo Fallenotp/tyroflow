@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'generated/palette.dart';
+import 'reader_appearance.dart';
 import 'shell.dart';
 
 void main() => runApp(const TyroflowApp());
@@ -14,7 +15,13 @@ class TyroflowApp extends StatefulWidget {
 }
 
 class _TyroflowAppState extends State<TyroflowApp> {
-  ThemeMode theme = ThemeMode.system;
+  final reader = ValueNotifier(const ReaderAppearance());
+
+  @override
+  void dispose() {
+    reader.dispose();
+    super.dispose();
+  }
 
   Uri? get helperOrigin {
     const configured = String.fromEnvironment('TYROFLOW_HELPER_URL');
@@ -58,15 +65,30 @@ class _TyroflowAppState extends State<TyroflowApp> {
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Tyroflow',
-    debugShowCheckedModeBanner: false,
-    themeMode: theme,
-    theme: appearance(Brightness.light, lightColors),
-    darkTheme: appearance(Brightness.dark, darkColors),
-    home: TyroflowShell(
-      changeTheme: (next) => setState(() => theme = next),
-      helperOrigin: helperOrigin,
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: reader,
+    builder: (context, value, _) => MaterialApp(
+      title: 'Tyroflow',
+      debugShowCheckedModeBanner: false,
+      themeMode: ThemeMode.values.byName(value.theme.name),
+      theme: appearance(Brightness.light, lightColors),
+      darkTheme: appearance(Brightness.dark, darkColors),
+      builder: (context, child) {
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(
+            disableAnimations: media.disableAnimations || !value.playful,
+          ),
+          child: child!,
+        );
+      },
+      home: TyroflowShell(
+        changeTheme: (next) => reader.value = reader.value.copyWith(
+          theme: AppearanceTheme.values.byName(next.name),
+        ),
+        reader: reader,
+        helperOrigin: helperOrigin,
+      ),
     ),
   );
 }

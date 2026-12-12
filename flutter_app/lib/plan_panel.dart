@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
+import 'appearance_panel.dart';
 import 'generated/papers.dart';
 import 'look.dart';
 import 'plan_data.dart';
@@ -263,7 +264,10 @@ class _PlanPanelState extends State<PlanPanel> {
                           p: TextStyle(
                             color: colors['text'],
                             fontSize: 15,
-                            height: 1.55,
+                            height: ReaderAppearanceView.spacingOf(
+                              context,
+                              1.55,
+                            ),
                           ),
                           blockSpacing: 20,
                         ),

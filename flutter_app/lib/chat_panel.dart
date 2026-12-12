@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
+import 'appearance_panel.dart';
 import 'chart_data.dart';
 import 'chat.dart';
 import 'generated/sample_surface.dart';
@@ -16,12 +17,14 @@ class ChatPanel extends StatefulWidget {
     required this.session,
     required this.stepId,
     required this.whole,
+    this.settings,
     super.key,
   });
 
   final ChatSession session;
   final String? stepId;
   final VoidCallback whole;
+  final VoidCallback? settings;
 
   @override
   State<ChatPanel> createState() => _ChatPanelState();
@@ -373,7 +376,10 @@ class _ChatPanelState extends State<ChatPanel> {
                               'Say it however it comes out. I will ask questions and draw it as we go.',
                               style: TextStyle(
                                 fontSize: 16,
-                                height: 1.5,
+                                height: ReaderAppearanceView.spacingOf(
+                                  context,
+                                  1.5,
+                                ),
                                 color: palette['muted'],
                               ),
                             ),
@@ -442,6 +448,15 @@ class _ChatPanelState extends State<ChatPanel> {
                     hintText: session.ready ? 'Type here' : 'Not connected',
                   ),
                 );
+                final settings = widget.settings == null
+                    ? null
+                    : QuietButton(
+                        id: 'chat-settings-toggle',
+                        label: 'Settings',
+                        icon: Icons.tune,
+                        size: 44,
+                        onPressed: widget.settings,
+                      );
                 final controls = [
                   if (session.canDictate) ...[
                     QuietButton(
@@ -473,8 +488,11 @@ class _ChatPanelState extends State<ChatPanel> {
                       input,
                       const SizedBox(height: 6),
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: controls,
+                        children: [
+                          if (settings != null) settings,
+                          const Spacer(),
+                          ...controls,
+                        ],
                       ),
                     ],
                   );
@@ -482,6 +500,7 @@ class _ChatPanelState extends State<ChatPanel> {
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
+                    if (settings != null) settings,
                     Expanded(child: input),
                     const SizedBox(width: 6),
                     ...controls,
@@ -510,7 +529,7 @@ class _ChatPanelState extends State<ChatPanel> {
       child: SelectableText(
         text,
         style: TextStyle(
-          height: 1.5,
+          height: ReaderAppearanceView.spacingOf(context, 1.5),
           color: you ? Colors.white : palette['text'],
         ),
       ),

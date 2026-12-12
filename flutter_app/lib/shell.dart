@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import 'appearance_panel.dart';
 import 'chart_data.dart';
 import 'chart_panel.dart';
 import 'chat.dart';
@@ -12,6 +13,8 @@ import 'look.dart';
 import 'plan_panel.dart';
 import 'plans.dart';
 import 'record.dart';
+import 'reader_appearance.dart';
+import 'settings_sheet.dart';
 import 'step_panel.dart';
 
 enum Panel {
@@ -32,10 +35,12 @@ class TyroflowShell extends StatefulWidget {
   const TyroflowShell({
     required this.changeTheme,
     this.helperOrigin,
+    this.reader,
     super.key,
   });
   final ValueChanged<ThemeMode> changeTheme;
   final Uri? helperOrigin;
+  final ValueNotifier<ReaderAppearance>? reader;
 
   @override
   State<TyroflowShell> createState() => _TyroflowShellState();
@@ -584,6 +589,42 @@ class _TyroflowShellState extends State<TyroflowShell> {
     _showChat(phone);
   });
 
+  void _showSettings() {
+    final reader = widget.reader;
+    if (reader == null) return;
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (_) => ValueListenableBuilder(
+          valueListenable: reader,
+          builder: (context, value, _) => SettingsSheet(
+            sections: [
+              SettingsSection(
+                'look',
+                'Look and text',
+                AppearancePanel(
+                  value: value,
+                  change: (next) => reader.value = next,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _readerPanel(Panel panel, Widget child) {
+    final reader = widget.reader;
+    if (reader == null || panel == Panel.canvas) return child;
+    return ValueListenableBuilder(
+      valueListenable: reader,
+      child: child,
+      builder: (_, value, body) =>
+          ReaderAppearanceView(value: value, child: body!),
+    );
+  }
+
   Widget _pane(Panel panel, bool phone, bool canClose) => Listener(
     onPointerDown: (_) {
       if (!phone && focus != panel) setState(() => focus = panel);
@@ -592,12 +633,13 @@ class _TyroflowShellState extends State<TyroflowShell> {
       key: ValueKey('pane-${panel.id}'),
       fit: StackFit.expand,
       children: [
-        switch (panel) {
+        _readerPanel(panel, switch (panel) {
           Panel.scratch => _scratch(),
           Panel.chat => ChatPanel(
             key: ValueKey(record.current),
             session: chat,
             stepId: chatStep,
+            settings: widget.reader == null ? null : _showSettings,
             whole: () => setState(() {
               chatStep = null;
               record.log('point', {'id': null});
@@ -621,7 +663,7 @@ class _TyroflowShellState extends State<TyroflowShell> {
             chat: (step) => _showStepChat(step, phone),
             ask: (step, prompt) => _showStepChat(step, phone, prompt),
           ),
-        },
+        }),
         if (canClose)
           Positioned(
             top: 5,
