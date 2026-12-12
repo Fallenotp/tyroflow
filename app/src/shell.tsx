@@ -21,7 +21,7 @@ import './shell.css';
 
 import { FreePage } from './details-panel';
 import {
-  BLANK_PANELS, BUILT_IN_PANELS, MAX_FRONT_PANELS, MIN_PANEL_WIDTH, PANEL_DIVIDER_WIDTH, PANEL_LABELS as LABELS,
+  BLANK_PANELS, BUILT_IN_PANELS, MAX_FRONT_PANELS, MIN_PANEL_WIDTH, PANEL_DIVIDER_WIDTH, PANEL_LABELS as LABELS, PanelFaceVisible,
   closePanel, frontLimit, openPanel, panelSlots, readPanelLayout, savePanelLayout, useFewerPanels,
   type PanelId, type PanelLayout, type PanelSlot,
 } from './panel-backs';
@@ -526,8 +526,10 @@ export function Shell({ panels, talk }: { panels: Record<BuiltInPanel, ReactNode
             style={id !== face ? { visibility: 'hidden' } : undefined} aria-hidden={id !== face || undefined}
             ref={(node) => { if (node) node.inert = id !== face; }}
             onPointerDownCapture={() => setFocus(id)}>
-            {fronts.length > 1 && <button className="pane-x" data-testid={`pane-x-${id}`} aria-label={`Put the ${nameOf(id)} panel away`} title="Put this panel away" onClick={() => close(id)}><X size={13} strokeWidth={2} /></button>}
-            {id.startsWith('page') ? <FreePage id={id} standalone /> : panels[id as BuiltInPanel]}
+            {(fronts.length > 1 || back) && <button className="pane-x" data-testid={`pane-x-${id}`} aria-label={`Put the ${nameOf(id)} panel away`} title="Put this panel away" onClick={() => close(id)}><X size={13} strokeWidth={2} /></button>}
+            <PanelFaceVisible.Provider value={id === face}>
+              {id.startsWith('page') ? <FreePage id={id} standalone /> : panels[id as BuiltInPanel]}
+            </PanelFaceVisible.Provider>
           </div>
         ))}
       </div>

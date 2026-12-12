@@ -29,6 +29,9 @@ def open_page(browser, width, motion="reduce"):
     page.goto(URL)
     expect(pane(page, "canvas")).to_be_visible()
     expect(page.get_by_test_id("pane-flip")).to_have_count(0)
+    notice = page.get_by_test_id("usage-notice")
+    if notice.is_visible():
+        notice.get_by_role("button", name="Got it").click()
     return page
 
 
@@ -43,6 +46,7 @@ def desktop(browser):
     expect(flip).to_be_visible()
     expect(pane(page, "extra2")).to_be_hidden()
     expect(tab(page, "extra1").get_by_test_id("panel-back-dot")).to_be_visible()
+    page.wait_for_timeout(300)
     page.screenshot(path=PROOF / "desktop-front.png", animations="disabled")
     flip.focus()
     page.keyboard.press("Enter")
@@ -90,7 +94,11 @@ def phone(browser):
     expect(pane(page, "canvas")).to_be_visible()
     page.reload()
     expect(page.get_by_role("button", name="Flip to Chat")).to_be_visible()
-    print("PASS phone keeps both faces and the active face after reload")
+    page.get_by_role("button", name="Flip to Chat").click()
+    page.get_by_test_id("pane-x-chat").click()
+    expect(pane(page, "canvas")).to_be_visible()
+    expect(page.get_by_test_id("pane-flip")).to_have_count(0)
+    print("PASS phone restores both faces and removes the flip when one is closed")
 
 
 def settings(browser):

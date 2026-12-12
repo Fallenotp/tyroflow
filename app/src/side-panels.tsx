@@ -1,8 +1,8 @@
-import { setFewerPanels, useFewerPanels } from './panel-backs';
+import { PanelFaceVisible, setFewerPanels, useFewerPanels } from './panel-backs';
 // Chat panel (talks to the person's own AI through the helper on their computer) and the scratch pad.
 import { FileText , Volume2 } from 'lucide-react';
 import { readDoc, ACCEPT, DOC_MAX, CONVERTERS, type Doc, type Converter } from './read-file';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { guide, gateAsk, CHECKS, EXPERT_AT, stepAt, kitDue, kitGuide, KIT_PATH } from './planning';
 import { REVIEW_SOUL, REVIEWS, reviewKindsAt, reviewTask, readReview } from './reviewer.js';
@@ -468,6 +468,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   const usual = usualId ? (MODEL_NAMES[usualId] || usualId.replace(/^claude-/, 'Claude ').replace(/-(\d+)-(\d+).*$/, ' $1.$2').replace(/\b([a-z])/g, (c) => c.toUpperCase())) : '';
   useEffect(() => { voiceInfo().then(setV); }, []);
   const saveVoice = async (f: any) => { const j: any = await setVoice(f); if (j?.ok) setV(j); else if (j?.error) setMicNote(j.error); };
+  const faceVisible = useContext(PanelFaceVisible);
   const floatRef = useRef(floating); floatRef.current = floating;
   const [said, setSaid] = useState('');           // the AI's last reply, shown beside the floating voice button for a moment
   useEffect(() => { if (!said) return; const t = setTimeout(() => setSaid(''), 9000); return () => clearTimeout(t); }, [said]);
@@ -698,7 +699,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
     gating.current = false;
   };
   const gateRef = useRef(gate); gateRef.current = gate;
-  useEffect(() => onGate(() => gateRef.current()), []);
+  useEffect(() => faceVisible ? onGate(() => gateRef.current()) : undefined, [faceVisible]);
   // "Call an expert": a separate agent researches the step and hands back findings. They go on the scratch pad, with one
   // line in the chat to say so. It runs once for each of the steps in EXPERT_AT, in the background, while the talk carries on.
   const runExpert = async (n: number) => {
@@ -814,8 +815,8 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
     } catch {}
     if (fileRef.current) fileRef.current.value = '';
   };
-  useEffect(() => onAsk(() => setNudge((n) => n + 1)), []);
-  useEffect(() => { if (!ready || busy) return; const t = setTimeout(() => { const [m, sk, source] = takeAsk(); if (m) sendRef.current(m, sk, source, true); }, 200); return () => clearTimeout(t); }, [ready, busy, nudge, about]);
+  useEffect(() => faceVisible ? onAsk(() => setNudge((n) => n + 1)) : undefined, [faceVisible]);
+  useEffect(() => { if (!faceVisible || !ready || busy) return; const t = setTimeout(() => { const [m, sk, source] = takeAsk(); if (m) sendRef.current(m, sk, source, true); }, 200); return () => clearTimeout(t); }, [faceVisible, ready, busy, nudge, about]);
 
   // The chat panel is closed: only the voice button is left, floating at the bottom left, so you can still talk.
   if (floating) {

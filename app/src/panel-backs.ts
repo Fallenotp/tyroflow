@@ -1,4 +1,6 @@
-import { useSyncExternalStore } from 'react';
+import { createContext, useSyncExternalStore } from 'react';
+
+export const PanelFaceVisible = createContext(true);
 
 export const MIN_PANEL_WIDTH = 260;
 export const PANEL_DIVIDER_WIDTH = 11;

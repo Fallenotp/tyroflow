@@ -6,7 +6,7 @@ const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 export const ease: [number, number, number, number] = [0.4, 0, 0.6, 1];
 export const playful = () => { try { return localStorage.getItem(PLAYFUL_CHANGE) !== '0'; } catch { return true; } };
 export const canMove = () => playful() && !reduced.matches
-  && !document.querySelector('.chat-body[data-reading]:not([hidden] *), .drop.read');
+  && !document.querySelector(':is(.chat-body[data-reading], .drop.read):not([hidden] *, [inert] *)');
 
 const stopIfStill = new Set<() => void>();
 function updateMotion() {
