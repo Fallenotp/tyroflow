@@ -10,7 +10,7 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 FAKE = '''#!/usr/bin/env python3
-import json, os, re, sys
+import json, os, re, sys, time
 from pathlib import Path
 if '--version' in sys.argv:
     print('fixture 1')
@@ -26,6 +26,8 @@ if kind == "codex":
     Path(args[args.index("-o") + 1]).write_text("ISSUES\\nnone\\nVERDICT\\naccept\\nLooks complete.")
 else:
     lens = re.search(r"Lens: ([^\\n]+)", joined)
+    if lens and (Path(__file__).parent / "slow-review").is_file():
+        time.sleep(1)
     marker = "TYROFLOW REVIEW 1"
     finding = {"kind":"flag","step":"sample","text":lens[1] + " finding"} if lens else {}
     reply = marker + "\\n" + json.dumps(finding) + "\\nEND TYROFLOW REVIEW"

@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { log, useRecord, topOf, planningOf } from './record';
 import { CHECKS, KIT_PATH, pathSteps, shortOptions, stepAt, type ShortChoices, type Step } from './planning';
 import { expertBusy, onExpertBusy } from './live';
+import { REVIEWS } from './reviewer.js';
 
 function ShortPathOffer({ steps, plan, kit }: { steps: Step[]; plan: string; kit: boolean }) {
   const [choices, setChoices] = useState<ShortChoices>({});
@@ -65,7 +66,11 @@ export function PlanningStrip() {
       {(options.length > 0 || asked.length > 0 || working) && (
         <div className="pstrip" data-testid="pstrip" onPointerDown={(e) => e.stopPropagation()}>
           {options.length > 0 && <ShortPathOffer key={top} plan={top} steps={options} kit={!rec.switches.no_kit} />}
-          {working && <div className="expert-note" data-testid="expert-note" role="status"><b>An expert is looking into "{working}".</b> This can take a few minutes. Carry on; the findings will land on your scratch pad.</div>}
+          {working && <div className="expert-note" data-testid="expert-note" role="status">
+            {Object.values(REVIEWS).some((review) => review.name === working)
+              ? <b>Checking the plan…</b>
+              : <><b>An expert is looking into "{working}".</b> Carry on. The findings will land on your scratch pad.</>}
+          </div>}
           {asked.map((c) => (
             <div key={c.id} className="offer" data-testid={`offer-${c.id}`} role="group" aria-label={`Suggested extra check: ${c.name}`}>
               <p><b>Your AI suggests an extra check: {c.name}.</b> {c.what}</p>

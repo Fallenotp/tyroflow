@@ -17,8 +17,10 @@ def reply(*findings):
 
 
 def run():
-    with helper(False, port=4500) as (base, work):
+    with helper(False, port=int(os.environ.get("TYROFLOW_TEST_PORT", "4500"))) as (base, work):
         record = work / "record.ndjson"
+        slow_review = work / "slow-review"
+        slow_review.touch()
         events = [
             {"type": "planning.gate", "t": 1, "plan": "first"},
             {"type": "planning.short.offer", "t": 2, "plan": "first"},
@@ -37,6 +39,8 @@ def run():
             desk.goto(base, wait_until="commit", timeout=90000)
             warning = desk.get_by_test_id("same-ai-warning")
             expect(warning).to_contain_text("A different AI gives a stronger second opinion", timeout=60000)
+            expect(desk.get_by_test_id("expert-note")).to_contain_text("Checking the plan")
+            slow_review.unlink()
             warning.get_by_role("button", name="Alternate option").click()
             option = desk.get_by_test_id("alternate-review")
             expect(option).to_contain_text('“read it”')
