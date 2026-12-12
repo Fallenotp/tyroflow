@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'record.dart';
+import 'record_sync.dart';
 import 'voice_bytes.dart';
 
 class HelperChat {
@@ -27,22 +28,66 @@ class HelperChat {
     if (passcode.isNotEmpty) 'x-tyroflow-code': passcode,
   };
 
-  Future<Event> request(String path, [Event? body]) async {
-    final uri = _url(path);
-    final response =
-        await (body == null
-                ? _client.get(uri, headers: _headers())
-                : _client.post(
-                    uri,
-                    headers: _headers('application/json'),
-                    body: jsonEncode(body),
-                  ))
-            .timeout(
-              body == null
+  Future<http.Response> _send(
+    String path,
+    Map<String, String> headers, {
+    Object? body,
+    Duration? timeout,
+  }) {
+    final request = http.Request(body == null ? 'GET' : 'POST', _url(path))
+      ..followRedirects = false
+      ..headers.addAll(headers);
+    if (body is String) request.body = body;
+    if (body is List<int>) request.bodyBytes = body;
+    return _client
+        .send(request)
+        .then(http.Response.fromStream)
+        .timeout(
+          timeout ??
+              (body == null
                   ? const Duration(seconds: 8)
-                  : const Duration(minutes: 4),
-            );
-    return _json(response);
+                  : const Duration(minutes: 4)),
+        );
+  }
+
+  Future<Event> request(String path, [Event? body]) async => _json(
+    await _send(
+      path,
+      _headers(body == null ? null : 'application/json'),
+      body: body == null ? null : jsonEncode(body),
+    ),
+  );
+
+  Future<String> readRecord() async {
+    final response = await _send(
+      '/api/log',
+      _headers(),
+      timeout: const Duration(seconds: 12),
+    );
+    _checkRecordAccess(response);
+    if (response.statusCode != 200) {
+      throw const FormatException('The plans could not be shared.');
+    }
+    return utf8.decode(response.bodyBytes);
+  }
+
+  Future<void> appendRecord(Event event) async {
+    final response = await _send(
+      '/api/log',
+      _headers('application/json'),
+      body: jsonEncode(event),
+      timeout: const Duration(seconds: 12),
+    );
+    _checkRecordAccess(response);
+    if (_json(response)['ok'] != true) {
+      throw const FormatException('The change could not be saved.');
+    }
+  }
+
+  void _checkRecordAccess(http.Response response) {
+    if (response.statusCode == 401 || response.statusCode == 429) {
+      throw const RecordAccessDenied();
+    }
   }
 
   Event _json(http.Response response) {
@@ -55,13 +100,11 @@ class HelperChat {
   }
 
   Future<String> transcribe(Uint8List pcm) async {
-    final response = await _client
-        .post(
-          _url('/api/voice/hear'),
-          headers: _headers('audio/wav'),
-          body: dictationWave(pcm),
-        )
-        .timeout(const Duration(minutes: 4));
+    final response = await _send(
+      '/api/voice/hear',
+      _headers('audio/wav'),
+      body: dictationWave(pcm),
+    );
     final value = _json(response);
     if (value['ok'] == true && value['text'] is String)
       return value['text'] as String;
@@ -69,13 +112,10 @@ class HelperChat {
   }
 
   Future<({String mimeType, Uint8List bytes})> speak(String text) async {
-    final response = await _client
-        .post(
-          _url('/api/voice/say'),
-          headers: {..._headers('application/json'), 'accept': 'audio/wav'},
-          body: jsonEncode({'text': text}),
-        )
-        .timeout(const Duration(minutes: 4));
+    final response = await _send('/api/voice/say', {
+      ..._headers('application/json'),
+      'accept': 'audio/wav',
+    }, body: jsonEncode({'text': text}));
     final type = response.headers['content-type']?.split(';').first;
     if (response.statusCode != 200 ||
         type == null ||

@@ -17,6 +17,7 @@ dependencies:
   flutter_markdown_plus: 1.1.0
   web: 0.5.1
   http: ^1.6.0
+  path_provider: 2.1.6
   vyuh_node_flow: ^0.32.0
 
 dev_dependencies:

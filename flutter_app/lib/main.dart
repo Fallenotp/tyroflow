@@ -1,14 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'generated/palette.dart';
+import 'helper_origin.dart';
 import 'reader_appearance.dart';
+import 'reader_preferences.dart';
 import 'shell.dart';
 
 void main() => runApp(const TyroflowApp());
 
 class TyroflowApp extends StatefulWidget {
-  const TyroflowApp({super.key});
+  const TyroflowApp({this.readerPreferences, super.key});
+
+  final ReaderPreferences? readerPreferences;
 
   @override
   State<TyroflowApp> createState() => _TyroflowAppState();
@@ -16,6 +22,24 @@ class TyroflowApp extends StatefulWidget {
 
 class _TyroflowAppState extends State<TyroflowApp> {
   final reader = ValueNotifier(const ReaderAppearance());
+  late final preferences = widget.readerPreferences ?? ReaderPreferences();
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_restoreReader());
+  }
+
+  Future<void> _restoreReader() async {
+    final defaultValue = reader.value;
+    final saved = await preferences.load();
+    if (mounted && identical(reader.value, defaultValue)) reader.value = saved;
+  }
+
+  void _updateReader(ReaderAppearance next) {
+    reader.value = next;
+    unawaited(preferences.save(next));
+  }
 
   @override
   void dispose() {
@@ -25,15 +49,12 @@ class _TyroflowAppState extends State<TyroflowApp> {
 
   Uri? get helperOrigin {
     const configured = String.fromEnvironment('TYROFLOW_HELPER_URL');
-    final uri = configured.isEmpty
-        ? (kIsWeb ? Uri.base : null)
-        : Uri.tryParse(configured);
-    return uri != null &&
-            uri.hasAuthority &&
-            uri.userInfo.isEmpty &&
-            (uri.scheme == 'http' || uri.scheme == 'https')
-        ? uri
-        : null;
+    if (configured.isNotEmpty) return helperOriginOf(configured);
+    if (!kIsWeb ||
+        !Uri.base.hasAuthority ||
+        !const {'http', 'https'}.contains(Uri.base.scheme))
+      return null;
+    return helperOriginOf(Uri.base.origin);
   }
 
   ThemeData appearance(Brightness brightness, Map<String, Color> colors) {
@@ -83,10 +104,13 @@ class _TyroflowAppState extends State<TyroflowApp> {
         );
       },
       home: TyroflowShell(
-        changeTheme: (next) => reader.value = reader.value.copyWith(
-          theme: AppearanceTheme.values.byName(next.name),
+        changeTheme: (next) => _updateReader(
+          reader.value.copyWith(
+            theme: AppearanceTheme.values.byName(next.name),
+          ),
         ),
         reader: reader,
+        changeReader: _updateReader,
         helperOrigin: helperOrigin,
       ),
     ),

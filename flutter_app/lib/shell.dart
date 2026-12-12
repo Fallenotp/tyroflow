@@ -9,11 +9,13 @@ import 'chart_data.dart';
 import 'chart_panel.dart';
 import 'chat.dart';
 import 'chat_panel.dart';
+import 'connection_panel.dart';
 import 'look.dart';
 import 'plan_panel.dart';
 import 'plans.dart';
 import 'record.dart';
 import 'reader_appearance.dart';
+import 'record_sync.dart';
 import 'settings_sheet.dart';
 import 'step_panel.dart';
 
@@ -36,11 +38,13 @@ class TyroflowShell extends StatefulWidget {
     required this.changeTheme,
     this.helperOrigin,
     this.reader,
+    this.changeReader,
     super.key,
   });
   final ValueChanged<ThemeMode> changeTheme;
   final Uri? helperOrigin;
   final ValueNotifier<ReaderAppearance>? reader;
+  final ValueChanged<ReaderAppearance>? changeReader;
 
   @override
   State<TyroflowShell> createState() => _TyroflowShellState();
@@ -48,7 +52,9 @@ class TyroflowShell extends StatefulWidget {
 
 class _TyroflowShellState extends State<TyroflowShell> {
   final record = TyroflowRecord();
-  late final ChatSession chat;
+  late ChatSession chat;
+  RecordSync? recordSync;
+  int helperAttempt = 0;
   final order = Panel.values.toList();
   final opened = <Panel>[Panel.chat, Panel.canvas];
   final draftNote = TextEditingController();
@@ -68,12 +74,13 @@ class _TyroflowShellState extends State<TyroflowShell> {
   void initState() {
     super.initState();
     chat = ChatSession(record, HelperChat(widget.helperOrigin));
-    if (widget.helperOrigin != null) chat.checkConnection();
+    if (widget.helperOrigin != null) unawaited(_startInitialSync());
   }
 
   @override
   void dispose() {
     draftNote.dispose();
+    recordSync?.dispose();
     chat.dispose();
     record.dispose();
     super.dispose();
@@ -589,6 +596,48 @@ class _TyroflowShellState extends State<TyroflowShell> {
     _showChat(phone);
   });
 
+  Future<void> _startInitialSync() async {
+    final initial = chat;
+    await initial.checkConnection();
+    if (!mounted || chat != initial || !initial.ready) return;
+    final helper = initial.helper;
+    final sync = RecordSync(
+      record: record,
+      read: helper.readRecord,
+      append: helper.appendRecord,
+    );
+    recordSync = sync;
+    await sync.start();
+  }
+
+  Future<String?> _connectHelper(Uri address, String passcode) async {
+    final attempt = ++helperAttempt;
+    final helper = HelperChat(address, passcode: passcode);
+    final session = ChatSession(record, helper);
+    await session.checkConnection();
+    if (!mounted || attempt != helperAttempt || !session.ready) {
+      session.dispose();
+      return 'Could not connect. Check the address and passcode.';
+    }
+
+    final nextSync = RecordSync(
+      record: record,
+      read: helper.readRecord,
+      append: helper.appendRecord,
+    );
+    final previous = chat;
+    recordSync?.dispose();
+    setState(() {
+      chat = session;
+      recordSync = nextSync;
+    });
+    previous.dispose();
+    await nextSync.start();
+    return nextSync.state == RecordSyncState.offline
+        ? 'Chat is connected. Your plans could not be shared yet.'
+        : null;
+  }
+
   void _showSettings() {
     final reader = widget.reader;
     if (reader == null) return;
@@ -604,7 +653,15 @@ class _TyroflowShellState extends State<TyroflowShell> {
                 'Look and text',
                 AppearancePanel(
                   value: value,
-                  change: (next) => reader.value = next,
+                  change: widget.changeReader ?? (next) => reader.value = next,
+                ),
+              ),
+              SettingsSection(
+                'devices',
+                'Other devices',
+                ConnectionPanel(
+                  address: chat.helper.origin,
+                  connect: _connectHelper,
                 ),
               ),
             ],
@@ -636,7 +693,7 @@ class _TyroflowShellState extends State<TyroflowShell> {
         _readerPanel(panel, switch (panel) {
           Panel.scratch => _scratch(),
           Panel.chat => ChatPanel(
-            key: ValueKey(record.current),
+            key: ValueKey((record.current, chat)),
             session: chat,
             stepId: chatStep,
             settings: widget.reader == null ? null : _showSettings,

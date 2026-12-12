@@ -103,24 +103,62 @@ class TyroflowRecord extends ChangeNotifier {
     }
   }
 
-  void mergeNdjson(String body) {
-    final known = _events.map((event) => event['k']).toSet();
-    final additions = <Event>[];
+  static List<Event> decodeNdjson(String body) {
+    final known = <String>{};
+    final decodedEvents = <Event>[];
     for (final line in const LineSplitter().convert(body)) {
       if (line.trim().isEmpty) continue;
-      final decoded = jsonDecode(line);
-      if (decoded is! Map<String, Object?> ||
-          decoded['k'] is! String ||
-          decoded['type'] is! String) {
+      final event = jsonDecode(line);
+      if (event is! Event ||
+          event['type'] is! String ||
+          event['k'] is! String) {
         throw const FormatException(
           'An action in the record could not be read.',
         );
       }
-      if (known.add(decoded['k'])) additions.add(decoded);
+      if (known.add(event['k'] as String)) decodedEvents.add(event);
     }
-    if (additions.isEmpty) return;
-    _events.addAll(additions);
-    _replay();
+    return decodedEvents;
+  }
+
+  void mergeNdjson(String body) {
+    final keys = _events.map((event) => event['k']).toSet();
+    _installEvents([
+      ..._events,
+      for (final event in decodeNdjson(body))
+        if (keys.add(event['k'])) event,
+    ]);
+  }
+
+  void applySyncedEvents(List<Event> confirmed) {
+    final known = <Object?>{};
+    _installEvents([
+      for (final event in confirmed)
+        if (known.add(event['k'])) event,
+      for (final event in _events)
+        if (known.add(event['k'])) event,
+    ]);
+  }
+
+  void _installEvents(List<Event> replacement) {
+    if (listEquals(
+      _events.map((e) => e['k']).toList(),
+      replacement.map((e) => e['k']).toList(),
+    ))
+      return;
+    final previous = List<Event>.of(_events);
+    _events
+      ..clear()
+      ..addAll(replacement);
+    try {
+      _replay();
+    } catch (_) {
+      _events
+        ..clear()
+        ..addAll(previous);
+      _replay();
+      throw const FormatException('An action in the record could not be read.');
+    }
     notifyListeners();
   }
 

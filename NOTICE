@@ -93,3 +93,4 @@ The written plan uses flutter_markdown_plus (BSD 3-Clause), Copyright 2013 The F
 Plan export uses file_picker (MIT), Copyright (c) 2018 Miguel Ruivo, and package:web (BSD 3-Clause), Copyright 2023 the Dart project authors.
 The Linux save dialog uses Flutter's file_selector_linux (BSD 3-Clause).
 Flutter reply playback uses audioplayers (MIT), Copyright (c) 2017 Blue Fire.
+Flutter device preferences use path_provider (BSD 3-Clause).
