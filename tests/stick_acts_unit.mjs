@@ -43,7 +43,8 @@ function frame(name, variant, t, size = 1, exit) {
   };
   const letters = size === 1 ? {} : { T: [{x: 9, y: 12}, {x: 51, y: 18}], i: [{x: 20, y: 35}] };
   const rows = Array.from({length: 5}, (_, i) => ({left: 12, right: width - 26, top: 20 + i * 22, bottom: 34 + i * 22}));
-  const scene = {c, width, height, t, variant, ink: '#333', accent: '#07b', skin: '#78c85a', ledges: [], letters, actor, rows};
+  const floor = (...args) => record('floor', ...args);
+  const scene = {c, width, height, t, variant, ink: '#333', accent: '#07b', ledges: [], letters, actor, rows, floor};
   if (exit) drawSlackExit(scene, ...exit);
   else acts[name].draw(scene);
   assert.equal(depth, 0, name + ' must restore canvas state');

@@ -1,6 +1,6 @@
-import { museColor, muses, variantFor } from './muses';
+import { muses, variantFor } from './muses';
 import { paintSample, slackSample, walkSample, walkYaw } from './muse-samples';
-import { drawMuse, jumpPose, jumpPoseAt, neutralPose, rig, rotationPivot, type Pose } from './muse-rig';
+import { armToward, drawMuse, jumpPose, jumpPoseAt, neutralPose, rig, rotationPivot, type Pose } from './muse-rig';
 import { acts, durations, drawPeek, drawSlackExit, previewVariants, type ActFrame } from './stick-acts';
 import { wordActs } from './word-acts';
 import { peekRows, roomFor, type TextRow } from './stick-layout';
@@ -10,7 +10,7 @@ type Plat = { x1: number; x2: number; y: number };
 const MARKS = ['O', 'i', 'U', 'T', 'l', 'H', 'L', 'A', 'o', 'N', 'M', '.', ','] as const;
 type Letters = Record<typeof MARKS[number], Point[]>;
 type Words = { ledges: Plat[]; letters: Letters; rows: TextRow[]; thinking?: Plat };
-type Fig = { muse?: string; bounds?: {left:number;top:number;width:number;height:number}; x: number; y: number; vx: number; vy: number; face: number; rot: number; pose: Pose; held: boolean; ground: boolean; hue: number; floor: boolean; rope?: boolean; sword?: number; bike?: number; scale?: number; color?: string };
+type Fig = { muse?: string; bounds?: {left:number;top:number;width:number;height:number}; x: number; y: number; vx: number; vy: number; face: number; rot: number; pose: Pose; held: boolean; ground: boolean; hue: number; floor: boolean; rope?: boolean; sword?: number; bike?: number; rolling?: boolean; exitFloor?: number; scale?: number; color?: string };
 type Prop = Point & { vx: number; vy: number; r: number; free: boolean; color?: string;
   kind?: 'barrel' | 'shell' | 'coin' | 'saw' | 'sword' | 'bowling' };
 type World = { w: number; h: number; plats: Plat[]; floor: number; home: Plat; letters: Letters; figs: Fig[]; balls: Prop[]; draw: ((c: CanvasRenderingContext2D) => void)[]; t: number };
@@ -174,18 +174,12 @@ function step(w: World, dt: number) {
 
 // ---- drawing one figure from its pose ----
 function drawFig(c: CanvasRenderingContext2D, f: Fig, ink: string, muse: string) {
-  if (f.rope && f.y > 34) {
-    c.strokeStyle = ink;
-    c.beginPath();
-    c.moveTo(f.x, 0);
-    c.lineTo(f.x, f.y - 34);
-    c.stroke();
-  }
   const grounded = f.ground && !f.held && !f.rot && f.bike == null;
   const scale = f.scale ?? 1.16;
   const p = f.pose.gait && !f.rot ? {...f.pose, distance:f.x*(f.face || 1)/scale} :
     grounded ? {...f.pose, planted:true} : f.pose;
   const pivot = rotationPivot(p);
+  const groundY = f.rolling ? c.getTransform().transformPoint(f).y : 0;
   const front = f.face === 0;
   c.save();
   c.translate(f.x, f.y - pivot);
@@ -198,6 +192,13 @@ function drawFig(c: CanvasRenderingContext2D, f: Fig, ink: string, muse: string)
   const actorMuse = f.muse ?? (f.hue ? supportingMuse : muse);
   const geometry = rig(p,front);
   const transform = c.getTransform();
+  if (f.rolling) {
+    const solids = [[geometry.crown,5.6], ...geometry.legs.map(a=>[a.end,2.6]),
+      ...geometry.arms.map(a=>[a.end,1.9]),[geometry.hip,1.4]] as [Point,number][];
+    const bottom = Math.max(...solids.map(([pt,r])=>transform.transformPoint(pt).y+r*scale*(window.devicePixelRatio||1)));
+    transform.f += groundY-bottom;
+    c.setTransform(transform);
+  }
   const dpr = window.devicePixelRatio || 1;
   const bounds = f.bounds ?? {left:0,top:0,width:c.canvas.width/dpr,height:c.canvas.height/dpr};
   const inside = (x: number,y: number,pad: number) => {
@@ -210,10 +211,22 @@ function drawFig(c: CanvasRenderingContext2D, f: Fig, ink: string, muse: string)
   const headPad = actorMuse === 'wizard' ? 10 : actorMuse === 'ninja' ? 8 : 7;
   const headShown = inside(crown.x,crown.y,headPad);
   const bodyShown = p.headOnly || [
-    ...arms.flatMap((a,i) => [[a.joint,1.45],[a.end,(i?p.handR:p.handL) ? 5.2 : 2]] as const),
+    ...arms.flatMap((a,i) => [[a.joint,1.45],[a.end,(i?p.handR:p.handL) ? 5.2 : p.gloves ? 3 : 2]] as const),
     ...legs.flatMap(l => [[l.joint,1.45],[l.end,3.8]] as const),
   ].every(([pt,pad]) => inside(pt.x,pt.y,pad));
   if (!headShown || !bodyShown || (!p.headOnly && scale < .43)) { c.restore(); return; }
+  if (f.rope) {
+    const grip = transform.transformPoint(arms[1].end);
+    c.save();
+    c.setTransform(dpr,0,0,dpr,0,0);
+    c.strokeStyle = ink;
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(f.x, f.bounds?.top ?? 0);
+    c.lineTo(grip.x/dpr,grip.y/dpr);
+    c.stroke();
+    c.restore();
+  }
   if (f.bike != null) {
     const wheels = [-8, 8];
     for (const x of wheels) {
@@ -227,6 +240,7 @@ function drawFig(c: CanvasRenderingContext2D, f: Fig, ink: string, muse: string)
     c.moveTo(-8, -5); c.lineTo(-3, -13); c.lineTo(3, -5); c.closePath();
     c.moveTo(3, -5); c.lineTo(6, -14); c.lineTo(8, -5);
     c.moveTo(6, -14); c.lineTo(9, -14);
+    for (const {end} of legs) { c.moveTo(0,-5); c.lineTo(end.x,end.y); }
     c.stroke();
   }
   const {x, y} = drawMuse(c, p, front, actorMuse, geometry);
@@ -389,11 +403,12 @@ function* rope(w: World, f: Fig, x: number, y: number): Script {
     f.y = mix(-6, y, k);
     const land = clamp((k-.87)/.13,0,1);
     f.x = mix(entry,target,land*land*(3-2*land));
-    f.pose = pose({ shL: 3, shR: -3, elL: 0.2, elR: -0.2, hipL: 0.5, hipR: 0.3,
+    f.pose = pose({ shL: 2.79, shR: 2.49, elL: 0.3, elR: 0.14, hipL: 0.5, hipR: 0.3,
       kneeL: 0.9, kneeR: 0.7, lean: Math.sin(w.t * 12) * 0.16 });
   });
   f.rope = false;
   f.held = false;
+  f.ground = true;
   yield* animate(.16, k => { f.pose = jumpPose('land', k); });
   f.pose = pose({ planted: true });
   yield* sleep(80);
@@ -413,9 +428,11 @@ function* rappel(w: World): Script {
     yield* animate(0.46, (k) => {
       f.x = mix(start, end, k);
       f.rot = -k * Math.PI * 2;
+      f.rolling = true;
       f.pose = tuck;
     });
     f.rot = 0;
+    f.rolling = false;
     yield* walk(w, f, homeX(w, 0.1), 96, true);
     f.face = 1;
     f.pose = pose({ shR: -2.6, elR: -1.8 });
@@ -477,16 +494,19 @@ function* juggle(w: World): Script {
   yield* toss(balls, 1.1, trip);
   drop(balls);
   yield* animate(0.4, (k) => {
+    f.rolling = true;
     f.rot = f.face * k * 1.5;
-    f.pose = k < 0.6 ? armsUp : tuck;
+    f.pose = k < 0.6 ? armsUp : {...tuck,planted:true};
   });
   yield* animate(0.48, (k) => {
     f.rot = f.face * (1 - k) * 1.5;
     f.pose = pose({ lean: 0.25, shR: 0.8, elR: -Math.sin(k * 12) - 0.5 });
   });
+  f.rolling = false;
+  f.rot = 0;
   yield* toss(bigItems, 1.45);
   drop(bigItems);
-  const dir = f.x < w.w / 2 ? -1 : 1;
+  const dir = trip < (ledge.x1+ledge.x2)/2 ? 1 : -1;
   f.face = dir;
   yield* animate(0.48, (k) => {
     f.x = trip + dir * 32 * k;
@@ -495,9 +515,10 @@ function* juggle(w: World): Script {
     f.pose = tuck;
   });
   const from = { x: f.x, y: f.y };
+  w.draw.push(c=>platform(c,dir<0 ? 0 : from.x-10,dir<0 ? from.x+10 : w.w,from.y));
   yield* animate(0.56, (k) => {
     f.x = mix(from.x, dir < 0 ? -30 : w.w + 30, k);
-    f.y = mix(from.y, Math.min(w.floor, ledge.y + 58), k * k);
+    f.y = from.y;
     f.pose = walkPose(k * 17, true);
   });
   w.figs.length = w.balls.length = 0;
@@ -522,10 +543,10 @@ function* moonwalk(w: World): Script {
       });
       if (to !== w.w / 2) continue;
       yield* animate(0.48, (k) => {
-        f.rot = dir * k * Math.PI * 2;
-        f.pose = pose({ shL: 2.7, shR: -1.15, hipR: -0.32 });
+        f.face = k < .25 ? -dir : k > .75 ? dir : 0;
+        f.pose = pose({shL:-.8,shR:.8,hipL:-.32,hipR:.32,planted:true});
       });
-      f.rot = 0;
+      f.face = -dir;
     }
     yield* sleep(80);
   }
@@ -563,10 +584,10 @@ function* bike(w: World): Script {
     const dt = yield;
     f.vx = f.face * 84;
     f.bike += dt * 13;
-    const pedal = Math.sin(f.bike) * 0.28;
-    f.pose = pose({ hipL: 0.85 + pedal, hipR: 0.85 - pedal, kneeL: 1.08 - pedal,
-      kneeR: 1.08 + pedal, shL: 0.94, shR: 0.94, elL: -0.12, elR: 0.08,
-      lean: 0.46, crouch: 0.8 });
+    const pedal = Math.sin(f.bike) * .23;
+    f.pose = pose({ hipL: .52 + pedal, hipR: 1.20 - pedal, kneeL: .8 - pedal,
+      kneeR: 1.25 + pedal, shL: 0.94, shR: 0.94, elL: -0.12, elR: 0.08,
+      lean: 0.46, crouch: 0.42 });
     f.rot = f.ground ? 0 : f.rot + dt * f.face * 4.6;
     const margin = 16;
     const nextEdge = f.face === 1 ? road.x2 : road.x1;
@@ -639,6 +660,15 @@ function* basketball(w: World): Script {
 function* parkour(w: World): Script {
   const f = onFloor(w, w.w - 74);
   w.figs.push(f);
+  w.draw.push(c=>{
+    c.save(); c.strokeStyle='#718293'; c.lineWidth=1.2;
+    c.beginPath();
+    for (const x of [edge(w)-8,w.w-edge(w)+8]) {
+      c.moveTo(x,w.floor-91);
+      c.lineTo(x,w.floor);
+    }
+    c.stroke(); c.restore();
+  });
   for (let dir = 1; ; dir *= -1) {
     const wall = dir > 0 ? w.w - edge(w) : edge(w);
     yield* walk(w, f, wall - dir * 31, 185, true);
@@ -650,8 +680,10 @@ function* parkour(w: World): Script {
       f.y = from.y - 47 * k;
     });
     yield* animate(.12, k => {
-      f.pose = pose({shL:2.1, shR:1.8, hipL:1.35, kneeL:1.4 + .65 * Math.sin(k * Math.PI),
-        hipR:-.36, crouch:.55, lean:.22});
+      const brace = pose({shL:2.1,hipL:1.35,kneeL:1.4+.65*Math.sin(k*Math.PI),hipR:-.36,crouch:.55,lean:.22});
+      const shoulder = rig(brace,false).arms[1].start;
+      const grip = armToward(8/1.16-shoulder.x,-28/1.16-shoulder.y);
+      f.pose = {...brace,shR:grip.shoulder,elR:grip.elbow};
     });
     f.face = -dir;
     f.held = false;
@@ -749,6 +781,7 @@ function* judo(w: World): Script {
     yield* animate(0.54, (k) => {
       b.x = centre + dir * mix(8, -27, k);
       b.y = w.floor - 27 * Math.sin(k * Math.PI);
+      b.rolling = k>.86;
       b.rot = dir * k * (Math.PI * 1.5);
       b.pose = tuck;
       a.pose = pose({ lean: mix(-0.5, 0.6, k), shL: mix(2.3, -0.7, k),
@@ -756,18 +789,20 @@ function* judo(w: World): Script {
     });
     yield* animate(.14, k => {
       b.rot = dir * (-Math.PI * .58 + k * .08);
-      b.y = w.floor - 8 + 2*k;
+      b.y = w.floor;
+      b.rolling = true;
       b.pose = pose({ shL:2.3-1.05*k, shR:2.35-.6*k, hipL:.6, hipR:-.3 });
     });
     yield* sleep(340);
     yield* animate(0.38, (k) => {
       b.rot = -dir * (1 - k) * Math.PI / 2;
-      b.y = mix(w.floor - 6, w.floor, k);
+      b.y = w.floor;
       b.x = centre - dir * mix(27, 25, k);
       a.x = centre + dir * mix(-4, 25, k);
       a.pose = walkPose(k * 4);
     });
     b.held = false;
+    b.rolling = false;
     a.pose = b.pose = pose();
   }
 }
@@ -853,16 +888,19 @@ function* barrels(w: World, levels: Plat[]): Script {
       const ceiling = w.plats.filter(p=>p.y<y && p.x1<runner.x+16 && p.x2>runner.x-16).slice(-1)[0];
       const height = clamp(y-(ceiling?.y ?? 0)-64,5,17);
       runner.held = true;
+      runner.rot = 0;
       yield* animate(0.54, (k) => {
         runner.y = y-height*Math.sin(Math.PI*k);
         runner.pose = jumpPoseAt(k);
       });
     } else {
       yield* animate(0.39, (k) => {
+        runner.rolling = true;
         runner.rot = -k * 1.4;
         runner.pose = armsUp;
       });
       yield* animate(0.27, (k) => { runner.rot = (k - 1) * 1.4; });
+      runner.rolling = false;
     }
     runner.pose = pose();
     thrower.pose = pose();
@@ -1000,7 +1038,7 @@ function* swinging(w: World, { left, right }: { left: Point; right: Point }): Sc
       const progress=k*k*(3-2*k);
       const free=4*progress*(1-progress);
       f.y = mix(from.y,to.y,progress)-(Math.abs(dy)*.43+8)*free;
-      f.pose = pose({ ...armsUp, lean: -f.face * Math.cos(k * Math.PI) * 0.4,
+      f.pose = pose({ ...armsUp, shR:2.48, elR:.2, lean: -f.face * Math.cos(k * Math.PI) * 0.4,
         hipL: 0.55 - .42 * Math.cos(k*Math.PI), hipR: -.29 + .44 * Math.cos(k*Math.PI), kneeL: 0.87, kneeR: 0.45 });
     });
     holding = false;
@@ -1019,21 +1057,37 @@ const ROUTINES: Record<string, (w: World) => Script | null> = {
   swinging(w) { const course = swingCourse(w); return course && swinging(w, course); },
 };
 
+function platform(c: CanvasRenderingContext2D, x1: number, x2: number, y: number) {
+  c.save();
+  c.strokeStyle = '#718293';
+  c.lineWidth = 1.2;
+  c.beginPath();
+  c.moveTo(x1,y);
+  c.lineTo(x2,y);
+  c.stroke();
+  c.restore();
+}
+
 const EXIT_MS = 580;
 const wireMarks = ['T','i','O'] as const;
 const floorActs = new Set(['moonwalk','parkour','tag','swords','judo']);
 type Exit = (progress: number) => void;
 
-function exitFor(w: World, f: Fig, kind: number): Exit {
+function exitFor(c: CanvasRenderingContext2D, w: World, f: Fig, kind: number): Exit {
   const { x, y, rot, bounds } = f;
   const left = bounds?.left ?? 0, top = bounds?.top ?? 0;
   const right = left+(bounds?.width ?? w.w), bottom = top+(bounds?.height ?? w.h);
   const dir = x < (left+right)/2 ? -1 : 1;
   f.face = dir;
   f.rope = false;
+  f.rolling = false;
+  const floor = f.exitFloor ?? (f.floor && Math.abs(y-w.floor)<2 ? w.floor :
+    under(w,x,y-1.5,y+1.5,false) ?? undefined);
+  if (floor === undefined) kind=0;
+  else if (kind===1 && bottom-floor<26) kind=2;
   const direction = (dir < 0 ? [left+18,right-18] : [right-18,left+18]);
   const lane = direction.find(at=>w.plats.every(p=>at+14<p.x1 || at-14>p.x2));
-  if (!bounds && lane === undefined) kind=2;
+  if (!bounds && lane === undefined && floor !== undefined) kind=2;
   else if (!bounds && kind!==2 && lane!==undefined && lane!==x) f.face=Math.sign(lane-x);
   const side = !bounds && lane !== undefined ? lane : x;
   const travel = side === x ? 0 : .45;
@@ -1042,24 +1096,38 @@ function exitFor(w: World, f: Fig, kind: number): Exit {
     f.x=mix(x,side,u*u*(3-2*u));
     return Math.max(0,(k-travel)/(1-travel));
   };
+  if (kind === 0 && !bounds && lane === undefined) {
+    return (k) => {
+      f.x = mix(x,dir<0 ? left-28 : right+28,k*(2-k));
+      f.rot = 0;
+      f.rope = true;
+      f.pose = pose({...armsUp,shR:2.53,elR:.18});
+    };
+  }
   if (kind === 0) {
+    const below = Math.max(y,...w.plats.filter(p=>p.y<y-32 &&
+      p.x1<Math.max(x,side)+14 && p.x2>Math.min(x,side)-14).map(p=>p.y+66));
     return (k) => {
       const lift=shift(k);
-      f.y=mix(y,top-35,lift*(2-lift));
-      f.pose=lift ? armsUp : walkPose(k*24,true);
+      f.y=mix(mix(y,below,clamp(k*12,0,1)),top-35,lift*(2-lift));
+      f.rope = true;
+      f.pose = pose({ ...armsUp, shR:2.53, elR:.18 });
     };
   }
   if (kind === 1) {
     return (k) => {
       const drop=shift(k);
+      if (floor !== undefined) platform(c,Math.min(x,side)-12,Math.max(x,side)+12,floor);
       f.y=mix(y,bottom+44,drop*drop);
-      f.rot=rot+dir*drop*Math.PI*2;
-      f.pose=drop ? tuck : walkPose(k*24,true);
+      f.rot=rot+dir*Math.max(0,drop-.18)*Math.PI*2;
+      f.pose=drop>.18 ? tuck : walkPose(k*24,true);
     };
   }
   return (k) => {
+    if (floor !== undefined) platform(c,dir<0 ? left : x-12,dir<0 ? x+12 : right,floor);
     f.x = mix(x, dir < 0 ? left - 36 : right + 36, k * (2 - k));
     f.rot = 0;
+    f.y = floor ?? y;
     f.pose = walkPose(k * 24, true);
   };
 }
@@ -1190,18 +1258,21 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
   let press: {x:number; y:number; at:number; id:number} | undefined;
   let fallen = false;
   const slackExit = (['up','side','bow'] as const)[Math.floor(Math.random()*3)];
+  const floors: Plat[] = [];
   const stage = (): ActFrame => ({
-    c, width:room.width, height:room.height, t:w.t, variant, ink, accent, skin:museColor(muse), rows, muse,
+    c, width:room.width, height:room.height, t:w.t, variant, ink, accent, rows, muse,
     ledges:w.plats.map(p => ({ x1:p.x1-room.left,x2:p.x2-room.left,y:p.y-room.top })),
     letters:Object.fromEntries(Object.entries(w.letters).map(([key, points]) =>
       [key,points.map(p=>({x:p.x-room.left,y:p.y-room.top}))])),
-    actor(x,y,p,face=1,rot=0,scale=1.16,color=accent) {
+    floor(y, x1=8, x2=room.width-8) { floors.push({x1,x2,y}); platform(c,x1,x2,y); },
+    actor(x,y,p,face=1,rot=0,scale=1.16,color=accent,rolling=false) {
       const partner = color === accent ? undefined : color === '#19af9b' || color === '#a67554' ? 'owl' :
         color === '#17ac95' ? 'visitor' : color === '#9a73eb' ? 'robot' : color === '#e55b61' ? 'monster' : 'fox';
       const chosen = partner === muse ? 'block' : partner;
-      const f = {...fig(x,y), pose:pose(p), face,rot,scale, bounds:room, muse:chosen, color:color === accent ? undefined : color};
+      const floor = floors.find(f=>Math.abs(y-f.y)<2 && x>=f.x1-2 && x<=f.x2+2);
+      const f = {...fig(x,y), pose:pose({planted:!rot,...p}), face,rot,scale,rolling, bounds:room, muse:chosen, color:color === accent ? undefined : color};
       drawFig(c,f,color,muse);
-      w.figs.push({...f,x:x+room.left,y:y+room.top});
+      w.figs.push({...f,x:x+room.left,y:y+room.top,exitFloor:floor && floor.y+room.top});
     },
   });
   const drawSample = (progress: number) => {
@@ -1245,7 +1316,7 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
       if (dy > 0 && !fallen) {
         fallen = true;
         canvas.dataset.exit = 'rising';
-        exit.moves = w.figs.map(f=>exitFor(w,f,1));
+        exit.moves = w.figs.map(f=>exitFor(c,w,f,1));
       }
       return;
     }
@@ -1315,6 +1386,7 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
       c.beginPath();
       c.rect(0,0,room.width,room.height);
       c.clip();
+      floors.length=0;
       act.draw(stage());
       c.restore();
     } else if (script) {
@@ -1330,6 +1402,13 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
       if (onClearFloor) for (const f of w.figs) f.bounds=floorRoom;
       for (const draw of w.draw) draw(c);
       for (const ball of w.balls) drawProp(c,ball,accent,w.t);
+    }
+    if (!wholeSample && !act) {
+      if (onClearFloor && floorRoom) platform(c,floorRoom.left+3,floorRoom.left+floorRoom.width-3,w.floor);
+      else {
+        for (const p of w.plats) if (p === w.home || w.figs.some(f=>Math.abs(f.y-p.y)<48 &&
+          f.x>=p.x1-8 && f.x<=p.x2+8)) platform(c,p.x1,p.x2,p.y);
+      }
     }
     if (!wholeSample && ((exit && name!=='slackline') || (!exit && !act && rejoin>=1))) {
       for (const f of w.figs) drawFig(c,f,f.color ?? (f.hue ? '#ea7055' : accent),muse);
@@ -1372,7 +1451,7 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
     sampleExit = sampleFrame;
     const moves = wholeSample ? [] : w.figs.map((f,i) => {
       const onRung = name === 'barrels' && under(w,f.x,f.y-1,f.y+1,false) !== null;
-      return exitFor(w,f,onRung ? 2 : (first+i)%3);
+      return exitFor(c,w,f,onRung ? 2 : (first+i)%3);
     });
     exit = {at:performance.now(),duration,moves};
     exitTimer=window.setTimeout(stop,duration);

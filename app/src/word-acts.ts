@@ -1,5 +1,5 @@
 import type { ActFrame } from './stick-acts';
-import { armToward, neutralPose, rig } from './muse-rig';
+import { armToward, neutralPose, rig, rotationPivot } from './muse-rig';
 
 const turn = 2 * Math.PI;
 const rise = (x: number) => Math.sin(Math.PI * x);
@@ -27,6 +27,7 @@ function draw(name: string, s: ActFrame) {
   const y = base?.y ?? h-38, start = base?.x1 ?? 30, end = base?.x2 ?? w-30;
   const x = start + (end-start) * (.14 + .68*p);
   const middle = (start+end)/2;
+  if (['dog','fish','vacuum','mime','kungfu','boulder','hero','family'].includes(name)) s.floor(y);
   switch(name) {
     case 'dog': {
       const dash = phase((p-.63)*3);
@@ -74,7 +75,7 @@ function draw(name: string, s: ActFrame) {
       const bx=middle-48+k*66,by=y-k*26;
       line(aqua,middle-75,y+10,middle+77,y-50);
       text('Thinking',bx,by);
-      actor(bx-10,by+4,{...walk,planted:f<=.7,lean:.42,shL:1.6,shR:1.7,expression:f>.7?'shock':'blink'},1,f>.7?-turn*k:0);
+      actor(bx-10,y+10-(bx-10-(middle-75))*60/152,{...walk,gait:f>.7?undefined:'walk',planted:true,crouch:f>.7?k*.72:0,lean:f>.7?-.5:.42,shL:1.6,shR:1.7,expression:f>.7?'shock':'blink'},1);
       break;
     }
     case 'mime': {
@@ -91,8 +92,8 @@ function draw(name: string, s: ActFrame) {
     }
     case 'kungfu': {
       const lean=phase((p-.4)*5)*(1-phase((p-.8)*6));
-      actor(middle-29,y,{...walk,gait:undefined,shR:1.58,hipR:p<.35?1.45*Math.abs(stride):0});
-      actor(middle+22,y,{hipL:.8,hipR:-.8,lean:-1.42*lean,shR:1.3,expression:'shock'},-1,0,1.16,coral);
+      actor(middle-29,y,{...walk,gait:undefined,shR:1.58,planted:true,hipR:p<.35?1.45*Math.abs(stride):0});
+      actor(middle+22,y,{hipL:.8,hipR:-.8,lean:-1.42*lean,shR:1.3,planted:true,expression:'shock'},-1,0,1.16,coral);
       if(p>.4) {
         line(aqua,middle-16,y-23,middle-5,y-23);
         for(let j=0;j<=v+2;j++) {
@@ -108,8 +109,10 @@ function draw(name: string, s: ActFrame) {
       const {x:tx,y:ty}=target, lower=phase(p*2.85), pull=phase((p-.43)*2.2);
       const bodyY=ty-31-(ty+30)*(1-lower+pull);
       const swing=Math.sin(beat/4)*(v+1)*2*(1-lower*(1-pull));
-      line(ink,tx,0,tx+swing,bodyY-28);
-      actor(tx+swing,bodyY,{shL:1.1,shR:2.85,elR:.2,expression:p>.6?'shock':'smile'},1,Math.PI);
+      const hang = {...neutralPose,shL:1.1,shR:2.85,elR:.2,expression:p>.6?'shock' as const:'smile' as const};
+      const ankle = rig(hang,false).legs[1].end;
+      line(ink,tx,0,tx+swing-ankle.x*1.16,bodyY-2*rotationPivot(hang)-ankle.y*1.16);
+      actor(tx+swing,bodyY,hang,1,Math.PI);
       if (p>.34 && p<.91) {
         const drop=phase((p-.59)/.31);
         c.save(); c.textAlign='center'; c.textBaseline='middle';
@@ -143,16 +146,19 @@ function draw(name: string, s: ActFrame) {
     }
     case 'hero': {
       const fly=phase((p-.12)*1.6), tx=middle+(w-middle+25)*phase((p-.83)*6)+Math.sin(fly*turn)*(w*.27);
-      const ty=y-(y-45)*rise(fly);
-      c.fillStyle=coral; c.beginPath(); c.moveTo(tx,ty-25); c.lineTo(tx-34,ty-12+5*stride); c.lineTo(tx-17,ty-5); c.fill();
+      const ty=y-Math.min(75,y-54)*rise(fly);
+      const bank = .24*Math.sin((v+1)*turn*fly);
+      c.fillStyle=coral; c.beginPath(); c.moveTo(tx+4*bank,ty-29); c.lineTo(tx-34,ty-12+5*stride); c.lineTo(tx-17,ty-5); c.fill();
       actor(tx,ty,fly===1 && p<.83 ? {...arms,planted:true,crouch:Math.max(0,(.83-p)*4),expression:'smile'} :
-        {...arms,hipL:.65,hipR:-.65,expression:'smile'},1,fly<1?(v+1)*turn*fly:0);
+        {...arms,hipL:.65,hipR:-.65,expression:'smile'},1,bank);
       break;
     }
     case 'family': {
       for(let j=0;j<4;j++) {
-        const k=phase((p-j*.12)*2.65), dx=middle+(j%2?-1:1)*(w*(1-k)+20+j*11);
-        actor(dx,y-28*rise(k),{...walk,...arms,gait:k===1?undefined:walk.gait,planted:k===1},j%2?1:-1,0,1.15-j*.13,[ink,aqua,coral,gold][j]);
+        const k=phase((p-j*.12)*2.65), dir=j%2?-1:1;
+        const enter=phase(k*4), hop=phase((k-.25)/.75);
+        const dx=middle+dir*(20+j*11+(w*.5-32)* (1-hop)-28*enter);
+        actor(dx,y-28*rise(hop),{...walk,...arms,gait:k===1?undefined:walk.gait,planted:k===1},j%2?1:-1,0,1.15-j*.13,[ink,aqua,coral,gold][j]);
         if(k>.7) text('Plan'[j],dx,y+14*rise(k*3+v),coral);
       }
     }

@@ -272,7 +272,7 @@ export function paintSample(c: CanvasRenderingContext2D, p: Sample, muse: string
       c.translate(...points[0]); c.rotate(p.tilt*rad); c.scale(yaw*1.25,1.25);
       head(c,muse); c.restore();
     } else if (key === 'body') {
-      stroke(c,points.slice(0,4),width*1.1,ink);
+      stroke(c,points,width*1.1,ink);
       for (const limb of ['leg','arm'] as const) stroke(c,[p.parts[`${limb}0`][0],p.parts[`${limb}1`][0]],width,ink);
     } else if (key.startsWith('leg')) {
       stroke(c,points.slice(0,3),weight,color,true);

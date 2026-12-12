@@ -69,18 +69,19 @@ function region(c, alpha, size, x0 = 0, y0 = 0) {
 function islands(pixels) {
   const seen = new Uint8Array(10000), boxes = [];
   for (let pixel=0;pixel<10000;pixel++) {
-    if (seen[pixel] || pixels[pixel*4+3]<100) continue;
+    if (seen[pixel] || pixels[pixel*4+3]<42) continue;
     const pending=[pixel];
     seen[pixel]=1;
-    let l=100,t=100,r=0,b=0;
+    let l=100,t=100,r=0,b=0, ink=false;
     while (pending.length) {
       const i=pending.pop(), x=i%100, y=Math.floor(i/100);
+      ink ||= pixels[i*4+3]>=100;
       l=Math.min(l,x); t=Math.min(t,y); r=Math.max(r,x); b=Math.max(b,y);
-      for (const n of [x?i-1:-1,x<99?i+1:-1,i-100,i+100]) {
-        if (n>=0 && n<10000 && !seen[n] && pixels[n*4+3]>=100) { seen[n]=1; pending.push(n); }
+      for (const n of [i-100,i+100,...(x?[i-101,i-1,i+99]:[]),...(x<99?[i-99,i+1,i+101]:[])]) {
+        if (n>=0 && n<10000 && !seen[n] && pixels[n*4+3]>=42) { seen[n]=1; pending.push(n); }
       }
     }
-    boxes.push([l,t,r-l+1,b-t+1]);
+    if (ink) boxes.push([l,t,r-l+1,b-t+1]);
   }
   return boxes;
 }
@@ -90,6 +91,7 @@ const probe = window.probe = {
   sample(c, p, muse, yaw, render) {
     if (active || !c.canvas.matches('.stick-stage')) return;
     if (p.order.length) figures++;
+    if (frameMutation?.hand && p.order.includes('hand1')) p = {...p,order:['hand1']};
     const {face, parts, beat, order} = p, front = face === 'front';
     const side = face.startsWith('side');
     const point = ([x,y]) => ({x,y});
@@ -138,7 +140,6 @@ const probe = window.probe = {
       beat === 'take' ? (p.scale>=.6 || order.length===2 ? ['head','hand0'] : ['head']) :
       current === 'peek' && beat === 'wave' ? ['head','hand1'] : full;
     requireRule(order.join() === expected.join(),'whole parts and paint order');
-    requireRule(order.includes('body') || order.includes('head') || !order.length,'lone waving hand');
     if (!order.length) return;
     const matrix = c.getTransform(), center = matrix.transformPoint({x:p.x,y:p.y});
     const x0 = Math.round(center.x)-50, y0 = Math.round(center.y)-50;
@@ -152,14 +153,20 @@ const probe = window.probe = {
     if (!box) return;
     requireRule(box.left>=0 && box.right<=c.canvas.width && box.top>=0 && box.bottom<=c.canvas.height,'sample edge');
     if (current === 'walk' && !c.canvas.dataset.exit) requireRule(box.bottom-box.top >= 12,'minimum height');
-    if (current !== 'peek' || order.length !== 2 || c.canvas.dataset.exit) return;
-    const [x,y] = parts.head[0], hx = (x*Math.cos(p.rotation)-y*Math.sin(p.rotation))*p.scale;
-    const hy = (x*Math.sin(p.rotation)+y*Math.cos(p.rotation))*p.scale;
-    const head = matrix.transformPoint({x:p.x+hx,y:p.y+hy});
-    for (const [l,t,width,height] of islands(box.pixels)) {
-      const includesHead = head.x-x0>=l && head.x-x0<l+width && head.y-y0>=t && head.y-y0<t+height;
-      requireRule(includesHead || width >= 6 && height >= 5,'detached dot');
-    }
+    const radians = p.rotation, cs=Math.cos(radians), sn=Math.sin(radians);
+    const screen = ([x,y]) => matrix.transformPoint({x:p.x+p.scale*(x*cs-y*sn),y:p.y+p.scale*(x*sn+y*cs)});
+    const local = pt => ({x:pt.x-x0,y:pt.y-y0});
+    const head = order.includes('head') ? local(screen(parts.head[0])) : null;
+    const wrists = [0,1].filter(i=>order.includes('hand'+i) || order.includes('arm'+i)).map(i=>screen(parts['hand'+i][0]));
+    const bodyShown = order.includes('body');
+    checkParts(box,{x:x0,y:y0},head,wrists.map(local),p.scale,!bodyShown);
+    if (!bodyShown) return;
+    const legs = [parts.leg0,parts.leg1], arms = [parts.arm0,parts.arm1];
+    const scale = Math.hypot(matrix.a,matrix.b)*p.scale;
+    checkLimbs(legs.map(a=>a.slice(0,3).map(point)),arms.map(a=>a.map(point)),parts.body.map(point),scale,front);
+    recordSupport(center.x,center.y,legs.flatMap(leg=>leg.slice(2).map(screen)),wrists,[],
+      c.canvas.dataset.exit,[0,0,c.canvas.width,c.canvas.height]);
+
   },
   inspect(c, p, front, muse, parts, render) {
     if (active || !c.canvas.matches('.stick-stage')) return;
@@ -199,11 +206,16 @@ const probe = window.probe = {
       }
     }
     requireRule(c.globalAlpha === 1, 'ghost');
-    const m = c.getTransform(), x0 = Math.round(m.e) - 50, y0 = Math.round(m.f) - 50;
+    const m = c.getTransform(), center = m.transformPoint(hip);
+    const x0 = Math.round(center.x)-50, y0 = Math.round(center.y)-50;
     mask.reset();
     mask.setTransform(m.a, m.b, m.c, m.d, m.e - x0, m.f - y0);
     active = true;
     try { render(mask, p, front, muse); } finally { active = false; }
+    if (frameMutation?.part && tick === 55) {
+      mask.resetTransform();
+      mask.fillRect(79,66,3,3);
+    }
     const box = region(mask, 100, [100,100], x0, y0);
     if (!box) return;
     const bounds = [[0, 0, c.canvas.width, c.canvas.height], ...(contexts.get(c)?.bounds ?? [])]
@@ -214,6 +226,36 @@ const probe = window.probe = {
       requireRule(box.left >= l && box.top >= t && box.right <= r && box.bottom <= b, 'partial at edge');
       requireRule(p.headOnly || Math.abs(Math.cos(f?.rot ?? 0)) < .4 || box.bottom - box.top >= 12, 'minimum height');
       requireRule(box.solid > 0, 'opaque silhouette');
+    }
+    const screen = point => m.transformPoint(point);
+    const local = pt => ({x:pt.x-x0,y:pt.y-y0});
+    const wrists = arms.map(a=>screen(a.end));
+    const scale = Math.hypot(m.a,m.b);
+    checkParts(box,{x:x0,y:y0},local(screen(crown)),wrists.map(local),scale,!!p.headOnly);
+    if (!p.headOnly) {
+      const limb = a => [a.start,a.joint,a.end];
+      const profiles = [limb(legs[0]),limb(legs[1])];
+      const reach = [limb(arms[0]),limb(arms[1])];
+      if (frameMutation?.legs && tick === 55) profiles[0]=profiles[1];
+      if (frameMutation?.arm && tick === 55) reach[1]=[shoulders,back,hip];
+      checkLimbs(profiles,reach,[hip,back,shoulders],scale,front);
+      const feet = legs.flatMap(({end},i) => {
+        const roll = parts.gait?.rolls[i] ?? (!front && !p.planted ? p.toes ?? 0 : 0);
+        const x = front ? (i ? .8 : -.8) : 1.2;
+        return [-1.8,0,1.8].map(dx=>{
+          const xx = x+dx, yy = 1.25+roll*.24;
+          return screen({x:end.x+xx*Math.cos(roll)-yy*Math.sin(roll),y:end.y+xx*Math.sin(roll)+yy*Math.cos(roll)});
+        });
+      });
+      const rest = f.rolling ? [hip,back,shoulders,crown].map(screen) :
+        Math.abs(Math.cos(f.rot))<.76 ? [hip,back,shoulders].map(screen) : [];
+      if (f.rolling) for (let y=box.bottom-2;y<box.bottom;y++) {
+        for (let x=box.left;x<box.right;x++) {
+          if (box.pixels[((y-y0)*100+x-x0)*4+3]>=100) rest.push({x,y:y+.5});
+        }
+      }
+      recordSupport(f.x+(f.bounds && contexts.get(c)?.bounds.length ? f.bounds.left : 0),
+        f.y+(f.bounds && contexts.get(c)?.bounds.length ? f.bounds.top : 0),feet,wrists,rest,c.canvas.dataset.exit,[l,t,r,b]);
     }
     if (current === 'peek') return;
     for (const {left, top, right, bottom} of textBoxes) {
@@ -269,16 +311,6 @@ function fixture(name) {
   return body;
 }
 
-function peekMask(c) {
-  const f = Math.floor((tick - 1) * 24 / fps + 1e-7);
-  const box = region(c, 100, [c.canvas.width, c.canvas.height]);
-  if (!box) return;
-  requireRule(figures > 0 || f < 214 || f >= 252, 'lone waving hand');
-  if (f >= 72 && f < 123) {
-    requireRule(box.right - box.left >= 6 && box.bottom - box.top >= 5, 'detached dot');
-  }
-}
-
 window.runMuse = (name, variant, seconds, render = false, seed = .35) => {
   Math.random = () => seed;
   const {startStick} = modules.stick;
@@ -298,6 +330,9 @@ window.runMuse = (name, variant, seconds, render = false, seed = .35) => {
   issues = new Map();
   checks.clear();
   const frames = [];
+  tracks = new Map();
+  scenery.width = canvas.width; scenery.height = canvas.height;
+  tracking = c;
   let sampled = -1;
   let actorFrames = 0, frameCount = 0, exiting = false, sawCatch = false;
   image.width = 320;
@@ -305,6 +340,9 @@ window.runMuse = (name, variant, seconds, render = false, seed = .35) => {
   for (tick = 0; tick <= Math.ceil(seconds * fps) + 36 && canvas.isConnected; tick++) {
     if (!exiting && tick === Math.ceil(seconds * fps)) { stage.leave(); exiting = true; }
     figures = 0;
+    frameActors = [];
+    actorSlot = -1;
+    looseHands = [];
     now += 1000 / fps;
     const callbacks = Array.from(raf.values());
     raf.clear();
@@ -313,7 +351,11 @@ window.runMuse = (name, variant, seconds, render = false, seed = .35) => {
     if (!canvas.isConnected) break;
     if (canvas.dataset.exit==='catch') sawCatch=true;
     requireRule(raf.size === 1 && (!exiting || canvas.dataset.exit), 'exit and frame loop');
-    if (name === 'peek' && !exiting) peekMask(c);
+    for (const hand of looseHands) {
+      const anchor = frameActors.some(actor=>actor?.wrists.some(wrist=>mag(wrist,hand)<3));
+      requireRule(anchor,'lone hand',[hand.x,hand.y]);
+    }
+    checkSupportFrame(canvas);
     frameCount++;
     if (figures) actorFrames++;
     const sampleTick = Math.floor(tick*captureRate/fps+1e-7);
@@ -329,6 +371,8 @@ window.runMuse = (name, variant, seconds, render = false, seed = .35) => {
       frames.push(image.toDataURL().split(',')[1]);
     }
   }
+  tracking = null;
+  checkArcs();
   requireRule(actorFrames > 0, 'actor coverage');
   requireRule(!canvas.isConnected, 'exit cleanup');
   stage.stop();
@@ -389,11 +433,11 @@ window.runSampleControls = () => {
     probe.sample(c,p,'robot',1,render);
     if (!issues.has(label)) throw new Error('Negative control missed '+label);
   };
-  fail('peek',hideSample(88),'detached dot', () => {}, (ctx,p) => {
+  fail('peek',hideSample(88),'detached part', () => {}, (ctx,p) => {
     paintSample(ctx,{...p,order:['head']},'frog');
-    ctx.beginPath(); ctx.arc(157,95,1.8,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(197,120,1.8,0,Math.PI*2); ctx.fill();
   });
-  fail('peek',hideSample(230),'lone waving hand',p=>{p.order=['hand1'];});
+  fail('peek',hideSample(230),'lone hand',p=>{p.order=['hand1'];});
   fail('walk',walkSample(133),'collapsed stride',p=>{
     p.parts.leg1=p.parts.leg0;
     p.pins[1]=p.pins[0];
@@ -412,6 +456,23 @@ window.runSampleControls = () => {
   fail('walk',walkSample(120),'sample exit',p=>{p.exit=p.frame+7;});
   fail('walk',walkSample(120),'sample edge',p=>{p.x=0;});
   return ['PASS 10 negative controls for frame rules'];
+};
+
+window.runGeometryControls = () => {
+  const examples = [
+    ['rappel','merged legs',{legs:true},1.4],
+    ['moonwalk','arm folded over hip',{arm:true},1.4],
+    ['rappel','detached part',{part:true},1.4],
+    ['peek','lone hand',{hand:true},10.8],
+    ['family','missing support',{support:false},6],
+  ];
+  for (const [name,rule,mutation,seconds] of examples) {
+    frameMutation = mutation;
+    try {
+      if (!runMuse(name,0,seconds).issues[rule]) throw new Error(name+' negative control missed '+rule);
+    } finally { frameMutation=undefined; }
+  }
+  return ['PASS 5 geometry negative controls from live routine frames'];
 };
 
 window.runPeekInterruptions = () => {

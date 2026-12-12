@@ -44,13 +44,19 @@ const loaders = names.map(name => {
   if (!source && name === 'muse-samples') return '';
   if (name === 'stick') {
     const line = source.match(/const \{x, y\} = drawMuse\(c, p, front, [^;]+;/)[0];
-    source = patch(source, line, 'window.probe.fig = f;\n' + line + '\nwindow.probe.fig = null;');
+    source = source.replace(/function drawFig\([^\n]+\) \{/, match => match +
+      '\nif (tracking === c) { actorSlot = frameActors.length; frameActors.push(null); }');
+    source = patch(source, line, 'window.probe.fig = f; paintingActor = true;\n' + line + '\npaintingActor = false; window.probe.fig = null;');
   }
   if (name === 'muse-samples') {
     const line = 'if (!p.order.length) return;';
     source = patch(source,line,'window.probe.sample(c,p,muse,yaw,paintSample);\n' + line);
+    source = source.replace('  const ink = museColor(muse), width', '  const prior = paintingActor; paintingActor = true;\n  const ink = museColor(muse), width');
+    source = source.slice(0,source.lastIndexOf('  c.restore();')) + source.slice(source.lastIndexOf('  c.restore();')).replace('  c.restore();','  c.restore(); paintingActor = prior;');
   }
   if (name === 'muse-rig') {
+    source = source.replace(/function drawMuseHand\([^\n]+\) \{/, match => match +
+      '\nif (tracking === c && !paintingActor) looseHands.push(c.getTransform().transformPoint(end));');
     const line = source.match(/const \{hip, back, shoulders, neck, crown, toes, arms, legs[^}]*\} = (?:geometry|rig\(p, front\));/)[0];
     source = patch(source, line, line + '\nwindow.probe.inspect(c, p, front, muse, {hip,back,shoulders,neck,crown,arms,legs,gait:typeof gait === "undefined" ? undefined : gait}, drawMuse);');
   }
@@ -84,6 +90,7 @@ def write_clip(out, name, frames, rate):
                              for i in range(len(images))], loop=0, disposal=1)
     sheet = Image.new("RGB", (4 * 960, 2 * 3 * images[0].height))
     samples = {
+        "rappel": [9,19,28,45,63,73,82,105],
         "peek": [15,39,83,101,112,155,183,230],
         "slackline-approved": [2,12,19,28,40,51,62,73],
         "walk": [14,34,62,83,93,112,139,165],
@@ -120,6 +127,7 @@ def main():
         page.set_content(STYLE)
         page.add_script_tag(content=bundle)
         page.add_script_tag(path=HERE / "muse-frame-page.js")
+        page.add_script_tag(path=HERE / "muse-geometry.js")
         groups = page.evaluate("""() => {
           const {ROUTINES, allActs} = modules.stick;
           const {durations,previewVariants} = modules['stick-acts'];
@@ -144,8 +152,9 @@ def main():
                 variants.append(result)
             issues = sorted({k for v in variants for k in (v.get("issues") or (["fixture"] if "setup" in v else []))})
             print(f"{name}: {'FAIL ' + ', '.join(issues) if issues else 'PASS'} ({count} variants)", flush=True)
+        args.results.write_text(json.dumps(results, indent=2) + "\n")
         if not args.baseline and not args.only:
-            for proof in page.evaluate("() => [...runMuseLifecycle(), ...runSampleControls(), ...runPeekInterruptions()]"):
+            for proof in page.evaluate("() => [...runMuseLifecycle(), ...runSampleControls(), ...runGeometryControls(), ...runPeekInterruptions()]"):
                 print(proof, flush=True)
         if not args.baseline and (not args.only or 'barrels' in args.only):
             alternate = page.evaluate("() => [0, 1, 2].map(i => runMuse('barrels',i,12,false,.95))")

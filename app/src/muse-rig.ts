@@ -10,7 +10,7 @@ export type Pose = {
   lean: number; crouch: number;
   lumbar?: number; thoracic?: number; cervical?: number; toes?: number;
   handL?: Hand; handR?: Hand; expression?: Expression; planted?: boolean;
-  gait?: 'walk' | 'run' | 'slide'; distance?: number; headOnly?: boolean;
+  gait?: 'walk' | 'run' | 'slide'; distance?: number; headOnly?: boolean; gloves?: string;
 };
 
 export const neutralPose: Pose = {
@@ -54,7 +54,8 @@ export function rig(p: Pose, front: boolean) {
       const first = side * (fold / 2 + .08);
       return jointed(start, first, first - side * fold, legLength);
     }
-    return jointed(hip, angle, angle - fold, legLength);
+    const root = { x:hip.x+(side<0?-2.8:1.1), y:hip.y };
+    return jointed(root, angle, angle - fold, legLength);
   };
   const legs = gait ? gait.feet.map(end => {
     const dx = end.x-hip.x, dy = end.y-hip.y;
@@ -62,6 +63,25 @@ export function rig(p: Pose, front: boolean) {
     const first = axis+Math.acos(Math.min(1,reach/(2*legLength)));
     return {start:hip,joint:move(hip,first,legLength),end};
   }) : [leg(-1, p.hipL, p.kneeL), leg(1, p.hipR, p.kneeR)];
+  if (!front) {
+    const [far,near] = legs;
+    const segmentGap = (p: Point,a: Point,b: Point) => {
+      const x=b.x-a.x, y=b.y-a.y;
+      const k=clamp(((p.x-a.x)*x+(p.y-a.y)*y)/(x*x+y*y),0,1);
+      return Math.hypot(p.x-a.x-k*x,p.y-a.y-k*y);
+    };
+    const clearance = (a: Limb,b: Limb) => Math.max(...[a.joint,a.end].map(p=>
+      Math.min(segmentGap(p,b.start,b.joint),segmentGap(p,b.joint,b.end))));
+    const gap = Math.max(clearance(far,near),clearance(near,far));
+    if (gap<3.2) {
+      const shift = (dx: number) => {
+        const move = ({x,y}: Point) => ({x:x+dx,y});
+        return {start:move(far.start),joint:move(far.joint),end:move(far.end)};
+      };
+      const left = shift(gap-5.1), right = shift(5.1-gap);
+      legs[0] = clearance(left,near)>=clearance(right,near) ? left : right;
+    }
+  }
   if (p.planted && !gait) {
     const offset = -1.5 - Math.max(...legs.map(({end}) => end.y));
     const moved = new Set(legs.flatMap(({start, joint, end}) => [start, joint, end]));
@@ -79,9 +99,14 @@ export function rig(p: Pose, front: boolean) {
     const wrapped = (sign*(aim+thoracic)+3*Math.PI)%tau-Math.PI;
     const relative = wrapped < -120*rad ? wrapped+tau : wrapped;
     const first = -thoracic+sign*clamp(relative,-60*rad,Math.PI-1e-7);
-    const second = first+sign*fold;
-    return jointed({ x: shoulders.x + (front ? side * 6 * unit : 0), y: shoulders.y + unit },
-      first, second, armLength);
+    const start = { x: shoulders.x + (front ? side * 6 * unit : 0), y: shoulders.y + unit };
+    const limb = jointed(start,first,first+sign*fold,armLength);
+    if (front || side < 0 || limb.end.y < back.y-1 || limb.end.y > hip.y+2 ||
+        Math.abs(limb.end.x-hip.x) > 3.6 || Math.abs(limb.joint.x-back.x) > 5.3) return limb;
+    const dir = limb.end.x < hip.x ? -1 : 1;
+    const reach = armToward(hip.x + dir * 5.6 - start.x,limb.end.y-start.y);
+    const outside = -thoracic+clamp(reach.shoulder+thoracic,-60*rad,Math.PI-1e-7);
+    return jointed(start,outside,outside+Math.min(2.53,reach.elbow),armLength);
   };
   return { hip, back, shoulders, neck, crown, toes, legs, gait, arms: [arm(-1, p.shL, p.elL), arm(1, p.shR, p.elR)] };
 }
@@ -211,7 +236,7 @@ export function drawMuse(c: CanvasRenderingContext2D, p: Pose, front: boolean, m
   };
   if (p.headOnly) { mask(); return arms[1].end; }
   const ink = museColor(muse);
-  const far = `color-mix(in srgb, ${ink} 76%, black)`;
+  const far = `color-mix(in srgb, ${ink} 68%, black)`;
   const pale = muse === 'round' || muse === 'astronaut';
   c.lineCap = 'round';
   c.lineJoin = 'round';
@@ -235,16 +260,18 @@ export function drawMuse(c: CanvasRenderingContext2D, p: Pose, front: boolean, m
   const arm = (index: number, color: string) => {
     limb(arms[index], (index || front ? .95 : .88) * width, color);
     const {end, joint} = arms[index];
-    drawMuseHand(c, end, joint, index ? 1 : -1, index ? p.handR : p.handL, color);
+    if (p.gloves) oval(c,end.x,end.y,2.9,2.9,index || front ? p.gloves :
+      `color-mix(in srgb, ${p.gloves} 76%, black)`);
+    else drawMuseHand(c, end, joint, index ? 1 : -1, index ? p.handR : p.handL, color);
   };
   arm(0, front ? ink : far);
   leg(0, front ? ink : far);
-  if (pale) path(c, [hip, back, shoulders, neck], width * 1.1 + .6, '#535867');
-  path(c, [hip, back, shoulders, neck], width * 1.1, ink);
+  if (pale) path(c, [hip, back, shoulders, neck, crown], width * 1.1 + .6, '#535867');
+  path(c, [hip, back, shoulders, neck, crown], width * 1.1, ink);
   if (front) {
     path(c, [arms[0].start, arms[1].start], width, ink);
-    path(c, [legs[0].start, legs[1].start], width, ink);
   }
+  path(c, [legs[0].start, hip, legs[1].start], width, ink);
   mask();
   leg(1, ink);
   arm(1, ink);

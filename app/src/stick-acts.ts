@@ -1,4 +1,4 @@
-import { armToward, drawMuseHand, neutralPose, rig, rotationPivot, type Pose } from './muse-rig';
+import { armToward, neutralPose, rig, rotationPivot, type Pose } from './muse-rig';
 import type { TextRow } from './stick-layout';
 import { hideSample, paintSample } from './muse-samples';
 
@@ -6,12 +6,13 @@ type Point = { x: number; y: number };
 type Move = Partial<Pose>;
 export type ActFrame = {
   c: CanvasRenderingContext2D;
-  width: number; height: number; t: number; variant: number; ink: string; accent: string; skin: string;
+  width: number; height: number; t: number; variant: number; ink: string; accent: string;
   rows?: TextRow[];
   muse?: string;
   ledges: { x1: number; x2: number; y: number }[];
   letters: Record<string, Point[]>;
-  actor: (x: number, y: number, pose?: Move, face?: number, angle?: number, scale?: number, color?: string) => void;
+  floor: (y: number, x1?: number, x2?: number) => void;
+  actor: (x: number, y: number, pose?: Move, face?: number, angle?: number, scale?: number, color?: string, rolling?: boolean) => void;
 };
 type Act = {
   variants: number; scroll: 'drop' | 'chase' | 'ride' | 'pair';
@@ -85,6 +86,7 @@ function source(s: ActFrame, key: string, x: number, y: number, index = 0) {
 function bow(s: ActFrame) {
   const { width: w, height: h, t, variant: v, actor } = s;
   const x = w * 0.56, y = h - 34;
+  s.floor(y+5,8,x+14);
   const walk = span(t, 0, 1), lean = span(t, 0.9, 1.65), crack = span(t, 2.8, 3.2);
   const fall = span(t, 3.2, 4.45), restore = span(t, 4.18, 4.7);
   const hinge = crack * (1 - restore), shake = Math.sin(t * 28) * arc(crack);
@@ -116,8 +118,10 @@ function ape(s: ActFrame) {
   const x = w / 2, y = h - 13, climb = span(t, 0, 1.6), down = span(t, 4.3, 5.35);
   const px = x - 14 + 10 * climb + down * (v === 2 ? -50 : 48), py = y - 37 * climb + (h - y + 92) * down ** 2;
   const swat = Math.sin(t * (v === 0 ? 8 : 12));
+  s.floor(y);
+  line(s,s.accent,3,x-14,y,x-14,y-80,x+11,y-80);
   glyph(s, 'H', x, y - 20, 62);
-  actor(px, py, { crouch: 0.5, hipL: 0.75, hipR: -0.78, kneeL: 0.85, shL: -2 + swat, shR: 2 + swat },
+  actor(px, py, { crouch: 0.5, planted:!down, hipL: 0.75, hipR: -0.78, kneeL: 0.85, shL: -2 + swat, shR: 2 + swat },
     1, 0, 1.42, '#a67554');
 
   const flight = span(t, 1.1, 1.75) * (1 - span(t, 4.05, 4.9));
@@ -166,6 +170,7 @@ function dynamite(s: ActFrame) {
 function soccer(s: ActFrame) {
   const { t, variant: v, width: w, height: h, actor } = s;
   const y = h - 14, x = w * 0.48, out = span(t, 5.3, 6.15);
+  s.floor(y);
   const start = source(s, v === 1 ? 'i' : '.', x - 29, y - 3);
   const contact = [[13, -6], [10, -19], [0, -42], [-9, -17]];
   const order = [[0, 1, 0, 2, 2], [1, 3, 1, 0, 2], [0, 2, 3, 1, 2]][v];
@@ -185,7 +190,7 @@ function soccer(s: ActFrame) {
   const by = t < 3.65 ? lerp(beat ? y + a[1] : start.y, y + b[1], k) - arc(k) * 29 :
     lerp(lerp(y-42,y+1.16*trackY-4,catchIt), start.y, back) - arc(back) * 17;
   const lift = 1 - arc(k);
-  actor(lerp(x, w + 24, out), y, out ? strides(t, true) : { ...wide, lean: bend * 1.28,
+  actor(lerp(x, w + 24, out), y, out ? strides(t, true) : { ...wide, lean: bend * 1.28, planted:true,
     hipR: 0.32 + lift * (order[beat] === 1 ? 1.43 : 0.72), kneeR: order[beat] === 1 ? 1.65 : 0.2,
     hipL: order[beat] === 3 ? -0.86 : -0.1, shL: -1.4 - bend });
   if (back < 1) oval(s, bx, by, 3.9, 3.9, coral);
@@ -194,6 +199,7 @@ function soccer(s: ActFrame) {
 function broom(s: ActFrame) {
   const { t, variant: v, width: w, height: h, actor } = s;
   const x0 = w / 2 - 8, y = h - 24, run = span(t, 4.4, 5.5);
+  s.floor(y-3);
   const x = lerp(x0 - 21 + Math.min(3, Math.floor(t)) * 9, w + 26, run);
   const sweep = arc(t % 1) * (1 - run);
   const tip = x + 14 + sweep * 11, base = y - sweep * (v === 1 ? 6 : 1);
@@ -212,8 +218,9 @@ function vault(s: ActFrame) {
   const y = h - 13, jump = span(t, 0.42, 1.65), launch = span(t, 1.85, 2.35);
   const step = span(t, 2.36, 3.1), kick = span(t, 2.95, 3.6), hoop = span(t, 3.55, 4.1);
   const hat = span(t, 4.84, 5.5), drop = span(t, 5.72, 6.24), exit = span(t, 5.92, 7);
+  s.floor(y);
   const x = lerp(w * 0.18, w * 0.46, jump) + step * 16 + (w * 0.54 + 20) * exit;
-  const lift = arc(jump) * (37 + 6 * v), swing = Math.sin(t * (11 + 3 * v));
+  const lift = arc(jump) * Math.min(32+5*v,h-76), swing = Math.sin(t * (11 + 3 * v));
   const f = y - lift;
   const arms = t < 2.35 ? { ...reach, shR: 1.4 + 1.2 * arc(launch) } : wide;
   actor(x + swing * 2 * hoop * (1 - drop), f, { ...(t>=5.5 && t<5.92 ? {planted:true} : strides(t)), ...arms, hipR: 1.45 * arc(kick) + 0.7 * arc(jump),
@@ -235,24 +242,29 @@ function vault(s: ActFrame) {
 
 function sit(s: ActFrame) {
   const { c, t, width: w, height: h, variant: v, actor } = s;
-  const x = w * 0.48, y = h - 33, pop = span(t, 0, 0.66), hop = span(t, 0.58, 1.35);
+  const x = w * 0.48, y = h - 33, hop = span(t, 0.58, 1.35);
+  s.floor(y+5,x-34,x+34);
+  s.floor(h-12);
   const watch = span(t,1.45,1.72)*(1-span(t,2.06,2.26)), shrug = arc(span(t, 2.58, 3.18)), ending = span(t, 3.2, 3.82);
   const lean = v === 2 ? -1.5 * ending : 0, roll = span(t, 4.48, 5.6);
   const sleep = v === 1 && t > 3.72, tip = v === 2 && t > 3.2;
   const approach = v === 0 ? ending : 0, knock = arc(span(t, 3.72, 4.3));
   const size = 1.16 + approach * 0.35;
   const px = x + (sleep ? roll * 27 : 0) + (v === 0 ? span(t, 5.7, 6.35) * (w - x + 26) : 0);
-  const py = y + 39 - pop * 24 - 13 * arc(hop) - approach * 15 +
-    (sleep ? 60 * roll ** 2 - ending * 5 : 0) + (tip ? 36 * ending ** 2 : 0);
+  const edge = y+5;
+  const fromSeat = sleep ? roll : tip ? ending : 0;
+  const py = t<.58 ? lerp(y+38,edge,span(t,0,.55)) : approach ? lerp(edge,h-12,approach**2) :
+    lerp(edge,h-12,fromSeat**2)-10*arc(hop);
+  const thumbs = tip ? span(t,3.96,4.3)*(1-span(t,5.25,5.6)) : 0;
   const reachGlass = span(t, 4.4, 5.41);
   const drawing = reachGlass > 0 && reachGlass < 1;
   const seated: Move = { hipL: 1.45, hipR: 1.35, kneeL: 1.5 + Math.sin(t * 14) * 0.28, kneeR: 1.36,
     lean: watch * 0.52, shL: -0.35 - shrug, shR: 0.5 + watch * 0.6 + shrug, elR: -watch * 2,
-    expression: t > 2.34 && t < 2.48 ? 'blink' : undefined, headOnly:t<.66 || tip };
-  actor(px, py, approach ? { shR: 1.16 + knock + (drawing ? 0.65 - reachGlass : 0), elR: -0.62,
+    expression: t > 2.34 && t < 2.48 ? 'blink' : undefined, headOnly:t<.55 };
+  actor(px, py, thumbs ? {planted:true,shR:1.9,elR:.65,handR:'thumb',expression:'smile'} : approach ? { shR: 1.16 + knock + (drawing ? 0.65 - reachGlass : 0), elR: -0.62,
     handR: drawing ? 'point' : knock ? 'fist' : undefined, expression: 'smile' } :
     sleep ? { ...seated, expression: 'sleep' } : v === 1 && ending ? { ...cheer, expression: 'shock' } : seated,
-    approach ? 0 : 1, lean + (sleep ? -ending * 1.57 + roll * tau : 0), size);
+    approach || thumbs ? 0 : 1, thumbs ? 0 : lean + (sleep ? -ending * 1.57 + roll * tau : 0), size);
   glyph(s, 'Thinking', x - 3, y + 6, 15);
   if (watch) {
     oval(s, x + 11, y - 11, 4, 4, honey);
@@ -277,19 +289,13 @@ function sit(s: ActFrame) {
     c.stroke();
   } else if (sleep && !roll) {
     glyph(s, 'z', x - 20, y - 18 - 6 * Math.sin(t * 5), 12, -0.2, purple);
-  } else if (tip) {
-    const up = span(t, 3.96, 4.3) * (1 - span(t, 5.25, 5.6));
-    if (up) {
-      const wrist = {x: x - 14, y: y - 13 * up};
-      line(s, '#f2f2f7', 2.1, x - 14, y, wrist.x, wrist.y);
-      drawMuseHand(c, wrist, {x: x - 14, y}, -1, 'thumb', s.skin);
-    }
   }
 }
 
 function mower(s: ActFrame) {
   const { t, width: w, height: h, variant: v, actor, c } = s;
   const y = h - 18, stop = w * 0.4;
+  s.floor(y);
   const at = lerp(5, stop, span(t, 0, 1.58)), kick = arc(span(t, 2.31, 2.8));
   const chase = v >= 2, trip = chase ? span(t, 1.42, 1.9) : 0;
   const turn = span(t, 2.72, 3.21), returnRun = span(t, 3.03, 4.51);
@@ -299,7 +305,7 @@ function mower(s: ActFrame) {
   let motion: Move = { ...strides(t), ...reach };
   if (!chase) {
     const dead = t > 1.58 && t < 2.8;
-    if (dead) motion = { lean: 0.5 - arc(span(t, 1.65, 2.28)) * 0.75, shR: 1.4, hipR: kick * 1.6 };
+    if (dead) motion = { planted:true, lean: 0.5 - arc(span(t, 1.65, 2.28)) * 0.75, shR: 1.4, hipR: kick * 1.6 };
     if (v === 0) {
       mx += leave * (w - stop + 28);
       px = mx - 25;
@@ -313,8 +319,8 @@ function mower(s: ActFrame) {
       const sore = t < 4.08, shake = Math.sin(t * 28);
       py -= sore ? Math.abs(Math.sin(t * 9)) * 11 : 0;
       px += sore ? -6 : 4 + shake * 1.7;
-      motion = sore ? { ...cheer, hipR: 1.6, kneeR: 1.1, expression: 'shock' } :
-        { ...reach, lean: 0.65, hipL: -0.9, hipR: 0.9, crouch: 0.5 + shake * 0.23 };
+      motion = sore ? { ...cheer, planted:true, hipR: 1.6, kneeR: 1.1, expression: 'shock' } :
+        { ...reach, planted:true, lean: 0.65, hipL: -0.9, hipR: 0.9, crouch: 0.5 + shake * 0.23 };
       if (leave) {
         px = lerp(px, -25, leave);
         motion = strides(t, true);
@@ -326,7 +332,7 @@ function mower(s: ActFrame) {
     mx = lerp(mx, far, runaway) - 7 * arc(turn) - (far - pivot) * returnRun ** 2;
     face = t > 3.96 ? -1 : 1;
     rot = trip * (1 - recover) * pi / 2;
-    py += trip * (1 - recover) * 7;
+    if (v!==2) py += trip * (1 - recover) * 7;
     px -= 10 * returnRun;
     if (trip) motion = { ...wide, hipL: Math.sin(t * 13), kneeR: 1.2, expression: 'shock' };
     if (v === 2) {
@@ -353,7 +359,7 @@ function mower(s: ActFrame) {
   const dir = chase ? Math.cos(turn * pi) : 1;
   glyph(s, 'Thinking', w * 0.52, y + 7, 14);
   if (chase) glyph(s, 'L', far + 13, y - 8, 24, arc(turn) * 0.4, purple);
-  actor(px, py, motion, motion.handR === 'open' ? 0 : face, rot);
+  actor(px, py, motion, motion.handR === 'open' ? 0 : face, rot, undefined, undefined, v===2 && !!rot);
   c.save();
   c.translate(mx, y);
   c.scale(dir, 1);
@@ -374,6 +380,7 @@ function mower(s: ActFrame) {
 function paint(s: ActFrame) {
   const { width: w, height: h, t, variant: v, actor } = s;
   const y = h - 19, stopped = span(t, 0.1, 2.9), caught = span(t, 2.9, 3.37), hide = span(t, 3.46, 3.91);
+  s.floor(y);
   const x = lerp(w * 0.5 - 59, w * 0.5 + 16, stopped) + span(t, 5.12, 6.15) * (w / 2 + 15);
   const color = [teal, purple, coral][v];
   glyph(s, 'Thinking', w / 2, y + 6, 15);
@@ -462,11 +469,13 @@ export function drawSlackExit(s: ActFrame, kind: 'up' | 'side' | 'bow' | 'fall',
 function plank(s: ActFrame) {
   const { t, width: w, height: h, variant: v, actor } = s;
   const y = h - 19, walk = span(t, 0, 1.19), centre = w * 0.47;
+  s.floor(y);
   const hit = span(t, 1.21, 1.63), caught = span(t, 1.58, 2.06), help = span(t, 2, 2.5);
   const raise = span(t, 3.15, 3.72), again = span(t, 3.86, 4.24), fling = span(t, 4.16, 5.2);
   const run = span(t, 5.05, 5.96), bridge = span(t, 5.85, 6.24), leave = span(t, 6.16, 7);
   const px = lerp(-14, centre, walk) - 17 * (help - raise) + run * (w - centre - 55);
-  const x = lerp(px, w + 28, leave), friend = lerp(-39, centre - 29, walk) - fling * (centre + 28);
+  const slide = span(t,5.2,5.96);
+  const x = lerp(px, w + 28, leave), friend = lerp(-39, centre - 29, walk) - fling * (centre - 63) - 76 * slide;
   const brush = Math.sin(t * 26) * arc(span(t, 2.41, 3.13));
   const turn = hit - raise + again, flat = caught - raise;
   const dir = Math.cos(turn * pi);
@@ -474,8 +483,8 @@ function plank(s: ActFrame) {
   const end = grip + lerp(47 * dir, 55, bridge);
   line(s, honey, 5, grip, my, end, my + 4 * Math.sin(t * 5) * (1 - bridge));
   if (arc(hit) || arc(again)) spark(s, centre - 25, y - 23, 11 * (arc(hit) + arc(again)), coral);
-  actor(friend, y + 7 * flat - (22 + v * 9) * arc(fling), caught ? { ...cheer, expression: 'shock' } : strides(t),
-    1, -flat * pi / 2 - fling * (1 + v) * tau, 1.08, teal);
+  actor(friend, y - (22 + v * 9) * arc(fling), caught ? { ...cheer, expression: 'shock' } : strides(t),
+    1, -flat * pi / 2 - (fling<1?fling:0) * (1 + v) * tau, 1.08, teal,!fling && !!flat);
   actor(x, y, { ...(t<2.5 || t>=3.15 ? strides(t, !!run && !leave) : {planted:true}), shR: 1.25 + brush * 0.72, lean: flat * 0.75, crouch: flat,
     expression: again ? 'smile' : caught && !raise ? 'shock' : undefined }, turn > 0.5 && !again ? -1 : 1);
   if (again) for (const d of [-1, 1]) {
@@ -515,6 +524,10 @@ function skateboard(s: ActFrame) {
 function gym(s: ActFrame) {
   const { t, width: w, height: h, actor, variant: v } = s;
   const base = h - 16, middle = base - 45, upper = base - 90, x = w / 2;
+  s.floor(base+3);
+  s.floor(middle,x+1,w-8);
+  s.floor(upper,x-70,w-8);
+  s.floor(base);
   const reachUp = span(t, 0.26, 0.76), rep = Math.sin(t * 6.7), accident = span(t, 2.65, 3.46);
   const point = span(t, 3.88, 4.22), climb = v === 1 ? span(t, 4.38, 5.75) : 0;
   const shove = v === 2 ? arc(span(t, 4.66, 5.31)) : 0, leave = span(t, 5.85, 7.1);
@@ -539,18 +552,27 @@ function gym(s: ActFrame) {
   const pullY = lerp(upper + 7, base - 10, v === 0 ? accident ** 2 : 0);
   glyph(s, 'H', x + 19, pullY, 17, v === 0 ? accident * pi : 0, coral);
   const lift = 6 * (1 + rep) * reachUp * (1 - accident);
+  const middleY = lerp(middle,base,accident**2);
+  const ladderX = x+22;
+  if (v===1) {
+    for (const dx of [-6,6]) line(s,teal,1.7,ladderX+dx,upper,ladderX+dx,base);
+    for (let y=upper+6;y<base;y+=8) line(s,teal,1.7,ladderX-6,y,ladderX+6,y);
+  }
+  const trainerX = climb ? lerp(ladderX,bx,leave) : bx+shove*12;
   const fist = Math.sin(t * 21);
-  actor(bx + shove * 12, lerp(middle - lift + (v === 0 ? 39 : 27) * accident, upper, climb) - arc(climb) * 16,
+  actor(trainerX, lerp(middleY,upper,climb),
     point ? { ...strides(t, true), shR: 1.85 + 0.45 * fist, elR: -1, expression: 'shock' } :
       { shL: -2.91, shR: 2.91, elL: -lift * 0.09, elR: lift * 0.09, kneeR: 0.74 },
-    climb ? 1 : -1, v === 0 ? -1.42 * accident * (1 - leave) : 0, 1, purple);
-  actor(cx - 18 * point, lerp(base + 3 - point * 3, upper, climb) - 9 * arc(climb),
+    climb ? 1 : -1, v === 0 ? -.6 * arc(accident) : 0, 1, purple);
+  const benchY = base + 3 - pivot;
+  if (!point) s.floor(benchY+1.4,cx-8,cx+21);
+  actor(cx - 18 * point, lerp(base+3,base,point),
     point ? { ...strides(t, true), shR: 1.7 - fist * 0.56, elR: -0.9, expression: 'shock' } :
       { ...benchPose, shL: left.shoulder, shR: right.shoulder,
         elL: left.elbow, elR: right.elbow }, point ? 1 : -1, pi / 2 * (1 - point), 1, teal);
-  actor(ax, upper + laugh * (7 + 1.5 * fist), panic || leave ? strides(t, true) :
-    { lean: 0.24, shL: -1.4, shR: 1.95 + 0.58 * fist, elR: -1.24, hipL: -0.45 + laugh * fist,
-      kneeR: laugh * 1.55, handR: laugh ? 'point' : undefined, expression: laugh ? 'laugh' : 'smile' }, 1, laugh * 1.54, 1);
+  actor(ax, upper, panic || leave ? strides(t, true) :
+    { lean: 0.24 + laugh*.66, shL: -1.4, shR: 1.95 + 0.58 * fist, elR: -1.24, hipL: -0.45 + laugh * fist,
+      kneeR: laugh * 1.55, handR: laugh ? 'point' : undefined, expression: laugh ? 'laugh' : 'smile' }, 1, 0, 1);
   const fx = ax + 9 + 13 * panic, fy = upper - 24 - 7 * Math.sin(t * 4) - 29 * arc(panic);
   if (!laugh) {
     line(s, honey, 6, fx - 4, fy, fx + 4, fy);
@@ -592,6 +614,7 @@ function peek(s: ActFrame) {
 function boxing(s: ActFrame) {
   const { width: w, height: h, t, variant: v, actor } = s;
   const y = h - 18, x = w / 2, enter = span(t, 0, 0.92), beat = Math.sin(t * 14);
+  s.floor(y);
   const trade = span(t, 1.85, 2.12) * (1 - span(t, 2.88, 3.12)), wind = arc(span(t, 2.94, 3.56));
   const punch = span(t, 3.33, 3.63), drop = span(t, 3.6, 4.28), exit = span(t, 5.39, 6.82);
   const miss = v === 0, medic = v === 1, carry = v === 2, accident = v > 1;
@@ -601,36 +624,34 @@ function boxing(s: ActFrame) {
   if (!drop) {
     for (const side of [1, -1]) {
       const px = side > 0 ? a : b, jab = Math.max(0, side * beat) * trade;
-      const bounce = side < 0 ? Math.abs(beat) * 4 : 0;
+      const bounce = side < 0 ? Math.abs(beat) * .4 : 0;
       const pump = t < 1.88 && side > 0 ? beat * 0.67 : 0;
       const swing = side > 0 ? punch : 0;
       actor(px, y - bounce, { ...strides(t), gait:'slide', hipL: 0.54, hipR: -0.53, shL: 0.33 + pump, elL: -1.8,
-        shR: 0.8 + jab - wind + swing, elR: -1.84 + 1.8 * (jab + swing), lean: jab * 0.32 - wind * 0.35 },
+        shR: 0.8 + jab - wind + swing, elR: -1.84 + 1.8 * (jab + swing), lean: jab * 0.32 - wind * 0.35,crouch:side<0?.13*Math.abs(beat):0,
+        gloves:side>0?coral:purple },
         side, 0, 1.07, side > 0 ? s.accent : teal);
-      const glove = side > 0 ? coral : purple;
-      oval(s, px + side * (7 + pump * 5), y - 25 - bounce, 4, 4, glove);
-      oval(s, px + side * (10 + jab * 7 + swing * 9 - 12 * wind),
-        y - 28 - bounce - 2 * pump + (accident ? 14 * swing : 0), 4.2, 4, glove);
     }
     if (arc(punch) && !miss) spark(s, b - 4, y - (accident ? 14 : 29), arc(punch) * 13);
     return;
   }
   const haul = lerp(miss ? b : a, miss ? a + 26 : b - 4, pickup);
   const leadX = lerp(medic ? a : haul, medic || v === 4 ? -48 : w + 63, exit);
-  const jump = v === 3 ? (h - y + 48) * exit ** 2 : 0;
+  const jump = v === 3 ? (h - y + 48) * span(leadX,w-12,w+35)**2 : 0;
   const shocked = accident && !pickup;
-  const winner: Move = exit ? strides(t, true) : shocked ? { shL: 0.92, shR: 0.71, elL: -2.4, elR: -2.25, expression: 'shock' } :
+  const winner: Move = exit ? strides(t, true) : shocked ? { shL: 0.92, shR: 0.71, elL: -2.4, elR: -2.25, gloves:coral, expression: 'shock' } :
     pickup && (miss || carry) ? { ...reach, lean: arc(pickup), crouch: arc(pickup) } : cheer;
   actor(leadX, y + jump, winner, miss || medic || v === 4 ? -1 : 1, v === 3 ? exit * pi : 0, 1.08, miss ? teal : s.accent);
-  if (shocked) for (const dx of [-4, 4]) oval(s, leadX + dx, y - 30, 3.7, 3.7, coral);
   const downX = miss ? a : b;
   const fallenX = lerp(downX, miss ? leadX - 26 : carry ? leadX : w + 46, miss || carry ? pickup : exit);
-  const fallenY = y + drop * 7 - (carry ? 30 : medic ? 11 : 0) * pickup + tumble ** 2 * (h - y + 44);
+  const falling = v===3 ? span(fallenX+28*tumble,w-12,w+35) : 0;
+  const fallenY = y - (carry ? 19 : medic ? 11 : 0) * pickup + (h-y+44)*falling**2;
+  if (carry && pickup) line(s,honey,3,fallenX-20,fallenY,fallenX+16,fallenY);
   actor(fallenX + 28 * tumble, fallenY, accident && drop < 0.6 ? tuck : wide, 1,
-    drop * (miss ? -2.5 * pi : pi / 2) + tumble * tau, 1.06, miss ? s.accent : teal);
+    drop * (miss ? -2.5 * pi : pi / 2) + tumble * tau, 1.06, miss ? s.accent : teal,!falling);
   if (medic) {
     const arrive = span(t, 4.04, 4.85), stretcher = lerp(w + 31, fallenX, arrive);
-    line(s, honey, 3, stretcher - 24, y - 12, stretcher + 24, y - 12);
+    line(s, honey, 3, stretcher - 24, fallenY, stretcher + 24, fallenY);
     for (const d of [-1, 1]) actor(stretcher + 22 * d, y, { ...strides(t, true), ...reach },
       exit ? 1 : -1, 0, 0.72, purple);
   }
