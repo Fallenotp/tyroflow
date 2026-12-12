@@ -100,6 +100,7 @@ print(json.dumps({"type":"result","result":out,"session_id":"test"}))
         finally:
             pid.terminate()
             pid.wait(timeout=10)
+    print("4/4 passed")
 
 
 if __name__ == "__main__":

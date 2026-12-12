@@ -4,7 +4,7 @@ import { readDoc, ACCEPT, DOC_MAX, CONVERTERS, type Doc, type Converter } from '
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { after, guide, gateAsk, CHECKS, EXPERT_AT, stepAt, kitDue, kitGuide, KIT_PATH } from './planning';
-import { REVIEWS, reviewKindsAt, runReviewLenses, makeReviewFile, FREE_REVIEW_SIZE, readFindings, type ReviewReply, type ReviewWriter } from './reviewer.js';
+import { REVIEWS, reviewKindsAt, makeReviewFile, FREE_REVIEW_SIZE, readFindings, type ReviewReply, type ReviewWriter } from './reviewer.js';
 import { reviewMaterial } from './review-plan';
 import { slugOf } from './field-expert.js';
 import { KIT, KIT_TEMPLATES } from './speckit';
@@ -379,7 +379,7 @@ function MemoryList({ on }: { on: boolean }) {
     </div>
   );
 }
-function SameAIReview({ material }: { material: () => ReturnType<typeof reviewMaterial> }) {
+function ReviewNotice({ material, unavailable }: { material: () => ReturnType<typeof reviewMaterial>; unavailable: boolean }) {
   const [files, setFiles] = useState<{ full: string; short?: string }>();
   const [failed, setFailed] = useState(false);
   const short = files?.short;
@@ -404,7 +404,7 @@ function SameAIReview({ material }: { material: () => ReturnType<typeof reviewMa
     </section>
   );
   return <section className="chat-note review-option" data-testid="same-ai-warning" aria-label="Who is checking">
-    <p>This check uses a fresh session with the AI that wrote your plan. A different AI gives a stronger second opinion.</p>
+    <p>{unavailable ? 'Tyroflow could not finish a separate check here.' : 'This check uses a fresh session with the AI that wrote your plan.'} A different AI gives a stronger second opinion.</p>
     <button type="button" onClick={open}>Alternate option</button>
   </section>;
 }
@@ -509,6 +509,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   const about = p ? `${p.kind}:${p.id}` : 'plan';
   const shown = rec.chat.filter((m) => m.about === about);
   const plan = topOf(rec);
+  const reviewNotice = planningOf(rec).reviewNotice;
 
   useEffect(() => {
     let live = true;
@@ -713,52 +714,50 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
     const line = `An expert looked into "${sp.name}". The findings are on your scratch pad${(r.sources || []).length ? `, with ${r.sources.length} source${r.sources.length === 1 ? '' : 's'} you can open` : ''}${r.checked && bad ? `. ${bad} of them did not check out and ${bad === 1 ? 'is' : 'are'} marked` : ''}.`;
     log('chat.msg', { who: 'ai', text: line, about: 'plan' }); if (floatRef.current) { setSaid(line); sayAloud(line); }
   };
-  // Outside reviews: a separate, fresh agent checks the plan at the review steps. The planner never does this itself.
-  // If the reviewer cannot be started, that is recorded and said plainly; nothing reviews in its place.
   const runReview = async (n: number, kind: string) => {
     const st = currentState(), top = topOf(st), rv = REVIEWS[kind]; const key = `${top}:${n}:${kind}`;
     if (reviewsOut.has(key)) return; reviewsOut.add(key); setExpertBusy(rv.name);
     const { full: cards } = reviewMaterial(st, surface);
-    const warn = () => log('planning.review.same', { plan: top, kind });
+    const writer = planningOf(st).writer || (writingAI ? { kind: 'openai', model: writingAI.model } : { kind: 'claude', model });
+    const preference = lsGet('tyroflow.outsideModel', '');
+    const post = async (mode: 'different' | 'same') => {
+      const response = await api('/api/review', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ cards, kind, writer, model, provider: configuredAI,
+          preferredTool: preference.startsWith('tool:') ? preference.slice(5) : undefined, mode }),
+      });
+      return response.json();
+    };
     let r: any = null;
     try {
       if (ask) {
-        warn();
-        const fallbackModel = planningOf(st).writer?.model || model;
-        r = await runReviewLenses(cards, async (task, soul) => {
-          const out = await ask(`${soul}\n\n${task}`, { cache: false, ...(fallbackModel ? { model: fallbackModel } : {}) });
-          return { ok: true, text: String(out?.text || ''), by: out?.modelApplied };
-        });
-      } else {
-        const writer = planningOf(st).writer || (writingAI ? { kind: 'openai', model: writingAI.model } : { kind: 'claude', model });
-        const preference = lsGet('tyroflow.outsideModel', '');
-        const post = (mode: 'different' | 'same') => api('/api/review', {
-          method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ cards, kind, writer, model, provider: configuredAI,
-            preferredTool: preference.startsWith('tool:') ? preference.slice(5) : undefined, mode }),
-        }).then((x) => x.json());
-        r = await post('different');
-        if (r.same) { warn(); r = await post('same'); }
+        const health = await api('/api/health');
+        if (!health.ok || (await health.json()).agent !== 'Claude Code') throw new Error('No Tyroflow helper');
       }
-    } catch {}
+      r = await post('different');
+      if (r.same) {
+        log('planning.review.same', { step: n, kind }, top);
+        r = await post('same');
+      }
+    } catch { r = { error: 'the separate checker could not be reached' }; }
     setExpertBusy(''); reviewsOut.delete(key);
     if (currentState().planning[top]?.review?.[`${n}:${kind}`]) return;
     if (!r?.ok || !r.fresh) {
       const why = String(r?.error || 'the reviewer did not answer').slice(0, 200);
-      log('planning.review', { plan: top, step: n, kind, yes: false, why });
+      log('planning.review', { step: n, kind, yes: false, why }, top);
       const line = `The outside review "${rv.name}" could not be run (${why}). This check has not been done. I will not review my own work in its place.`;
       log('chat.msg', { who: 'ai', text: line, about: 'plan' }, top); if (floatRef.current) { setSaid(line); sayAloud(line); }
       return;
     }
     if (r.same) {
-      log('planning.findings', { plan: top, findings: r.findings || [] });
-      log('planning.review', { plan: top, step: n, kind, yes: true, same: true, verdict: r.verdict, why: r.why, by: r.by });
+      log('planning.findings', { findings: r.findings || [] }, top);
+      log('planning.review', { step: n, kind, yes: true, same: true, verdict: r.verdict, why: r.why, by: r.by }, top);
       log('chat.msg', { who: 'ai', text: `${rv.name} is done. ${r.findings?.length ? 'Open the Plan panel to see what the review found.' : 'The review found nothing to flag or add.'}`, about: 'plan' }, top);
       return;
     }
     const serious = (r.issues || []).filter((i: any) => i.bad === 'serious').length;
     log('note.add', { id: `r${Date.now()}`, kind: 'review', step: n, title: `Outside review: ${rv.name}`, text: (r.issues || []).map((i: any) => `${i.n}. ${i.what}`).join('\n') || 'No issues found.', issues: r.issues || [], verdict: r.verdict, why: r.why || '', by: r.by || '', about: rv.name }, top);
-    log('planning.review', { plan: top, step: n, kind, yes: true, verdict: r.verdict, why: r.why || '', by: r.by || '' });
+    log('planning.review', { step: n, kind, yes: true, verdict: r.verdict, why: r.why || '', by: r.by || '' }, top);
     const line = `An outside reviewer checked the plan (${rv.name}). Verdict: ${r.verdict}. ${(r.issues || []).length ? `It found ${r.issues.length} thing${r.issues.length === 1 ? '' : 's'}${serious ? `, ${serious} of them serious` : ''}. They are on your scratch pad, and I can go through them with you.` : 'It found nothing to fix.'}`;
     log('chat.msg', { who: 'ai', text: line, about: 'plan' }, top); if (floatRef.current) { setSaid(line); sayAloud(line); }
   };
@@ -811,7 +810,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
       return;
     }
     if (!review.findings.length) { setFileNoteLocal('The review had nothing to flag or add.'); return; }
-    log('planning.findings', { plan: forPlan, findings: review.findings });
+    log('planning.findings', { findings: review.findings }, forPlan);
     setFileNoteLocal(review.missed ? 'The plan shows the findings we could read. Some lines did not match the reply format.' : 'Your review findings are on the plan.');
     if (forPlan === topOf(currentState())) showPanel('extra1');
   };
@@ -1004,7 +1003,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
             </div>
            </div>
           </div>, document.body)}
-        {rec.current === plan && planningOf(rec).sameReview && <SameAIReview key={plan} material={() => reviewMaterial(currentState(), surface)} />}
+        {rec.current === plan && reviewNotice && <ReviewNotice key={plan} unavailable={reviewNotice === 'unavailable'} material={() => reviewMaterial(currentState(), surface)} />}
         {fileNote && <p className="chat-note" data-testid="chat-file-note">{fileNote}</p>}
         {(hearing || jotting || micNote) && <p className="chat-note mic" data-testid="chat-mic-note" role="status">{hearing ? 'Listening. Press the microphone again when you are done.' : jotting ? 'Writing down what you said…' : micNote}</p>}
         {reading && <p className="chat-reading" data-testid="chat-reading">Reading the file…</p>}

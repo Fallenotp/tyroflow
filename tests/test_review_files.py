@@ -132,6 +132,7 @@ def run():
             saved = [json.loads(line) for line in record.read_text().splitlines()]
             assert not any(e.get("type") == "chart.op" for e in saved)
             print("PASS phone upload past 20,000 characters and paste keep valid findings and saved choices without changing chart steps")
+    print("3/3 passed")
 
 
 if __name__ == "__main__":

@@ -42,7 +42,7 @@ export const CHECKS: Check[] = [
 ];
 export type ShortChoices = Record<number, 'keep' | 'skip'>;
 export type ShortPath = { state: 'offered' } | { state: 'answered'; choices: ShortChoices };
-export type Planning = { hold?: string; step: number; short?: ShortPath; writer?: ReviewWriter; sameReview?: string; findings?: Record<string, PlanFinding>; offered: Record<string, 'asked' | 'yes' | 'no'>; gated: boolean; expert: Record<number, { yes: boolean; why: string }>; review?: Record<string, { yes: boolean; verdict: string; why: string; by: string; same?: boolean }> };
+export type Planning = { hold?: string; step: number; short?: ShortPath; writer?: ReviewWriter; reviewNotice?: 'same' | 'unavailable'; findings?: Record<string, PlanFinding>; offered: Record<string, 'asked' | 'yes' | 'no'>; gated: boolean; expert: Record<number, { yes: boolean; why: string }>; review?: Record<string, { yes: boolean; verdict: string; why: string; by: string; same?: boolean }> };
 export const startPlanning = (): Planning => ({ step: 1, offered: {}, gated: false, expert: {} });
 const canSkip = (s: Step, on: Record<string, boolean>) => s.light && !CHECKS.some((c) => c.at === s.n && on[c.id]);
 export const shortOptions = (p: Planning, on: Record<string, boolean>) => STEPS.filter((s) => s.n > p.step && canSkip(s, on));

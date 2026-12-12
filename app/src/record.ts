@@ -109,7 +109,7 @@ export function replay(events: Ev[]): State {
       else if (e.type === 'planning.writer' && (e.writer?.kind === 'claude' || e.writer?.kind === 'openai')) {
         p.writer = { kind: e.writer.kind, model: String(e.writer.model || '').slice(0, 80) };
       }
-      else if (e.type === 'planning.review.same') p.sameReview = String(e.kind || '');
+      else if (e.type === 'planning.review.same' && !p.review?.[`${Number(e.step)}:${e.kind}`]) p.reviewNotice = 'same';
       else if (e.type === 'planning.findings' && Array.isArray(e.findings)) {
         const items = (p.findings ??= {});
         for (const f of e.findings as ReviewFinding[]) {
@@ -117,7 +117,10 @@ export function replay(events: Ev[]): State {
         }
       }
       else if (e.type === 'planning.finding.choice' && (e.choice === 'accept' || e.choice === 'ignore')) findingChoices.push(e);
-      else if (e.type === 'planning.review') (p.review ??= {})[`${Number(e.step)}:${String(e.kind)}`] = { yes: !!e.yes, verdict: String(e.verdict || ''), why: String(e.why || '').slice(0, 240), by: String(e.by || '').slice(0, 80), same: !!e.same };
+      else if (e.type === 'planning.review') {
+        (p.review ??= {})[`${Number(e.step)}:${String(e.kind)}`] = { yes: !!e.yes, verdict: String(e.verdict || ''), why: String(e.why || '').slice(0, 240), by: String(e.by || '').slice(0, 80), same: !!e.same };
+        p.reviewNotice = !e.yes ? 'unavailable' : e.same ? 'same' : undefined;
+      }
       else if (e.type === 'planning.expert') (p.expert ??= {})[Number(e.step)] = { yes: !!e.yes, why: String(e.why || '').slice(0, 240) };
     }
   }

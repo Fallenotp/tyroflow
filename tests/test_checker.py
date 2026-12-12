@@ -57,7 +57,8 @@ def helper(different, port=None):
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         base = f"http://127.0.0.1:{port}"
         try:
-            for _ in range(100):
+            deadline = time.monotonic() + 90
+            while time.monotonic() < deadline:
                 try:
                     urllib.request.urlopen(base + "/api/health", timeout=1).close()
                     break
@@ -113,6 +114,7 @@ def run():
         assert len(result["findings"]) == 5 and all(f["kind"] == "flag" for f in result["findings"]), result
         assert not any("Delete it" in f["text"] for f in result["findings"])
         print("PASS same AI runs five fresh lenses in order and discards removal commands")
+    print("2/2 passed")
 
 
 if __name__ == "__main__":
