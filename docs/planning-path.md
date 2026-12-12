@@ -40,13 +40,13 @@ A Spec Kit command adds roughly this much to a message while it is due:
 
 4. **What you already have.** Look through your own files and past work for anything usable.
 5. **What already exists.** Look for ready-made tools or projects that do this. An expert can be called in here.
-6. **Borrow parts.** If nothing does the whole job, find the useful part of other projects. Left out on the short path.
+6. **Borrow parts.** If nothing does the whole job, find the useful part of other projects. Can be skipped if you choose the short path.
 7. **Prove the pieces fit.** Check the chosen pieces really work together before building on them.
 ### Design
 
 8. **Draw the design.** The AI lays out how the whole thing works, step by step, on the chart. An expert can be called in here.
    - **Spec Kit: Write the technical plan** (plan), as the step closes. How it will be built: the parts, what is stored, and what was decided and why. It is kept as plan.md. The path does not move on until it exists.
-9. **Extra looks.** Optional extra checks on the design. You choose which. Left out on the short path.
+9. **Extra looks.** Optional extra checks on the design. You choose which. Can be skipped if you choose the short path.
    - Extra check you can switch on: The right trades. Which kinds of expert would normally be involved, and what each would insist on.
    - Extra check you can switch on: Specialist views. Separate specialists each look at the design on their own.
    - Extra check you can switch on: Do the numbers work. Check any science or maths the design leans on.
@@ -54,7 +54,7 @@ A Spec Kit command adds roughly this much to a message while it is due:
    - Extra check you can switch on: Safe and legal. Safety, legal and day-to-day running risks.
    - Extra check you can switch on: Other ways to do it. Two different designs, compared with this one.
 10. **Head off design mistakes.** Think through how this design could go wrong, and fix that now.
-11. **A second opinion.** A fresh look at the design by a reviewer who has not seen the reasoning. Left out on the short path.
+11. **A second opinion.** A fresh look at the design by a reviewer who has not seen the reasoning. Can be skipped if you choose the short path.
    - **Spec Kit: Check the wording** (checklist), as the step closes. A checklist that tests whether the requirements are clear and complete, before anything is built from them. It is kept as checklists/requirements.md. The path does not move on until it exists.
 ### Plan
 
@@ -62,17 +62,17 @@ A Spec Kit command adds roughly this much to a message while it is due:
 13. **Head off build mistakes.** Think through how carrying it out could go wrong.
 14. **Break into tasks.** Turn each phase into small tasks an agent can pick up.
    - **Spec Kit: Write the task list** (tasks), as the step closes. The work as small tasks in order, grouped so each part can be built and tried on its own. It is kept as tasks.md. The path does not move on until it exists.
-15. **Look for contradictions.** Check that no two parts of the plan disagree. Left out on the short path.
+15. **Look for contradictions.** Check that no two parts of the plan disagree. Can be skipped if you choose the short path.
    - **Spec Kit: Cross-check** (analyze), as the step closes. The spec, the technical plan and the task list are compared, and anything that disagrees or is missing is listed. It is kept as analysis.md. The path does not move on until it exists.
 ### Check
 
-16. **Safety net.** The extra safety checks you switched on are run over the plan. Left out on the short path.
+16. **Safety net.** The extra safety checks you switched on are run over the plan. Can be skipped if you choose the short path.
    - Extra check you can switch on: What could go wrong. A list of risks, with what to do about each.
    - Extra check you can switch on: Fallbacks. A plan B for the parts most likely to fail.
    - Extra check you can switch on: Go round again. Improve the plan in a second pass.
    - Extra check you can switch on: Try to break it. A reviewer whose only job is to find holes.
-17. **How deep to go.** A small, cheap AI decides how much checking this project needs and suggests extra checks.
-18. **Independent check.** The finished plan is checked by a reviewer with fresh eyes. Left out on the short path.
+17. **How deep to go.** Look at which checks will run before the plan is ready.
+18. **Independent check.** The finished plan is checked by a reviewer with fresh eyes.
 19. **Ready to run.** The plan is written out for an agent to carry out.
 
 ### After planning: the building agent

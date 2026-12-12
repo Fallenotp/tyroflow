@@ -2,7 +2,7 @@
 // and what the AI is handed at each point. Plain code; run after the path changes.
 import { readFileSync, writeFileSync } from 'node:fs';
 import tsc from 'typescript';
-const ts = readFileSync('src/planning.ts', 'utf8');
+const ts = readFileSync('src/planning.ts', 'utf8').replace("from './reviewer.js'", `from '${new URL('../src/reviewer.js', import.meta.url).href}'`);
 const mod = await import('data:text/javascript;base64,' + Buffer.from(tsc.transpileModule(ts, { compilerOptions: { module: 'ESNext', target: 'ES2022' } }).outputText).toString('base64'));
 const { STEPS, CHECKS, KIT_PATH, KIT_BUILD, EXPERT_AT } = mod;
 const kit = await import(new URL('../src/speckit.js', import.meta.url));
@@ -26,7 +26,7 @@ let stage = '';
 for (const s of STEPS) {
   if (s.stage !== stage) { stage = s.stage; out.push(`### ${stage}`, ''); }
   KIT_PATH.filter((k) => k.at === s.n && k.first).forEach((k) => out.push(`- **Spec Kit: ${k.name}** (${k.id}), before the step starts. ${k.what} It is kept as ${k.file}.`));
-  out.push(`${s.n}. **${s.name}.** ${s.what}${s.light ? ' Left out on the short path.' : ''}${EXPERT_AT.includes(s.n) ? ' An expert can be called in here.' : ''}`);
+  out.push(`${s.n}. **${s.name}.** ${s.what}${s.light ? ' Can be skipped if you choose the short path.' : ''}${EXPERT_AT.includes(s.n) ? ' An expert can be called in here.' : ''}`);
   CHECKS.filter((c) => c.at === s.n).forEach((c) => out.push(`   - Extra check you can switch on: ${c.name}. ${c.what}`));
   KIT_PATH.filter((k) => k.at === s.n && !k.first).forEach((k) => out.push(`   - **Spec Kit: ${k.name}** (${k.id}), as the step closes. ${k.what} It is kept as ${k.file}. The path does not move on until it exists.`));
 }

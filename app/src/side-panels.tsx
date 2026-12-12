@@ -3,7 +3,7 @@ import { FileText , Volume2 } from 'lucide-react';
 import { readDoc, ACCEPT, DOC_MAX, CONVERTERS, type Doc, type Converter } from './read-file';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { guide, gateAsk, CHECKS, EXPERT_AT, stepAt, kitDue, kitGuide, KIT_PATH } from './planning';
+import { after, guide, gateAsk, CHECKS, EXPERT_AT, stepAt, kitDue, kitGuide, KIT_PATH } from './planning';
 import { REVIEW_SOUL, REVIEWS, reviewKindsAt, reviewTask, readReview } from './reviewer.js';
 import { slugOf } from './field-expert.js';
 import { KIT, KIT_TEMPLATES } from './speckit';
@@ -560,13 +560,16 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
         const at = said.lastIndexOf('CHART:');
         if (at >= 0) {
           // the list of changes is read on its own: words the AI wrote after it are kept for the person, not thrown away with it
-          const cut = chartList(said.slice(at + 6)); let names: string[] = [], bad = !cut;
+          const cut = chartList(said.slice(at + 6)); let names: string[] = [], bad = !cut, moved = false;
           try { const ops = JSON.parse(cut ? cut.json : said.slice(at + 6).trim().replace(/^```(json)?|```$/g, '')); names = (Array.isArray(ops) ? ops : [ops]).map((o: any) => String(o?.op || '?') + (o?.op === 'plan_step' ? `:${o.to}` : '')); bad = false; (Array.isArray(ops) ? ops : [ops]).forEach((op: any) => {
             if (op?.op === 'panel') { panelCmd({ show: typeof op.show === 'string' ? op.show : undefined, hide: typeof op.hide === 'string' ? op.hide : undefined }); return; }
             if (op?.op === 'plan_step') {
-              const st = currentState(); const to = Number(op.to); if (!(to >= 1 && to <= 19)) return;
-              // a check by code, not a request to the AI: the path does not move past a step whose Spec Kit document is not written
-              const owed = kitDue(planningOf(st), st.switches || {}, papersOf(st), to);
+              const st = currentState(), p = planningOf(st), requested = Number(op.to);
+              if (moved || st.switches.no_path || topOf(st) !== plan || !Number.isInteger(requested) || requested < 1 || requested > 19) return;
+              moved = true;
+              const to = requested > p.step ? after(p, st.switches) : requested;
+              if (to === p.step) return;
+              const owed = kitDue(p, st.switches, papersOf(st), to);
               if (owed && to > owed.at) { log('planning.hold', { plan: topOf(st), kit: owed.id }); return; }
               log('planning.step', { plan: topOf(st), step: to }); return;
             }
@@ -636,7 +639,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
       const m = said.match(/\{[\s\S]*\}/); const j = m ? JSON.parse(m[0]) : null;
       if (j) {
         log('planning.gate', { plan: top });
-        if (typeof j.short === 'boolean') log('planning.short', { plan: top, short: j.short });
+        if (j.short === true) log('planning.short.offer', { plan: top });
         (Array.isArray(j.checks) ? j.checks : []).slice(0, 3).forEach((id: any) => { const now = currentState(); if (CHECKS.some((c) => c.id === id) && !now.switches[id] && !planningOf(now).offered[id]) log('planning.offer', { plan: top, id }); });
       }
     } catch {}
@@ -729,7 +732,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   useEffect(() => { if (wantExpert && ready && !locked) expertRef.current(planStep); }, [wantExpert, planStep, ready, locked]);
   const dueReviews = rec.switches.no_path ? [] : reviewKindsAt(planStep, rec.switches).filter((k) => !planningOf(rec).review?.[`${planStep}:${k}`]);
   useEffect(() => { if (dueReviews.length && ready && !locked) dueReviews.forEach((k) => reviewRef.current(planStep, k)); }, [dueReviews.join(','), planStep, ready, locked]);
-  useEffect(() => { if (planStep >= 8 && !gated && ready && !busy && !rec.switches.no_path) gateRef.current(); }, [planStep, gated, ready, busy]);
+  useEffect(() => { if (planStep >= 5 && !gated && ready && !busy && !rec.switches.no_path) gateRef.current(); }, [planStep, gated, ready, busy]);
   const [nudge, setNudge] = useState(0);
   // a picture waiting to go with the next message: shrunk first so it is quick to send and cheap to read
   const [pic, setPic] = useState<{ blob: Blob; thumb: string; data: string } | null>(null);
@@ -841,7 +844,6 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
                   <Toggle testid="set-expert" on={!!rec.switches.expert} set={(v) => log('planning.switch', { id: 'expert', on: v })} name="Call an expert" note="A separate AI agent, given the brief of a top professional, researches the field at the two steps where depth pays most: finding what already exists, and drawing the design. It works in the background. Only its findings come back, onto your scratch pad, with one line in the chat to say they are there. It costs extra, about one long AI reply each time." />
                   <Toggle testid="set-kit" on={!rec.switches.no_kit} set={(v) => log('planning.switch', { id: 'no_kit', on: !v })} name="Write the plan out as documents" note="On: the plan is also written out as a set of documents (the rules, what you want, how to build it, a wording check, the jobs to do, a cross-check), each at its own step, and the path does not move on until that step's document exists. This costs more words from your AI at those steps. Off: the planning path runs without them. For those who know it: this works like Spec Kit, GitHub's open planning method." />
                   <Toggle testid="set-strict" on={!rec.switches.loose_research} set={(v) => log('planning.switch', { id: 'loose_research', on: !v })} name="Stricter checks on research (recommended)" note="On: every web address the expert cites is opened and every quote looked for on that page, and anything that does not check out is marked. This helps stop an AI passing off invented findings. Off: you are relying on the AI being truthful about where its findings came from." />
-                  <Toggle testid="path-short" on={planningOf(rec).short} set={(v) => log('planning.short', { plan: topOf(rec), short: v })} name="Short path for this plan" note="Skips the optional steps. Right for a small project. The small AI may set this for you when the design starts." />
                 </div>
                 <h4>Extra looks at the design</h4><div className="set-card">
                   {CHECKS.filter((c) => c.at === 9).map((c) => <Toggle key={c.id} testid={`check-${c.id}`} on={!!rec.switches[c.id]} set={(v) => log('planning.switch', { id: c.id, on: v })} name={c.name} note={c.what} />)}

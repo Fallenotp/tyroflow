@@ -4,8 +4,37 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { log, useRecord, topOf, planningOf } from './record';
-import { CHECKS, pathSteps, stepAt } from './planning';
+import { CHECKS, KIT_PATH, pathSteps, shortOptions, stepAt, type ShortChoices, type Step } from './planning';
 import { expertBusy, onExpertBusy } from './live';
+
+function ShortPathOffer({ steps, plan, kit }: { steps: Step[]; plan: string; kit: boolean }) {
+  const [choices, setChoices] = useState<ShortChoices>({});
+  const save = (all?: 'keep' | 'skip') => log('planning.short.answer', {
+    plan, choices: Object.fromEntries(steps.map(({ n }) => [n, all ?? choices[n] ?? 'keep'])),
+  });
+  return (
+    <div className="offer short-path" data-testid="short-path-offer" role="group" aria-label="Short path for this plan">
+      <p><b>This looks like a small plan.</b> Which of these steps would you like to skip?</p>
+      {steps.map((s) => (
+        <fieldset key={s.n}>
+          <legend>{s.n === 11 ? 'Design check (a second opinion)' : s.name}</legend>
+          <p>{s.what}{kit && KIT_PATH.filter((k) => k.at === s.n).map((k) => ` This includes “${k.name}”.`).join('')}</p>
+          {(['keep', 'skip'] as const).map((choice) => (
+            <label key={choice}><input type="radio" name={`short-${s.n}`} data-testid={`short-${choice}-${s.n}`}
+              checked={(choices[s.n] ?? 'keep') === choice} onChange={() => setChoices({ ...choices, [s.n]: choice })} />
+              {choice === 'keep' ? 'Keep' : 'Skip'}
+            </label>
+          ))}
+        </fieldset>
+      ))}
+      <span>
+        <button type="button" data-testid="short-keep-all" onClick={() => save('keep')}>Keep all</button>
+        <button type="button" data-testid="short-skip-all" onClick={() => save('skip')}>Skip all</button>
+        <button type="button" data-testid="short-apply" className="yes" onClick={() => save()}>Save choices</button>
+      </span>
+    </div>
+  );
+}
 
 export function PlanningStrip() {
   const rec = useRecord(); const top = topOf(rec), p = planningOf(rec);
@@ -16,7 +45,8 @@ export function PlanningStrip() {
   useEffect(() => { if (shown == null) return; const t = setTimeout(() => setShown(null), 3500); return () => clearTimeout(t); }, [shown]);
   useEffect(() => { document.body.classList.toggle('has-rail', !off); return () => document.body.classList.remove('has-rail'); }, [off]);
   if (off) return null;
-  const steps = pathSteps(p.short, rec.switches); const at = Math.max(0, steps.findIndex((s) => s.n >= p.step)), last = Math.max(1, steps.length - 1);
+  const steps = pathSteps(p, rec.switches); const at = Math.max(0, steps.findIndex((s) => s.n >= p.step)), last = Math.max(1, steps.length - 1);
+  const options = p.short?.state === 'offered' ? shortOptions(p, rec.switches) : [];
   const asked = CHECKS.filter((c) => p.offered[c.id] === 'asked');
   const answer = (id: string, yes: boolean) => { log('planning.answer', { plan: top, id, yes }); if (yes) log('planning.switch', { id, on: true }); };
   const tipAt = shown != null ? steps.findIndex((s) => s.n === shown) : -1;
@@ -32,8 +62,9 @@ export function PlanningStrip() {
           ))}
           {tipAt >= 0 && <div className="prail-tip" data-testid="pbar-tip" role="status" style={{ bottom: `${(tipAt / last) * 100}%` }}><b>{steps[tipAt].name}</b>{tipAt === at ? <span> · you are here</span> : tipAt < at ? <span> · done</span> : null}</div>}
         </div>, document.body)}
-      {(asked.length > 0 || working) && (
+      {(options.length > 0 || asked.length > 0 || working) && (
         <div className="pstrip" data-testid="pstrip" onPointerDown={(e) => e.stopPropagation()}>
+          {options.length > 0 && <ShortPathOffer key={top} plan={top} steps={options} kit={!rec.switches.no_kit} />}
           {working && <div className="expert-note" data-testid="expert-note" role="status"><b>An expert is looking into "{working}".</b> This can take a few minutes. Carry on; the findings will land on your scratch pad.</div>}
           {asked.map((c) => (
             <div key={c.id} className="offer" data-testid={`offer-${c.id}`} role="group" aria-label={`Suggested extra check: ${c.name}`}>

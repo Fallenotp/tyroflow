@@ -2,7 +2,7 @@
 // Everything the panels show is rebuilt by replaying the log. Plain code; no AI reads or writes this.
 import { useSyncExternalStore } from 'react';
 import { cap, api } from './claude-runtime';
-import { startPlanning, type Planning } from './planning';
+import { startPlanning, type Planning, type ShortChoices } from './planning';
 
 export type Ev = { t: number; type: string; [k: string]: any };
 export type Contract = { goal?: string; grade?: string; onFail?: string; [k: string]: string | undefined };
@@ -93,7 +93,14 @@ export function replay(events: Ev[]): State {
       const p = (s.planning[e.plan] ??= startPlanning());
       if (e.type === 'planning.step') { p.step = Math.max(1, Math.min(19, Number(e.step) || 1)); p.hold = undefined; }
       else if (e.type === 'planning.hold') p.hold = String(e.kit || '');
-      else if (e.type === 'planning.short') p.short = !!e.short;
+      else if (e.type === 'planning.short.offer' && !p.short) p.short = { state: 'offered' };
+      else if (e.type === 'planning.short.answer' && p.short?.state === 'offered') {
+        const choices: ShortChoices = {};
+        for (const [step, choice] of Object.entries(e.choices || {})) {
+          if (choice === 'keep' || choice === 'skip') choices[Number(step)] = choice;
+        }
+        p.short = { state: 'answered', choices };
+      }
       else if (e.type === 'planning.offer') { if (!p.offered[e.id]) p.offered[e.id] = 'asked'; }
       else if (e.type === 'planning.answer') p.offered[e.id] = e.yes ? 'yes' : 'no';
       else if (e.type === 'planning.gate') p.gated = true;

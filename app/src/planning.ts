@@ -3,11 +3,11 @@ import { REVIEWS, reviewKindsAt } from './reviewer.js';
 // walks through with them. Only the step the person is on is told to the AI each turn, in a line or two, so the path
 // costs a few dozen words per message instead of the whole method every time.
 export type Stage = 'Understand' | 'Find' | 'Design' | 'Plan' | 'Check';
-// name and what: shown to the person. tell: what the AI is asked to do at that step. light: left out on the short path.
+// name and what: shown to the person. tell: what the AI is asked to do at that step. light: the person can choose to skip it on a small plan.
 export type Step = { n: number; stage: Stage; name: string; what: string; tell: string; light?: boolean };
 export const STEPS: Step[] = [
-  { n: 1, stage: 'Understand', name: 'Say your idea', what: 'You say what you want to make, in your own words.', tell: 'Listen to the idea and say it back in one or two plain sentences. Put it on the chart as the first step. If it is already clear who it is for and what done looks like, go to step 3; if it is vague, go to step 2.' },
-  { n: 2, stage: 'Understand', name: 'Interview', what: 'The AI asks easy questions to draw the idea out.', tell: 'The idea is still vague. Ask open, easy questions, one at a time: who it is for, what problem it solves, what done looks like. Stop when you could explain the idea to a stranger.' },
+  { n: 1, stage: 'Understand', name: 'Say your idea', what: 'You say what you want to make, in your own words.', tell: 'Listen to the idea and say it back in one or two plain sentences. Put it on the chart as the first step. Then go to the interview.' },
+  { n: 2, stage: 'Understand', name: 'Interview', what: 'The AI asks easy questions to draw the idea out.', tell: 'Check who it is for, what problem it solves, and what done looks like. Keep any answers already given. Ask one easy question at a time about anything still missing.' },
   { n: 3, stage: 'Understand', name: 'Hard questions', what: 'The AI presses on anything still fuzzy until it is clear.', tell: 'Press on what is still unclear or contradicts itself, one pointed question at a time. Name each assumption you are making and ask if it is right. Stop when nothing important is left to guess. Then say in one line what the person is really trying to achieve, under the features they asked for.' },
   { n: 4, stage: 'Find', name: 'What you already have', what: 'Look through your own files and past work for anything usable.', tell: 'Ask what the person already has that could be used: files, past projects, accounts, tools. If a folder was given, go by what is in it. List what is usable.' },
   { n: 5, stage: 'Find', name: 'What already exists', what: 'Look for ready-made tools or projects that do this.', tell: 'Look for ready-made tools, services or open projects that already do all or part of this. Name the best few with one line each on fit. Say plainly if one of them does the whole job.' },
@@ -22,7 +22,7 @@ export const STEPS: Step[] = [
   { n: 14, stage: 'Plan', name: 'Break into tasks', what: 'Turn each phase into small tasks an agent can pick up.', tell: 'Open each step that is too big and break it into its own smaller steps, each small enough to do and check in one sitting. Give every handoff a passing grade. Mark the tasks that do not wait on each other so they can run at the same time, and drop any task that adds little.' },
   { n: 15, stage: 'Plan', name: 'Look for contradictions', what: 'Check that no two parts of the plan disagree.', tell: 'Read the whole plan for parts that contradict each other, steps nobody owns, and handoffs with no passing grade. List them and fix them.', light: true },
   { n: 16, stage: 'Check', name: 'Safety net', what: 'The extra safety checks you switched on are run over the plan.', tell: 'Run each safety check that is switched on (listed below) over the whole plan. If none are on, say so in one line and move on.', light: true },
-  { n: 17, stage: 'Check', name: 'How deep to go', what: 'A small, cheap AI decides how much checking this project needs and suggests extra checks.', tell: 'Say in one line whether this project needs the full path or the short one, and why.' },
+  { n: 17, stage: 'Check', name: 'How deep to go', what: 'Look at which checks will run before the plan is ready.', tell: 'Say which checks will run. Follow the person’s choices about the planning steps.' },
   { n: 18, stage: 'Check', name: 'Independent check', what: 'The finished plan is checked by a reviewer with fresh eyes.', tell: 'An outside reviewer who has not seen this conversation checks the finished plan. Do not review it yourself. If their review is in "Outside review" below, go through its issues with the person one at a time, most serious first, in plain words, and fix what the person agrees to. If it is not there yet, tell the person the reviewer is still looking and wait.' },
   { n: 19, stage: 'Check', name: 'Ready to run', what: 'The plan is written out for an agent to carry out.', tell: 'Tell the person the plan is ready, say where the written plan is (the Plan panel), and stop planning.' },
 ];
@@ -40,28 +40,29 @@ export const CHECKS: Check[] = [
   { id: 'rounds', at: 16, name: 'Go round again', what: 'Improve the plan in a second pass.', tell: 'go over the plan a second time and improve the weakest part' },
   { id: 'attack', at: 16, name: 'Try to break it', what: 'A reviewer whose only job is to find holes.', tell: 'attack the plan as a reviewer whose only job is to find holes, then fix what holds up' },
 ];
-export type Planning = { hold?: string; step: number; short: boolean; offered: Record<string, 'asked' | 'yes' | 'no'>; gated: boolean; expert: Record<number, { yes: boolean; why: string }>; review?: Record<string, { yes: boolean; verdict: string; why: string; by: string }> };
-export const startPlanning = (): Planning => ({ step: 1, short: false, offered: {}, gated: false, expert: {} });
-// the steps a plan actually goes through: the short path leaves the optional ones out
-// (a step whose extra checks you switched on is never left out)
-const skipped = (s: Step, short: boolean, on: Record<string, boolean>) => short && !!s.light && !CHECKS.some((c) => c.at === s.n && on[c.id]);
-export const pathSteps = (short: boolean, on: Record<string, boolean> = {}) => STEPS.filter((s) => !skipped(s, short, on));
+export type ShortChoices = Record<number, 'keep' | 'skip'>;
+export type ShortPath = { state: 'offered' } | { state: 'answered'; choices: ShortChoices };
+export type Planning = { hold?: string; step: number; short?: ShortPath; offered: Record<string, 'asked' | 'yes' | 'no'>; gated: boolean; expert: Record<number, { yes: boolean; why: string }>; review?: Record<string, { yes: boolean; verdict: string; why: string; by: string }> };
+export const startPlanning = (): Planning => ({ step: 1, offered: {}, gated: false, expert: {} });
+const canSkip = (s: Step, on: Record<string, boolean>) => s.light && !CHECKS.some((c) => c.at === s.n && on[c.id]);
+export const shortOptions = (p: Planning, on: Record<string, boolean>) => STEPS.filter((s) => s.n > p.step && canSkip(s, on));
+const skipped = (s: Step, p: Planning, on: Record<string, boolean>) => p.short?.state === 'answered' && p.short.choices[s.n] === 'skip' && canSkip(s, on);
+export const pathSteps = (p: Planning, on: Record<string, boolean> = {}) => STEPS.filter((s) => !skipped(s, p, on));
 export const stepAt = (n: number) => STEPS.find((s) => s.n === n) || STEPS[0];
-// the step after n on the path the person is on (the short path leaves out the optional ones)
-export const after = (n: number, short: boolean, on: Record<string, boolean> = {}) => { let m = n + 1; while (m < 19 && skipped(stepAt(m), short, on)) m++; return Math.min(19, m); };
+export const after = (p: Planning, on: Record<string, boolean> = {}) => pathSteps(p, on).find((s) => s.n > p.step)?.n ?? 19;
 // The line or two the AI is given each turn.
 export function guide(p: Planning, on: Record<string, boolean>): string {
   const s = stepAt(p.step); const checks = CHECKS.filter((c) => c.at === s.n && on[c.id] && !REVIEWS[c.id]);
   const free = CHECKS.filter((c) => !on[c.id] && !p.offered[c.id]);
   if (on.no_path) return '';
   return [
-    `Planning path: step ${s.n} of 19, "${s.name}" (part: ${s.stage}${p.short ? ', short path' : ''}). At this step: ${s.tell}`,
+    `Planning path: step ${s.n} of 19, "${s.name}" (part: ${s.stage}${pathSteps(p, on).length < STEPS.length ? ', short path' : ''}). At this step: ${s.tell}`,
     on.expert && p.expert?.[s.n]?.yes ? 'An expert has researched this step. Their findings are in "Expert findings" below: work to that standard, and when you repeat one of their findings keep its source number in square brackets.' : '',
     // what happened to this step's outside reviews, said plainly so the planner never fills the gap itself
     ...reviewKindsAt(s.n, on).map((k) => { const r = p.review?.[`${s.n}:${k}`]; return !r ? '' : r.yes ? `The outside review "${REVIEWS[k].name}" is done (verdict: ${r.verdict}). It is in "Outside review" below.` : `The outside review "${REVIEWS[k].name}" could not be run (${r.why}). Tell the person plainly that this check has NOT been done. Do not do it yourself in its place.`; }),
     checks.length ? `Switched on for this step: ${checks.map((c) => c.tell).join('; ')}.` : '',
     s.n >= 18 ? 'Before the plan is called ready, check three things yourself and fix or ask about any that fail: every step is connected to another step; no loose ideas are left on the scratch pad; every handoff has a passing grade.' : '',
-    s.n === 19 ? '' : `When this step is done, say so in a few words and put {"op":"plan_step","to":${after(s.n, p.short, on)}} in the CHART list. Do not skip ahead unless the person asks.`,
+    s.n === 19 ? '' : `When this step is done, say so in a few words and put {"op":"plan_step","to":${after(p, on)}} in the CHART list.`,
     (s.n === 8 || s.n === 12 || s.n === 17) && free.length ? `If one extra check would clearly help this project, offer it with {"op":"offer_check","id":"one of: ${free.map((c) => c.id).join(', ')}"}; at most one per reply.` : '',
   ].filter(Boolean).join(' ');
 }
@@ -89,6 +90,11 @@ export const KIT_PATH: KitItem[] = [
 // the command that has to run now, if any: the earliest one whose document is not written yet
 export function kitDue(p: Planning, on: Record<string, boolean>, papers: Record<string, string>, to = p.step): KitItem | null {
   if (on.no_path || on.no_kit) return null;
-  return KIT_PATH.find((k) => !papers[k.paper] && (k.first ? k.at <= to : k.at < to || KIT_PATH.find((x) => x.id === p.hold)?.at === k.at)) || null;
+  return KIT_PATH.find((k) => !skipped(stepAt(k.at), p, on) && !papers[k.paper] && (k.first ? k.at <= to : k.at < to || KIT_PATH.find((x) => x.id === p.hold)?.at === k.at)) || null;
 }
 export const kitGuide = (k: KitItem) => `Spec Kit: "${k.name}" has to be done ${k.first ? 'before anything else at this step' : 'before the path moves on'}. Its instructions are under "Spec Kit command" below. Do that now, and leave the planning step where it is until its document is written.`;
+
+export const KIT_BUILD = [
+  { id: 'implement', name: 'Build it', what: 'The building agent carries out the task list, one task at a time.' },
+  { id: 'converge', name: 'Close the gap', what: 'After building, the agent holds what was built against the spec, the technical plan and the task list, and adds anything still missing as new tasks.' },
+];

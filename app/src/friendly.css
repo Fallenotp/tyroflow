@@ -753,3 +753,9 @@ body.build-skip .box-holder.enter, body.build-skip .box-holder.enter * { animati
   }
   .tour-pop-usage .driver-popover-arrow { display: none; }
 }
+
+.short-path { max-height: 72dvh; overflow: auto; }
+.short-path fieldset { border: 0; padding: 0 0 8px; margin: 0; border-bottom: 1px solid var(--hair); }
+.short-path legend { padding: 0; font-size: 14px; font-weight: 800; }
+.short-path label { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; margin-right: 14px; font-size: 13px; }
+.short-path input { accent-color: var(--accent); }
