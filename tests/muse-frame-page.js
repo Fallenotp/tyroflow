@@ -12,6 +12,7 @@ window.IntersectionObserver = class { observe() {} disconnect() {} };
 Math.random = () => .35;
 
 const checks = new Map();
+let familyBounds = [];
 function requireRule(ok, name, detail) {
   checks.set(name, (checks.get(name) ?? 0) + 1);
   if (ok) return;
@@ -222,6 +223,11 @@ const probe = window.probe = {
       .reduce(([l,t,r,b], [x,y,w,h]) => [Math.max(l,x),Math.max(t,y),Math.min(r,w),Math.min(b,h)]);
     const [l,t,r,b] = bounds;
     if (box.right <= l || box.left >= r || box.bottom <= t || box.top >= b) return;
+    if (current === 'family') {
+      requireRule(familyBounds.every(a => a.right <= box.left || box.right <= a.left ||
+        a.bottom <= box.top || box.bottom <= a.top), 'family silhouettes overlap');
+      familyBounds.push(box);
+    }
     if (current !== 'peek') {
       requireRule(box.left >= l && box.top >= t && box.right <= r && box.bottom <= b, 'partial at edge');
       requireRule(p.headOnly || Math.abs(Math.cos(f?.rot ?? 0)) < .4 || box.bottom - box.top >= 12, 'minimum height');
@@ -254,8 +260,18 @@ const probe = window.probe = {
           if (box.pixels[((y-y0)*100+x-x0)*4+3]>=100) rest.push({x,y:y+.5});
         }
       }
+      const [far,near] = legs;
+      const lifted = far.end.y < near.end.y ? far : near;
+      const planted = lifted === far ? near : far;
+      const openStride = p.gait === 'sprint' || p.gait === 'glide' || current === 'rappel' || current === 'moonwalk';
+      const stride = openStride && parts.gait && !front && !f.rot && !c.canvas.dataset.exit ? {
+        face: f.face,
+        gap: (Math.abs(far.end.x-near.end.x)-5.2)*scale,
+        knee: (planted.end.y-lifted.end.y)*scale >= 5.5 && Math.abs(far.end.x-near.end.x) <= 4
+          ? (lifted.joint.x-lifted.end.x)*scale : 0,
+      } : undefined;
       recordSupport(f.x+(f.bounds && contexts.get(c)?.bounds.length ? f.bounds.left : 0),
-        f.y+(f.bounds && contexts.get(c)?.bounds.length ? f.bounds.top : 0),feet,wrists,rest,c.canvas.dataset.exit,[l,t,r,b]);
+        f.y+(f.bounds && contexts.get(c)?.bounds.length ? f.bounds.top : 0),feet,wrists,rest,c.canvas.dataset.exit,[l,t,r,b],stride);
     }
     if (current === 'peek') return;
     for (const {left, top, right, bottom} of textBoxes) {
@@ -341,6 +357,7 @@ window.runMuse = (name, variant, seconds, render = false, seed = .35) => {
     if (!exiting && tick === Math.ceil(seconds * fps)) { stage.leave(); exiting = true; }
     figures = 0;
     frameActors = [];
+    familyBounds = [];
     actorSlot = -1;
     looseHands = [];
     now += 1000 / fps;
@@ -373,6 +390,7 @@ window.runMuse = (name, variant, seconds, render = false, seed = .35) => {
   }
   tracking = null;
   checkArcs();
+  checkStrides();
   requireRule(actorFrames > 0, 'actor coverage');
   requireRule(!canvas.isConnected, 'exit cleanup');
   stage.stop();

@@ -39,7 +39,15 @@ function frame(name, variant, t, size = 1, exit) {
       assert.ok(legs.every(leg => bend(leg) >= -1e-8), `${name} knee direction at ${t}s`);
       assert.ok(arms.every(arm => bend(arm) <= 1e-8), `${name} elbow direction at ${t}s`);
     }
-    actors.push({ x, y, pose, angle: rest[1] });
+    const heldProp = rest[5];
+    if (heldProp) {
+      const grip = {x: x+7.25, y: y-18.75};
+      const before = shapes.length;
+      heldProp(grip);
+      const start = shapes.slice(before).find(([method]) => method === 'moveTo');
+      assert.deepEqual(start, ['moveTo',grip.x,grip.y], name + ' handle must start at the grip');
+    }
+    actors.push({ x, y, pose, angle: rest[1], holding: !!heldProp });
   };
   const letters = size === 1 ? {} : { T: [{x: 9, y: 12}, {x: 51, y: 18}], i: [{x: 20, y: 35}] };
   const rows = Array.from({length: 5}, (_, i) => ({left: 12, right: width - 26, top: 20 + i * 22, bottom: 34 + i * 22}));
@@ -81,6 +89,7 @@ assert.equal(printed('ape', 0, 2.5).filter(text => text === 'T').length, 2);
 assert.ok(printed('dynamite', 0, 3.7).includes(','));
 assert.ok(printed('vault', 0, 5.6).includes('A'));
 assert.ok(printed('broom', 0, 2.1).includes('Thinking'));
+for (const name of ['broom','mower']) assert.ok(frame(name,0,1).actors[0].holding, name + ' must hold its handle');
 assert.ok(frame('bow', 0, 4.4).actors[0].y > acts.bow.minHeight);
 assert.ok(frame('soccer', 0, 4.2).actors[0].pose.lean > 1);
 assert.ok(frame('paint', 0, 3.33).actors[0].pose.expression === 'shock');

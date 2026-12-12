@@ -57,9 +57,9 @@ function checkParts(box, origin, head, wrists, scale, hiddenBody = false) {
   }
 }
 
-function recordSupport(x, y, feet, wrists, rest, mode, view) {
+function recordSupport(x, y, feet, wrists, rest, mode, view, stride) {
   if (!tracking) return;
-  frameActors[actorSlot < 0 ? frameActors.length : actorSlot] = {x,y,feet,wrists,rest,mode,view};
+  frameActors[actorSlot < 0 ? frameActors.length : actorSlot] = {x,y,feet,wrists,rest,mode,view,stride};
 }
 
 function checkSupportFrame(canvas) {
@@ -75,14 +75,42 @@ function checkSupportFrame(canvas) {
   };
   frameActors.forEach((actor,index) => {
     if (!actor) return;
-    const {x,y,feet,wrists,rest,mode,view} = actor;
+    const {x,y,feet,wrists,rest,mode,view,stride} = actor;
     const grounded = feet.some(p=>touches(p,2.5,2)) || rest.some(p=>touches(p,2.5,1.8));
     const grip = !grounded && wrists.some(p=>touches(p,2.5));
     const supported = frameMutation?.support !== false && (grounded || grip);
     const trace = tracks.get(index) ?? [];
-    trace.push({x,y,tick,supported,grip,mode,view});
+    trace.push({x,y,tick,supported,grip,mode,view,stride});
     tracks.set(index,trace);
   });
+}
+
+function checkStrides() {
+  const end = tick;
+  for (const trace of tracks.values()) {
+    let start = 0;
+    while (start < trace.length - 1) {
+      const first = trace[start], next = trace[start+1];
+      const direction = Math.sign(next.x-first.x);
+      let stop = start+1;
+      while (direction && first.stride && stop < trace.length) {
+        const a = trace[stop-1], b = trace[stop];
+        if (!b.stride || b.stride.face !== first.stride.face || b.tick !== a.tick+1 ||
+            (b.x-a.x)*direction <= 0 || Math.abs(b.y-a.y) > .5) break;
+        stop++;
+      }
+      const last = trace[stop-1];
+      if (Math.abs(last.x-first.x) >= 38) {
+        const poses = trace.slice(start,stop).map(f=>f.stride);
+        const gap = Math.max(...poses.map(p=>p.gap));
+        const knee = Math.max(...poses.map(p=>p.knee));
+        tick = first.tick;
+        requireRule(gap >= 7.25 && knee >= 4.5,'narrow side stride',[+gap.toFixed(2),+knee.toFixed(2)]);
+      }
+      start = stop;
+    }
+  }
+  tick = end;
 }
 
 function jumpFrames(trace) {

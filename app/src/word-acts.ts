@@ -154,12 +154,17 @@ function draw(name: string, s: ActFrame) {
       break;
     }
     case 'family': {
-      for(let j=0;j<4;j++) {
-        const k=phase((p-j*.12)*2.65), dir=j%2?-1:1;
-        const enter=phase(k*4), hop=phase((k-.25)/.75);
-        const dx=middle+dir*(20+j*11+(w*.5-32)* (1-hop)-28*enter);
-        actor(dx,y-28*rise(hop),{...walk,...arms,gait:k===1?undefined:walk.gait,planted:k===1},j%2?1:-1,0,1.15-j*.13,[ink,aqua,coral,gold][j]);
-        if(k>.7) text('Plan'[j],dx,y+14*rise(k*3+v),coral);
+      for (let j = 0; j < 4; j++) {
+        const age = s.t - j * .56;
+        if (age < 0) continue;
+        const hop = phase((age - .16) / .57);
+        const lane = w * (j + .5) / 4;
+        const dx = lane + (j % 2 ? 5 : -5) * (1-hop);
+        const load = .28 * rise(phase(age / .16)) + .2 * rise(phase((age-.73)/.16));
+        const lift = (21 + 2 * ((j + v) % 3)) * rise(hop);
+        const color = [ink,aqua,coral,gold][j];
+        actor(dx,y-lift,{shL:.32,shR:1.62,elR:.16,crouch:load,expression:hop<1?'shock':'smile'},
+          0,0,1.15-j*.12,color,false,grip => text('Plan'[j],grip.x+1,grip.y-1,color));
       }
     }
   }

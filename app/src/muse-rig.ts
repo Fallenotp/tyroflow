@@ -10,7 +10,7 @@ export type Pose = {
   lean: number; crouch: number;
   lumbar?: number; thoracic?: number; cervical?: number; toes?: number;
   handL?: Hand; handR?: Hand; expression?: Expression; planted?: boolean;
-  gait?: 'walk' | 'run' | 'slide'; distance?: number; headOnly?: boolean; gloves?: string;
+  gait?: 'walk' | 'run' | 'sprint' | 'slide' | 'glide'; distance?: number; headOnly?: boolean; gloves?: string;
 };
 
 export const neutralPose: Pose = {
@@ -63,7 +63,7 @@ export function rig(p: Pose, front: boolean) {
     const first = axis+Math.acos(Math.min(1,reach/(2*legLength)));
     return {start:hip,joint:move(hip,first,legLength),end};
   }) : [leg(-1, p.hipL, p.kneeL), leg(1, p.hipR, p.kneeR)];
-  if (!front) {
+  if (!front && !(gait && (p.gait === 'sprint' || p.gait === 'glide'))) {
     const [far,near] = legs;
     const segmentGap = (p: Point,a: Point,b: Point) => {
       const x=b.x-a.x, y=b.y-a.y;
@@ -114,17 +114,21 @@ export function rig(p: Pose, front: boolean) {
 const ease = (u: number) => u * u * (3 - 2 * u);
 
 export function strideFeet(kind: NonNullable<Pose['gait']>, distance: number) {
-  const run = kind === 'run', stride = run ? 22 : 18;
+  const sprint = kind === 'sprint', glide = kind === 'glide';
+  const run = kind === 'run' || sprint;
+  const stride = sprint ? 28 : glide ? 24 : run ? 22 : 18;
   const stance = run ? .42 : .60;
   const lap = ((distance/stride)%1+1)%1;
-  const height = run ? 11.55-.45*Math.cos(lap*4*Math.PI) : 12.25-.4*Math.cos(lap*4*Math.PI);
+  const rise = Math.cos(lap*4*Math.PI);
+  const height = sprint ? 11.5-.55*rise : glide ? 11.45-.65*rise : run ? 11.55-.45*rise : 12.25-.4*rise;
   const pins: (number | null)[] = [];
   const rolls: number[] = [];
   const feet = [0,.5].map(offset => {
     const q = (lap+offset)%1, swing = Math.max(0,(q-stance)/(1-stance));
     const x = stride*(stance/2-q+ease(swing));
-    const lift = (run ? 5 : 3.5)*Math.sin(Math.PI*swing)**2;
-    const roll = kind === 'slide' ? (swing ? -.2 : .34) : 0;
+    const flight = Math.sin(Math.PI*swing)**2;
+    const lift = (sprint ? 7.2 : glide ? 6.5 : run ? 5 : 3.5)*flight;
+    const roll = glide ? .34 - .54*flight : kind === 'slide' ? (swing ? -.2 : .34) : 0;
     rolls.push(roll);
     pins.push(swing ? null : x);
     return {x,y:-1.5-lift-(roll>0 ? Math.sin(roll)*1.35 : 0)};

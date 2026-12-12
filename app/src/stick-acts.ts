@@ -12,7 +12,8 @@ export type ActFrame = {
   ledges: { x1: number; x2: number; y: number }[];
   letters: Record<string, Point[]>;
   floor: (y: number, x1?: number, x2?: number) => void;
-  actor: (x: number, y: number, pose?: Move, face?: number, angle?: number, scale?: number, color?: string, rolling?: boolean) => void;
+  actor: (x: number, y: number, pose?: Move, face?: number, angle?: number, scale?: number, color?: string,
+    rolling?: boolean, heldProp?: (grip: Point) => void) => void;
 };
 type Act = {
   variants: number; scroll: 'drop' | 'chase' | 'ride' | 'pair';
@@ -204,9 +205,11 @@ function broom(s: ActFrame) {
   const sweep = arc(t % 1) * (1 - run);
   const tip = x + 14 + sweep * 11, base = y - sweep * (v === 1 ? 6 : 1);
   glyph(s, 'Thinking', x0 - 34, y + 5, 13);
-  actor(x, y - 3, { ...strides(t), ...reach, lean: 0.12 + sweep * 0.45, shR: 0.65 + sweep });
-  line(s, honey, 2, x + 5, y - 34, tip, base - 6);
-  for (let i = -2; i <= 2; i++) line(s, honey, 2, tip, base - 6, tip + i * 2, base);
+  actor(x, y - 3, { ...strides(t), ...reach, lean: 0.12 + sweep * 0.45, shR: 0.65 + sweep },
+    undefined, undefined, undefined, undefined, undefined, grip => {
+      line(s, honey, 2, grip.x, grip.y, tip, base - 6);
+      for (let i = -2; i <= 2; i++) line(s, honey, 2, tip, base - 6, tip + i * 2, base);
+    });
   for (let i = 0; i < 4; i++) {
     const fly = span(t, i + .46, i + 1.12);
     oval(s, x0 + i * 9 + fly * (v === 2 ? 39 : 23), y + 6 + fly ** 2 * 26 - arc(fly) * (v * 7 + 4), 2.3, 2.3, coral);
@@ -359,12 +362,21 @@ function mower(s: ActFrame) {
   const dir = chase ? Math.cos(turn * pi) : 1;
   glyph(s, 'Thinking', w * 0.52, y + 7, 14);
   if (chase) glyph(s, 'L', far + 13, y - 8, 24, arc(turn) * 0.4, purple);
-  actor(px, py, motion, motion.handR === 'open' ? 0 : face, rot, undefined, undefined, v===2 && !!rot);
+  const holding = !chase ? v === 0 || t < 2.8 || t >= 4.08 && !leave :
+    t < 1.58 || v === 4 && (t >= 4.69 && t < 4.95 || !!leave);
+  const mountX = mx + dir * (-4 * Math.cos(tilt) + 5 * Math.sin(tilt));
+  const mountY = y - 4 * Math.sin(tilt) - 5 * Math.cos(tilt);
+  let gripped = false;
+  actor(px, py, motion, motion.handR === 'open' ? 0 : face, rot, undefined, undefined, v===2 && !!rot,
+    holding ? grip => {
+      gripped = true;
+      line(s, s.accent, 2, grip.x, grip.y, mountX, mountY);
+    } : undefined);
   c.save();
   c.translate(mx, y);
   c.scale(dir, 1);
   c.rotate(tilt);
-  line(s, s.accent, 2, -16, -21, -10, -20, -4, -5);
+  if (!gripped) line(s, s.accent, 2, -8, -14, -4, -5);
   line(s, teal, 7, -9, -6, 9, -6);
   line(s, teal, 5, -2, -11, 5, -11);
   for (const dx of [-7, 7]) oval(s, dx, -2, 3.1, 3.1, s.accent);
