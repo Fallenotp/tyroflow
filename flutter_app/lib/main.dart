@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'generated/palette.dart';
@@ -14,6 +15,19 @@ class TyroflowApp extends StatefulWidget {
 
 class _TyroflowAppState extends State<TyroflowApp> {
   ThemeMode theme = ThemeMode.system;
+
+  Uri? get helperOrigin {
+    const configured = String.fromEnvironment('TYROFLOW_HELPER_URL');
+    final uri = configured.isEmpty
+        ? (kIsWeb ? Uri.base : null)
+        : Uri.tryParse(configured);
+    return uri != null &&
+            uri.hasAuthority &&
+            uri.userInfo.isEmpty &&
+            (uri.scheme == 'http' || uri.scheme == 'https')
+        ? uri
+        : null;
+  }
 
   ThemeData appearance(Brightness brightness, Map<String, Color> colors) {
     final base = ThemeData(
@@ -50,6 +64,9 @@ class _TyroflowAppState extends State<TyroflowApp> {
     themeMode: theme,
     theme: appearance(Brightness.light, lightColors),
     darkTheme: appearance(Brightness.dark, darkColors),
-    home: TyroflowShell(changeTheme: (next) => setState(() => theme = next)),
+    home: TyroflowShell(
+      changeTheme: (next) => setState(() => theme = next),
+      helperOrigin: helperOrigin,
+    ),
   );
 }

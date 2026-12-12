@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import 'chart_data.dart';
 import 'chart_panel.dart';
+import 'chat.dart';
+import 'chat_panel.dart';
 import 'look.dart';
 import 'plans.dart';
 import 'record.dart';
@@ -24,8 +26,13 @@ enum Panel {
 }
 
 class TyroflowShell extends StatefulWidget {
-  const TyroflowShell({required this.changeTheme, super.key});
+  const TyroflowShell({
+    required this.changeTheme,
+    this.helperOrigin,
+    super.key,
+  });
   final ValueChanged<ThemeMode> changeTheme;
+  final Uri? helperOrigin;
 
   @override
   State<TyroflowShell> createState() => _TyroflowShellState();
@@ -33,6 +40,7 @@ class TyroflowShell extends StatefulWidget {
 
 class _TyroflowShellState extends State<TyroflowShell> {
   final record = TyroflowRecord();
+  late final ChatSession chat;
   final order = Panel.values.toList();
   final opened = <Panel>[Panel.chat, Panel.canvas];
   final draftNote = TextEditingController();
@@ -46,10 +54,19 @@ class _TyroflowShellState extends State<TyroflowShell> {
   List<double>? sizes;
   List<Panel>? stepAside;
   ChartStep? selectedStep;
+  String? chatStep;
+
+  @override
+  void initState() {
+    super.initState();
+    chat = ChatSession(record, HelperChat(widget.helperOrigin));
+    if (widget.helperOrigin != null) chat.checkConnection();
+  }
 
   @override
   void dispose() {
     draftNote.dispose();
+    chat.dispose();
     record.dispose();
     super.dispose();
   }
@@ -543,6 +560,30 @@ class _TyroflowShellState extends State<TyroflowShell> {
           style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
         ),
         if (step.short.isNotEmpty) Text(step.short),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const ValueKey('step-chat'),
+            onPressed: () => setState(() {
+              chatStep = step.id;
+              record.log('point', {
+                'kind': 'box',
+                'id': step.id,
+                'label': step.name,
+              });
+              if (phone) {
+                phoneTab = Panel.chat;
+                return;
+              }
+              if (!opened.contains(Panel.chat)) opened.add(Panel.chat);
+              focus = Panel.chat;
+              sizes = null;
+              _limit();
+            }),
+            icon: const Icon(Icons.chat_bubble_outline, size: 16),
+            label: const Text('Talk about this step'),
+          ),
+        ),
         if (step.fields['explanation'] case final String explanation) ...[
           const SizedBox(height: 12),
           Text(explanation),
@@ -561,15 +602,14 @@ class _TyroflowShellState extends State<TyroflowShell> {
       children: [
         switch (panel) {
           Panel.scratch => _scratch(),
-          Panel.chat => const Align(
-            alignment: Alignment.topLeft,
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                'Whole plan',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-            ),
+          Panel.chat => ChatPanel(
+            key: ValueKey(record.current),
+            session: chat,
+            stepId: chatStep,
+            whole: () => setState(() {
+              chatStep = null;
+              record.log('point', {'id': null});
+            }),
           ),
           Panel.canvas => ChartPanel(
             key: ValueKey(record.current),

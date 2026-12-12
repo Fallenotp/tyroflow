@@ -87,3 +87,5 @@ SOFTWARE.
 Flutter bundles Nunito from the Nunito Project Authors. Its SIL Open Font
 License 1.1 is in flutter_app/assets/Nunito-OFL.txt. The Flutter graph editor
 uses vyuh_node_flow (MIT), Copyright (c) 2024-2025 Vyuh Technologies Private Limited.
+The Flutter helper client uses package:http (BSD 3-Clause), Copyright 2014, the Dart project authors.
+Flutter microphone capture uses audio_io (MIT) and its bundled miniaudio library (MIT-0).

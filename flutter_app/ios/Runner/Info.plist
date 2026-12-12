@@ -7,7 +7,9 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Tyroflow Trial</string>
+	<string>Tyroflow</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Use the microphone when you choose to talk instead of typing.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
