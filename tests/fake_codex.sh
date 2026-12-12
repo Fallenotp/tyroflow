@@ -6,4 +6,8 @@ printf '%s\n' "$@" > "$fixture"
 out=""; prev=""
 for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
 [ "$prev" = "-" ] && cat >> "$fixture"
+if [ -n "${FAKE_CODEX_REPLY:-}" ] && [ -f "$FAKE_CODEX_REPLY" ]; then
+  cat "$FAKE_CODEX_REPLY" > "$out"
+  exit
+fi
 printf '%s\n' 'ISSUES' '1. [serious] Nothing says who pays for the flour. | Add a step for buying supplies.' '' 'VERDICT' 'revise' 'One gap found by a different AI.' > "$out"

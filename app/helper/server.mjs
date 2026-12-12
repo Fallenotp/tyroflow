@@ -33,7 +33,7 @@ import { SOUL, expertTask, readExpert } from '../src/expert.js';
 import * as memory from './memory.mjs';
 import { appendOwn, listOwn, readOwn, writeOwn } from './own-files.mjs';
 import { checkChart } from './chart-check.mjs';
-import { REVIEW_SOUL, REVIEWS, reviewTask, readReview } from '../src/reviewer.js';
+import { REVIEW_SOUL, REVIEWS, reviewTask, readReview, runReviewLenses } from '../src/reviewer.js';
 import { LEAD_SOUL } from '../src/soul.js';
 import * as fx from '../src/field-expert.js';
 import { publicPage } from './public-source.mjs';
@@ -333,20 +333,41 @@ async function expert({ cards, name, what, strict, model, provider }) {
   return { ok: true, text: got.text, sources, missing: got.missing, checked: !!strict, tokens: r.tokens };
 }
 
-// The outside reviewer: always a new process with no conversation behind it and no tools. It can only read what it is handed.
-async function review({ cards, kind, model, provider }) {
-  provider = outsideOf(provider);
-  if (!REVIEWS[kind]) return { ok: false, error: 'unknown kind of review' };
-  const task = reviewTask(cards, kind);
-  let r;
-  if (provider?.kind === 'tool') r = await askTool(provider.tool, { task, soul: REVIEW_SOUL });
-  else if (provider?.kind === 'openai') r = await askOther({ message: task, context: '', history: [], provider, soul: REVIEW_SOUL });
-  else r = await callClaude({ task, soul: REVIEW_SOUL, model });
-  if (!r?.ok) return { ok: false, error: r?.error || 'The reviewer did not answer.' };
-  const got = readReview(r.text);
-  if (!got.ok) return { ok: false, error: 'The reviewer answered, but not in a form that can be checked.', tokens: r.tokens };
-  // fresh: this call started its own agent with no earlier conversation. The page records it, so a review can be told from the planner talking.
-  return { ok: true, fresh: true, kind, issues: got.issues, verdict: got.verdict, why: got.why, by: r.by || provider?.model || model || '', tokens: r.tokens };
+function aiFamily(ai) {
+  if (ai?.kind === 'tool') return 'openai';
+  if (ai?.kind !== 'openai') return 'anthropic';
+  const model = String(ai.model || '').toLowerCase();
+  if (/claude|anthropic/.test(model)) return 'anthropic';
+  if (/(^|[/:_-])(openai|gpt|codex|o[134]([/:_-]|$))/.test(model)) return 'openai';
+  return model.match(/gemini|grok|deepseek|qwen|llama|mistral/)?.[0] || model;
+}
+
+async function review({ cards, kind, model, provider, writer, preferredTool, mode }) {
+  if (!Object.hasOwn(REVIEWS, kind)) return { ok: false, error: 'Unknown kind of review.' };
+  const author = aiFamily(writer || (provider?.kind === 'openai' ? provider : undefined));
+  const configured = provider?.kind === 'openai' ? provider : null;
+  const claude = { kind: 'claude', model: writer?.kind === 'claude' ? writer.model || model : model };
+  const ask = (choice, task, soul) => {
+    if (choice.kind === 'tool') return askTool(choice.tool, { task, soul });
+    if (choice.kind === 'openai') return askOther({ message: task, context: '', history: [], provider: choice, soul });
+    return callClaude({ task, soul, model: choice.model });
+  };
+  const tools = [...new Set([FORCED, preferredTool, provider?.tool, ...Object.keys(TOOLS)])].filter((id) => typeof id === 'string' && Object.hasOwn(TOOLS, id));
+  const candidates = [...tools.map((tool) => ({ kind: 'tool', tool })), configured, claude].filter(Boolean);
+  for (const choice of mode === 'same' ? [] : candidates) {
+    if (aiFamily(choice) === author) continue;
+    const r = await ask(choice, reviewTask(cards, kind), REVIEW_SOUL);
+    if (!r?.ok) continue;
+    const got = readReview(r.text);
+    if (!got.ok) return { ok: false, error: 'The reviewer answered, but not in a form that can be checked.', tokens: r.tokens };
+    return { ...got, fresh: true, kind, by: r.by || choice.model || '', tokens: r.tokens };
+  }
+  const same = (configured && aiFamily(configured) === author && (!writer?.model || configured.model === writer.model) ? configured : null) ||
+    (author === 'anthropic' && writer?.kind !== 'openai' ? claude : null);
+  if (!same) return { ok: false, error: 'Connect an AI to check this plan.' };
+  if (mode === 'different') return { ok: false, same: true };
+  const { costs = [], ...result } = await runReviewLenses(cards, (task, soul) => ask(same, task, soul));
+  return { ...result, same: true, kind, by: result.by || same.model || '', tokens: addTokens(...costs) };
 }
 
 // ---- a different AI for the checking ----
@@ -660,9 +681,14 @@ const route = async (req, res, send) => {
     return send(200, JSON.stringify(ex));
   }
   if (req.url === '/api/review' && req.method === 'POST') {
-    let j; try { j = JSON.parse(await read(req, 256 * 1024)); } catch { return send(400, JSON.stringify({ ok: false, error: 'Bad request' })); }
-    const t0 = Date.now(); const rv = await review({ cards: String(j.cards || ''), kind: String(j.kind || ''), model: typeof j.model === 'string' ? j.model.slice(0, 80) : '', provider: await withProviderKey(req, j.provider) });
-    await note('review', t0, rv, rv.ok ? { kind: rv.kind, verdict: rv.verdict, issues: rv.issues.length } : {});
+    let j; try { j = JSON.parse(await read(req, 8 * 1024 * 1024)); } catch { return send(400, JSON.stringify({ ok: false, error: 'The plan could not be read for review.' })); }
+    const t0 = Date.now();
+    const rv = await review({ cards: String(j.cards || ''), kind: String(j.kind || ''),
+      model: typeof j.model === 'string' ? j.model.slice(0, 80) : '', provider: await withProviderKey(req, j.provider),
+      writer: (j.writer?.kind === 'claude' || j.writer?.kind === 'openai') ?
+        { kind: j.writer.kind, model: typeof j.writer.model === 'string' ? j.writer.model.slice(0, 80) : '' } : undefined,
+      preferredTool: j.preferredTool, mode: j.mode });
+    if (j.mode !== 'different' || !rv.same) await note('review', t0, rv, rv.ok ? { kind: rv.kind, verdict: rv.verdict, issues: rv.issues.length } : {});
     return send(200, JSON.stringify(rv));
   }
   if (req.url === '/api/experts' && req.method === 'GET') { const local = await localSet(); return send(200, JSON.stringify({ ok: true, experts: await listExperts(), notebooks: local.expertSource === 'file' ? {} : local.notebooks || {}, notebookTool: await notebookTool(), outsideTools: await toolsThere(), outsideSet: FORCED })); }

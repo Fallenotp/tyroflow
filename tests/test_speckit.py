@@ -4,7 +4,7 @@ from playwright.sync_api import sync_playwright
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 D="/tmp/tyro-speckit"; shutil.rmtree(D, ignore_errors=True); os.makedirs(D)
 os.environ.pop("SEED_SWITCHES", None)
-env=dict(os.environ, CLAUDE_BIN=os.path.join(ROOT,"tests/fake_claude.sh"), PORT="4517", LOG_FILE=D+"/record.ndjson")
+env=dict(os.environ, CLAUDE_BIN=os.path.join(ROOT,"tests/fake_claude.sh"), PORT=os.environ.get("TYROFLOW_TEST_PORT", "4517"), LOG_FILE=D+"/record.ndjson")
 srv=subprocess.Popen(["node",os.path.join(ROOT,"app/helper/server.mjs")],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1.5)
 res=[]
 def ok(name,c): res.append(bool(c)); print(("ok   " if c else "FAIL ")+name)
@@ -13,7 +13,7 @@ rec=lambda: open(D+"/record.ndjson").read()
 try:
   with sync_playwright() as p:
     b=p.chromium.launch(); pg=b.new_page(viewport={"width":1500,"height":900}); pg.set_default_timeout(9000); errs=[]; pg.on("pageerror", lambda e: errs.append(str(e)))
-    pg.goto("http://127.0.0.1:4517/"); pg.wait_for_timeout(3500); T=lambda s: pg.locator(f'[data-testid="{s}"]')
+    pg.goto(f"http://127.0.0.1:{env['PORT']}/", wait_until="commit", timeout=90000); pg.wait_for_timeout(3500); T=lambda s: pg.locator(f'[data-testid="{s}"]')
     say=lambda t: (T("chat-input").fill(t), T("chat-send").click(), pg.wait_for_timeout(2600))
     # 1. house rules come first
     say("hello"); a=args()
@@ -29,7 +29,8 @@ try:
     ok("once the rules exist the command is no longer sent", "Spec Kit command:" not in a and "Spec Kit documents written so far: rules" in a)
     ok("and the path carries on with its own first step", 'step 1 of 19, "Say your idea"' in a)
     # 2. the path is held until the spec is written
-    say("take me to hard questions"); say("the idea is clear now"); pg.wait_for_timeout(300)
+    for _ in range(2): say("take me to hard questions")
+    say("the idea is clear now"); pg.wait_for_timeout(300)
     ok("the AI trying to move past Hard questions without a spec is held by code", '"planning.hold"' in rec() and '"kit":"specify"' in rec() and '"step":4' not in rec())
     say("hello"); a=args()
     ok("the next turn carries Spec Kit's specify command and the spec template", 'Spec Kit: "Write the spec" has to be done before the path moves on' in a and "Spec Kit command: specify" in a and "Feature Specification:" in a)
@@ -65,7 +66,7 @@ try:
     T("chat-settings").click() if T("chat-settings").count() else pg.locator('[aria-label*="ettings"]').first.click(); pg.wait_for_timeout(600)
     ok("Settings has a Use Spec Kit switch, on to start", T("set-kit").count()==1 and T("set-kit").is_checked())
     T("set-kit").click(); pg.wait_for_timeout(300); T("settings-close").click(); pg.wait_for_timeout(400)
-    say("take me to extra looks")
+    for _ in range(5): say("take me to extra looks")
     ok("with it off, the path moves freely and nothing from Spec Kit is sent", '"step":9' in rec() and "Spec Kit" not in args())
     ok("no page errors", not errs); print(errs[:2])
     b.close()

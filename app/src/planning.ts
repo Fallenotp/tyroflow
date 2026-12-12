@@ -1,4 +1,4 @@
-import { REVIEWS, reviewKindsAt } from './reviewer.js';
+import { REVIEWS, reviewKindsAt, type ReviewWriter, type PlanFinding } from './reviewer.js';
 // The planning path. Five words the person sees (Understand, Find, Design, Plan, Check) over the nineteen steps the AI
 // walks through with them. Only the step the person is on is told to the AI each turn, in a line or two, so the path
 // costs a few dozen words per message instead of the whole method every time.
@@ -42,7 +42,7 @@ export const CHECKS: Check[] = [
 ];
 export type ShortChoices = Record<number, 'keep' | 'skip'>;
 export type ShortPath = { state: 'offered' } | { state: 'answered'; choices: ShortChoices };
-export type Planning = { hold?: string; step: number; short?: ShortPath; offered: Record<string, 'asked' | 'yes' | 'no'>; gated: boolean; expert: Record<number, { yes: boolean; why: string }>; review?: Record<string, { yes: boolean; verdict: string; why: string; by: string }> };
+export type Planning = { hold?: string; step: number; short?: ShortPath; writer?: ReviewWriter; sameReview?: string; findings?: Record<string, PlanFinding>; offered: Record<string, 'asked' | 'yes' | 'no'>; gated: boolean; expert: Record<number, { yes: boolean; why: string }>; review?: Record<string, { yes: boolean; verdict: string; why: string; by: string; same?: boolean }> };
 export const startPlanning = (): Planning => ({ step: 1, offered: {}, gated: false, expert: {} });
 const canSkip = (s: Step, on: Record<string, boolean>) => s.light && !CHECKS.some((c) => c.at === s.n && on[c.id]);
 export const shortOptions = (p: Planning, on: Record<string, boolean>) => STEPS.filter((s) => s.n > p.step && canSkip(s, on));
@@ -59,7 +59,7 @@ export function guide(p: Planning, on: Record<string, boolean>): string {
     `Planning path: step ${s.n} of 19, "${s.name}" (part: ${s.stage}${pathSteps(p, on).length < STEPS.length ? ', short path' : ''}). At this step: ${s.tell}`,
     on.expert && p.expert?.[s.n]?.yes ? 'An expert has researched this step. Their findings are in "Expert findings" below: work to that standard, and when you repeat one of their findings keep its source number in square brackets.' : '',
     // what happened to this step's outside reviews, said plainly so the planner never fills the gap itself
-    ...reviewKindsAt(s.n, on).map((k) => { const r = p.review?.[`${s.n}:${k}`]; return !r ? '' : r.yes ? `The outside review "${REVIEWS[k].name}" is done (verdict: ${r.verdict}). It is in "Outside review" below.` : `The outside review "${REVIEWS[k].name}" could not be run (${r.why}). Tell the person plainly that this check has NOT been done. Do not do it yourself in its place.`; }),
+    ...reviewKindsAt(s.n, on).map((k) => { const r = p.review?.[`${s.n}:${k}`]; return !r ? '' : r.yes ? `The outside review "${REVIEWS[k].name}" is done (verdict: ${r.verdict}). ${r.same ? 'The findings are on the Plan panel for the person to accept or ignore.' : 'It is in “Outside review” below.'}` : `The outside review "${REVIEWS[k].name}" could not be run (${r.why}). Tell the person plainly that this check has NOT been done. Do not do it yourself in its place.`; }),
     checks.length ? `Switched on for this step: ${checks.map((c) => c.tell).join('; ')}.` : '',
     s.n >= 18 ? 'Before the plan is called ready, check three things yourself and fix or ask about any that fail: every step is connected to another step; no loose ideas are left on the scratch pad; every handoff has a passing grade.' : '',
     s.n === 19 ? '' : `When this step is done, say so in a few words and put {"op":"plan_step","to":${after(p, on)}} in the CHART list.`,

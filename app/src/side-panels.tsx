@@ -4,7 +4,8 @@ import { readDoc, ACCEPT, DOC_MAX, CONVERTERS, type Doc, type Converter } from '
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { after, guide, gateAsk, CHECKS, EXPERT_AT, stepAt, kitDue, kitGuide, KIT_PATH } from './planning';
-import { REVIEW_SOUL, REVIEWS, reviewKindsAt, reviewTask, readReview } from './reviewer.js';
+import { REVIEWS, reviewKindsAt, runReviewLenses, makeReviewFile, FREE_REVIEW_SIZE, readFindings, type ReviewReply, type ReviewWriter } from './reviewer.js';
+import { reviewMaterial } from './review-plan';
 import { slugOf } from './field-expert.js';
 import { KIT, KIT_TEMPLATES } from './speckit';
 import { SOUL, expertTask, readExpert } from './expert.js';
@@ -19,7 +20,7 @@ const glide = (el: HTMLElement | null, from: DOMRect | null) => {
   el.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})`, transformOrigin: 'top left' }, { transform: 'none', transformOrigin: 'top left' }], { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' });
 };
 import { X, SlidersHorizontal, ArrowUp, Mic, Keyboard, Plus, ImagePlus, Sparkles, RefreshCw, Link2, Undo2, Pencil } from 'lucide-react';
-import { cap, api, localPreferences, signIn, storeKey } from './claude-runtime';
+import { cap, api, localPreferences, signIn, storeKey, saveFile } from './claude-runtime';
 import { onAsk, takeAsk, showPanel, setPageView, onGate, setExpertBusy, panelCmd, whatIsOnScreen, type ChatSource } from './live';
 import { RULES } from './rules';
 import { HOW } from './how';
@@ -334,20 +335,20 @@ function TourOffer() {
 // Who does the checking: a smaller model of the same AI, or a different AI found on this computer ("tool:codex").
 export const outsidePick = (model: string | undefined, provider: any) => { const v = lsGet('tyroflow.outsideModel', ''); return v.startsWith('tool:') ? { model: undefined, provider: { kind: 'tool', tool: v.slice(5) } } : { model: provider ? undefined : v || model || undefined, provider }; };
 // Outside helpers and the notebook for this plan.
-function OutsideSettings({ plan, otherModel }: { plan: string; otherModel: boolean }) {
-  const [m, setM] = useState<any>(null); const [mdl, setMdl] = useState(() => lsGet('tyroflow.outsideModel', '')); const [why, setWhy] = useState(false); const tools = m?.outsideTools || [];
+function OutsideSettings({ plan }: { plan: string }) {
+  const [m, setM] = useState<any>(null); const [mdl, setMdl] = useState(() => { const saved = lsGet('tyroflow.outsideModel', ''); return saved.startsWith('tool:') ? saved : ''; }); const [why, setWhy] = useState(false); const tools = m?.outsideTools || [];
   const load = () => api('/api/experts').then((x) => x.json()).then(setM).catch(() => setM({ ok: false }));
   useEffect(() => { load(); }, []);
   const set = (body: any) => api('/api/notebook/config', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, plan }) })
     .then(load).catch(() => {});
   const nb = m?.notebooks?.[plan] ?? m?.notebooks?.['*'] ?? '';
   return (<>
-    {(!otherModel || tools.length > 0) && <label><span>Who checks the work<em>The reviewer and the experts are separate from the AI you talk to. It is best to pick a different AI for this.</em></span>
+    {tools.length > 0 && <label><span>Who checks the work<em>Tyroflow looks for a different AI to check your plan. You can pick which one it tries first.</em></span>
       <select value={m?.outsideSet ? `tool:${m.outsideSet}` : mdl} disabled={!!m?.outsideSet} title={m?.outsideSet ? "Set on this computer" : undefined} data-testid="set-outside-model" onChange={(e) => { setMdl(e.target.value); lsSet('tyroflow.outsideModel', e.target.value); }}>
         {tools.map((t: any) => <option key={t.id} value={`tool:${t.id}`}>{t.name} (a different AI, best)</option>)}
-        <option value="">The same model as my AI</option>{!otherModel && <><option value="claude-sonnet-5-5">Claude Sonnet 5.5 (smaller)</option><option value="claude-haiku-5-5">Claude Haiku 5.5 (smallest, cheapest)</option></>}
+        <option value="">Choose automatically</option>
       </select></label>}
-    <p className="set-note"><button type="button" className="why-btn" data-testid="outside-why-btn" aria-expanded={why} aria-label="Why a different AI is best" onClick={() => setWhy(!why)}>i</button> {tools.length ? 'A different AI is best for the checking.' : 'A different AI is best for the checking. None was found on this computer, so a smaller model of the same AI is the next best choice.'}</p>
+    <p className="set-note"><button type="button" className="why-btn" data-testid="outside-why-btn" aria-expanded={why} aria-label="Why a different AI is best" onClick={() => setWhy(!why)}>i</button> {tools.length ? 'A different AI is best for the checking.' : 'A different AI is best for the checking. If only one AI is connected, it checks in a fresh session.'}</p>
     {why && <p className="set-note" data-testid="outside-why">An AI tends to go easy on work that came from its own kind. It was trained on the same material, so it makes the same guesses and misses the same mistakes. Studies of AI used as a judge have measured this: a model often rates its own answers higher than they deserve, and most of all when those answers are wrong. An AI from a different maker was trained differently, so the two are less likely to agree on a mistake. Newer studies say the effect is smaller than first reported, but none says the same AI is the better checker. One study to read: <a href="https://arxiv.org/abs/2504.03846" target="_blank" rel="noreferrer">Do LLM Evaluators Prefer Themselves for a Reason?</a></p>}
     {m?.notebookTool && <>
       <p className="set-note warn" data-testid="notebook-warning">This is not Google's own route. It uses a notebook tool you installed and signed in to yourself, which works by re-using your browser sign-in. It can stop working without warning, and it may not fit Google's terms. Your account, your choice. Tyroflow never sees your sign-in.</p>
@@ -377,6 +378,35 @@ function MemoryList({ on }: { on: boolean }) {
         <ul>{g.lines.map((l) => <li key={l}><span>{l}</span><button type="button" className="speak" aria-label={`Forget: ${l}`} data-testid="memory-forget" onClick={() => drop(g.about, l, g.plan)}><X size={14} strokeWidth={1.5} /></button></li>)}</ul></div>)}
     </div>
   );
+}
+function SameAIReview({ material }: { material: () => ReturnType<typeof reviewMaterial> }) {
+  const [files, setFiles] = useState<{ full: string; short?: string }>();
+  const [failed, setFailed] = useState(false);
+  const short = files?.short;
+  const open = () => {
+    const { full, steps } = material();
+    const packet = makeReviewFile(full);
+    setFiles({ full: packet, short: new TextEncoder().encode(packet).length > FREE_REVIEW_SIZE ? makeReviewFile(steps) : undefined });
+  };
+  const download = async (body: string) => setFailed(await saveFile('tyroflow-review.txt', body) === 'failed');
+  if (files) return (
+    <section className="chat-note review-option" data-testid="alternate-review" aria-label="Get a free second opinion">
+      <strong>Get a free second opinion</strong>
+      <p>Download this file. Open free ChatGPT or free Gemini, attach it, and type “read it”.</p>
+      <p>It will give you a review file. Bring it back to this plan with the plus button in chat. If you get text instead, copy and paste it into chat.</p>
+      {short && <p>This plan is large. A free chat may have trouble reading it all. You can send just the steps.</p>}
+      <div>
+        <button type="button" onClick={() => download(files.full)}>{short ? 'Download full review file' : 'Download review file'}</button>
+        {short && <button type="button" onClick={() => download(short)}>Download steps only</button>}
+        <button type="button" onClick={() => { setFiles(undefined); setFailed(false); }}>Back</button>
+      </div>
+      {failed && <p role="status">The file could not be saved. Try downloading it again.</p>}
+    </section>
+  );
+  return <section className="chat-note review-option" data-testid="same-ai-warning" aria-label="Who is checking">
+    <p>This check uses a fresh session with the AI that wrote your plan. A different AI gives a stronger second opinion.</p>
+    <button type="button" onClick={open}>Alternate option</button>
+  </section>;
 }
 export function ChatPanel({ floating = false }: { floating?: boolean }) {
   const rec = useRecord();
@@ -474,6 +504,8 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   const [stream, setStream] = useState('');
   const chatBody = useWaitingMuse(!stream && (!!expert || (busy && acting)));
   const p = rec.pointer;
+  const configuredAI = other.baseUrl && other.model ? { kind: 'openai' as const, baseUrl: other.baseUrl, model: other.model } : undefined;
+  const writingAI = !ask && who === 'other' ? configuredAI : undefined;
   const about = p ? `${p.kind}:${p.id}` : 'plan';
   const shown = rec.chat.filter((m) => m.about === about);
   const plan = topOf(rec);
@@ -499,6 +531,8 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [shown.length, busy, stream]);
 
   const send = async (given?: string, skill = '', imported?: ChatSource, generated = false) => {
+    const review = !given && readFindings(text);
+    if (review) { takeReview(review, topOf(currentState())); setText(''); return; }
     const extra = (skill === 'how' ? `${HOW}\n\n` : '') + (skill ? '' : kitText(rec));
     const spoken = !given && voiceTurn.current; voiceTurn.current = false;
     const sending = given ? null : pic; const sent = given ? null : doc;
@@ -530,7 +564,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
           r = { ok: false, error: e?.code === 'not_granted' ? 'Claude was not allowed to answer for this app.' : e?.code === 'rate_limited' ? 'Too many messages just now. Try again in a moment.' : e?.code === 'no_images' ? 'Pictures cannot be sent to Claude from here yet.' : '' };
         }
       } else {
-        const provider = who === 'other' && other.baseUrl && other.model ? { kind: 'openai', baseUrl: other.baseUrl, model: other.model } : undefined;
+        const provider = writingAI;
         const history = shown.slice(-8).map((m) => ({ role: m.who === 'you' ? 'user' : 'assistant', content: m.text }));
         r = await api('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json', accept: chatStreamType },
           body: JSON.stringify({ message, source, context, returning: !warm, model: model || undefined, provider, history, image: sending?.data, plan: topOf(currentState()), step: planningOf(currentState()).step, memory: memoryOn() }) }).then((x) => readChat(x, setStream, () => setActing(true)));
@@ -553,10 +587,14 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
           } else log('chat.msg', { who: 'problem', about, text: result.error }, rec.current);
           return;
         }
-        // the AI flags chart changes on a last line; code applies them, so nothing is written twice
         let said = r.text as string;
+        const writer: ReviewWriter = writingAI ? { kind: 'openai', model: writingAI.model } : { kind: 'claude', model: r.by || model || '' };
+        const recordWriter = () => {
+          const old = currentState().planning[plan]?.writer;
+          if (old?.kind !== writer.kind || old.model !== writer.model) log('planning.writer', { plan, writer });
+        };
         // Spec Kit documents come back as PAPER blocks; they are kept with the plan and taken out of what is shown
-        said = said.replace(/^PAPER (rules|spec|clarify|design|checklist|tasks|analysis):[ \t]*\n([\s\S]*?)\nEND PAPER[ \t]*$/gm, (_m, name, body) => { const st = currentState(); if (String(body).trim()) log('paper.set', { plan: topOf(st), name, text: String(body).trim().slice(0, 60000) }); return ''; }).replace(/\n{3,}/g, '\n\n');
+        said = said.replace(/^PAPER (rules|spec|clarify|design|checklist|tasks|analysis):[ \t]*\n([\s\S]*?)\nEND PAPER[ \t]*$/gm, (_m, name, body) => { const st = currentState(); if (String(body).trim()) { recordWriter(); log('paper.set', { plan: topOf(st), name, text: String(body).trim().slice(0, 60000) }); } return ''; }).replace(/\n{3,}/g, '\n\n');
         const at = said.lastIndexOf('CHART:');
         if (at >= 0) {
           // the list of changes is read on its own: words the AI wrote after it are kept for the person, not thrown away with it
@@ -569,6 +607,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
               moved = true;
               const to = requested > p.step ? after(p, st.switches) : requested;
               if (to === p.step) return;
+              if (to > p.step && reviewKindsAt(p.step, st.switches).some((k) => !p.review?.[`${p.step}:${k}`])) return;
               const owed = kitDue(p, st.switches, papersOf(st), to);
               if (owed && to > owed.at) { log('planning.hold', { plan: topOf(st), kit: owed.id }); return; }
               log('planning.step', { plan: topOf(st), step: to }); return;
@@ -583,7 +622,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
             }
             if (op?.op === 'field_expert') { if (op.field) fieldRef.current(String(op.field).slice(0, 120), String(op.why || '').slice(0, 300)); return; }
             if (op?.op === 'offer_check') { const st = currentState(); if (CHECKS.some((c) => c.id === op.id) && !st.switches[op.id] && !planningOf(st).offered[op.id]) log('planning.offer', { plan: topOf(st), id: op.id }); return; }
-            if (op?.op === 'explain') { const f: any = {}; (['about', 'how', 'watch', 'proof', 'short', 'detail'] as const).forEach((k) => { if (op[k]) f[k] = String(op[k]); }); if (kindOf(op.kind)) f.kind = kindOf(op.kind); if (op.area !== undefined) f.area = areaOf(op.area); if (op.id && Object.keys(f).length) log('box.edit', { box: op.id, fields: f }); if (f.detail) { setPageView(false); showPanel('extra2'); } return; }
+            if (op?.op === 'explain') { const f: any = {}; (['about', 'how', 'watch', 'proof', 'short', 'detail'] as const).forEach((k) => { if (op[k]) f[k] = String(op[k]); }); if (kindOf(op.kind)) f.kind = kindOf(op.kind); if (op.area !== undefined) f.area = areaOf(op.area); if (op.id && Object.keys(f).length) { recordWriter(); log('box.edit', { box: op.id, fields: f }); } if (f.detail) { setPageView(false); showPanel('extra2'); } return; }
             // a checklist the AI sends: items already there are not added twice; "replace" swaps the whole list, and "remove" takes named items off
             if (op?.op === 'checklist') {
               const same = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g, ' ') === b.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -601,12 +640,15 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
               setPageView(true); showPanel('extra2'); return;
             }
             if (op?.op === 'set_handoff') {
+              recordWriter();
               ([['goal', op.goal], ['grade', op.grade], ['onFail', op.fails]] as const).forEach(([f, v]) => v && log('contract.set', { line: op.line, field: f, value: String(v) }));
               if (op.words) log('line.edit', { line: op.line, label: String(op.words).slice(0, 60) });
               if (op.more && typeof op.more === 'object') Object.entries(op.more).forEach(([f, v]) => v && currentState().fields.some((x) => x.id === f) && log('contract.set', { line: op.line, field: f, value: String(v) }));
               return;
             }
-            if (op?.op === 'add_box' || op?.op === 'add_line') building(); log('chart.op', { op }); applyOp(op); }); } catch { bad = true; }
+            if (op?.op === 'add_box' || op?.op === 'add_line') building();
+            if (op?.op === 'add_box' || op?.op === 'add_line' || op?.op === 'remove_box' || op?.op === 'remove_line') recordWriter();
+            log('chart.op', { op }); applyOp(op); }); } catch { bad = true; }
           // a note for the back end: which changes the AI asked for, and whether its list could be read at all
           log('chat.ops', { plan: topOf(currentState()), ops: names.slice(0, 30), bad });
           said = (said.slice(0, at) + (cut?.rest ? `\n\n${cut.rest}` : '')).trim();
@@ -676,13 +718,27 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   const runReview = async (n: number, kind: string) => {
     const st = currentState(), top = topOf(st), rv = REVIEWS[kind]; const key = `${top}:${n}:${kind}`;
     if (reviewsOut.has(key)) return; reviewsOut.add(key); setExpertBusy(rv.name);
-    const cards = packet(st, surface).replace(/\[id [^\]]+\] /g, '');
+    const { full: cards } = reviewMaterial(st, surface);
+    const warn = () => log('planning.review.same', { plan: top, kind });
     let r: any = null;
     try {
-      if (ask) { const out = await ask(`${REVIEW_SOUL}\n\n${reviewTask(cards, kind)}`, { cache: false }); const got = readReview(String(out?.text || '')); r = got.ok ? { fresh: true, ...got, by: out?.modelApplied || '' } : { ok: false, error: 'not in a form that can be checked' }; }
-      else {
-        const provider = who === 'other' && other.baseUrl && other.model ? { kind: 'openai', baseUrl: other.baseUrl, model: other.model } : undefined;
-        r = await api('/api/review', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cards, kind, ...outsidePick(model, provider) }) }).then((x) => x.json());
+      if (ask) {
+        warn();
+        const fallbackModel = planningOf(st).writer?.model || model;
+        r = await runReviewLenses(cards, async (task, soul) => {
+          const out = await ask(`${soul}\n\n${task}`, { cache: false, ...(fallbackModel ? { model: fallbackModel } : {}) });
+          return { ok: true, text: String(out?.text || ''), by: out?.modelApplied };
+        });
+      } else {
+        const writer = planningOf(st).writer || (writingAI ? { kind: 'openai', model: writingAI.model } : { kind: 'claude', model });
+        const preference = lsGet('tyroflow.outsideModel', '');
+        const post = (mode: 'different' | 'same') => api('/api/review', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ cards, kind, writer, model, provider: configuredAI,
+            preferredTool: preference.startsWith('tool:') ? preference.slice(5) : undefined, mode }),
+        }).then((x) => x.json());
+        r = await post('different');
+        if (r.same) { warn(); r = await post('same'); }
       }
     } catch {}
     setExpertBusy(''); reviewsOut.delete(key);
@@ -691,14 +747,20 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
       const why = String(r?.error || 'the reviewer did not answer').slice(0, 200);
       log('planning.review', { plan: top, step: n, kind, yes: false, why });
       const line = `The outside review "${rv.name}" could not be run (${why}). This check has not been done. I will not review my own work in its place.`;
-      log('chat.msg', { who: 'ai', text: line, about: 'plan' }); if (floatRef.current) { setSaid(line); sayAloud(line); }
+      log('chat.msg', { who: 'ai', text: line, about: 'plan' }, top); if (floatRef.current) { setSaid(line); sayAloud(line); }
+      return;
+    }
+    if (r.same) {
+      log('planning.findings', { plan: top, findings: r.findings || [] });
+      log('planning.review', { plan: top, step: n, kind, yes: true, same: true, verdict: r.verdict, why: r.why, by: r.by });
+      log('chat.msg', { who: 'ai', text: `${rv.name} is done. ${r.findings?.length ? 'Open the Plan panel to see what the review found.' : 'The review found nothing to flag or add.'}`, about: 'plan' }, top);
       return;
     }
     const serious = (r.issues || []).filter((i: any) => i.bad === 'serious').length;
-    log('note.add', { id: `r${Date.now()}`, kind: 'review', step: n, title: `Outside review: ${rv.name}`, text: (r.issues || []).map((i: any) => `${i.n}. ${i.what}`).join('\n') || 'No issues found.', issues: r.issues || [], verdict: r.verdict, why: r.why || '', by: r.by || '', about: rv.name });
+    log('note.add', { id: `r${Date.now()}`, kind: 'review', step: n, title: `Outside review: ${rv.name}`, text: (r.issues || []).map((i: any) => `${i.n}. ${i.what}`).join('\n') || 'No issues found.', issues: r.issues || [], verdict: r.verdict, why: r.why || '', by: r.by || '', about: rv.name }, top);
     log('planning.review', { plan: top, step: n, kind, yes: true, verdict: r.verdict, why: r.why || '', by: r.by || '' });
     const line = `An outside reviewer checked the plan (${rv.name}). Verdict: ${r.verdict}. ${(r.issues || []).length ? `It found ${r.issues.length} thing${r.issues.length === 1 ? '' : 's'}${serious ? `, ${serious} of them serious` : ''}. They are on your scratch pad, and I can go through them with you.` : 'It found nothing to fix.'}`;
-    log('chat.msg', { who: 'ai', text: line, about: 'plan' }); if (floatRef.current) { setSaid(line); sayAloud(line); }
+    log('chat.msg', { who: 'ai', text: line, about: 'plan' }, top); if (floatRef.current) { setSaid(line); sayAloud(line); }
   };
   const reviewRef = useRef(runReview); reviewRef.current = runReview;
   // A field expert checks the plan against a research file built once and reused on later plans.
@@ -731,8 +793,8 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   const wantExpert = !!rec.switches.expert && !rec.switches.no_path && EXPERT_AT.includes(planStep) && !planningOf(rec).expert?.[planStep];
   useEffect(() => { if (wantExpert && ready && !locked) expertRef.current(planStep); }, [wantExpert, planStep, ready, locked]);
   const dueReviews = rec.switches.no_path ? [] : reviewKindsAt(planStep, rec.switches).filter((k) => !planningOf(rec).review?.[`${planStep}:${k}`]);
-  useEffect(() => { if (dueReviews.length && ready && !locked) dueReviews.forEach((k) => reviewRef.current(planStep, k)); }, [dueReviews.join(','), planStep, ready, locked]);
-  useEffect(() => { if (planStep >= 5 && !gated && ready && !busy && !rec.switches.no_path) gateRef.current(); }, [planStep, gated, ready, busy]);
+  useEffect(() => { if (rec.current === plan && dueReviews.length && ready && !locked && !busy && surface.nodes?.length) dueReviews.forEach((k) => reviewRef.current(planStep, k)); }, [rec.current, plan, dueReviews.join(','), planStep, ready, locked, busy, surface.nodes?.length]);
+  useEffect(() => { if (planStep >= 5 && !gated && ready && !busy && !rec.switches.no_path) gateRef.current(); }, [plan, planStep, gated, ready, busy, rec.switches.no_path]);
   const [nudge, setNudge] = useState(0);
   // a picture waiting to go with the next message: shrunk first so it is quick to send and cheap to read
   const [pic, setPic] = useState<{ blob: Blob; thumb: string; data: string } | null>(null);
@@ -743,13 +805,37 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   const [reading, setReading] = useState(false);
   const [conv, setConv] = useState<Converter>(() => localPreferences('tyroflow.pdf'));
   const saveConv = (c: Converter) => { setConv(c); lsSet('tyroflow.pdf', JSON.stringify(c)); };
+  const takeReview = (review: ReviewReply, forPlan: string) => {
+    if (!review.ok) {
+      setFileNoteLocal('This review could not be read. Ask the other chat to use the reply format in the download, then try again.');
+      return;
+    }
+    if (!review.findings.length) { setFileNoteLocal('The review had nothing to flag or add.'); return; }
+    log('planning.findings', { plan: forPlan, findings: review.findings });
+    setFileNoteLocal(review.missed ? 'The plan shows the findings we could read. Some lines did not match the reply format.' : 'Your review findings are on the plan.');
+    if (forPlan === topOf(currentState())) showPanel('extra1');
+  };
+  const paste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const review = readFindings(e.clipboardData.getData('text/plain'));
+    if (review) { e.preventDefault(); takeReview(review, topOf(currentState())); return; }
+    const picture = Array.from(e.clipboardData.files).find((file) => file.type.startsWith('image/'));
+    if (picture) { e.preventDefault(); takePic(picture); }
+  };
   const takeFile = async (f?: File | null) => {
     if (!f) return; setFileNoteLocal('');
     if (f.type.startsWith('image/')) return takePic(f);
+    const forPlan = topOf(currentState());
     setReading(true);
-    try { const d = await readDoc(f, conv, !ask); setDoc(d); setPic(null); if (d.note) setFileNoteLocal(d.note); }
-    catch (e: any) { setFileNoteLocal(e?.message === 'empty' ? `"${f.name}" has no words in it that can be read. A scanned page is a picture: attach it as a picture.` : e?.message === 'kind' ? 'Tyroflow can read pictures, PDFs and text files.' : `"${f.name}" could not be read.`); }
-    setReading(false); if (fileRef.current) fileRef.current.value = '';
+    try {
+      const d = await readDoc(f, conv, !ask);
+      if ('review' in d) takeReview(d.review, forPlan);
+      else { setDoc(d); setPic(null); if (d.note) setFileNoteLocal(d.note); }
+    } catch (e: any) {
+      setFileNoteLocal(e?.message === 'empty' ? `"${f.name}" has no words in it that can be read. A scanned page is a picture: attach it as a picture.` : e?.message === 'kind' ? 'Tyroflow can read pictures, PDFs and text files.' : `"${f.name}" could not be read.`);
+    } finally {
+      setReading(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
   };
   const takePic = async (f?: File | null) => {
     if (!f || !f.type.startsWith('image/')) return;
@@ -854,7 +940,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
                 <button type="button" className="quiet-row" data-testid="gate-run" onClick={() => gateRef.current()}><Sparkles size={14} strokeWidth={1.5} />Let the small AI suggest which of these this plan needs</button>
                 </section>
                 {!ask && <section id="set-outside"><h3>Outside checks</h3><div className="set-card">
-                  <OutsideSettings plan={plan} otherModel={who === 'other'} />
+                  <OutsideSettings plan={plan} />
                 </div></section>}
                 {!ask && <section id="set-memory"><h3>Memory</h3><div className="set-card">
                   <Toggle testid="set-memory-on" on={!rec.switches.no_memory} set={(v) => log('planning.switch', { id: 'no_memory', on: !v })} name="Remember me between plans" note="On: the AI keeps a few short notes about you, the corrections you made, and what each plan settled, so you do not have to say it again. Only things you typed yourself are kept, and a check by code refuses anything else. The notes stay on this computer. This adds a little to what every message costs." />
@@ -918,6 +1004,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
             </div>
            </div>
           </div>, document.body)}
+        {rec.current === plan && planningOf(rec).sameReview && <SameAIReview key={plan} material={() => reviewMaterial(currentState(), surface)} />}
         {fileNote && <p className="chat-note" data-testid="chat-file-note">{fileNote}</p>}
         {(hearing || jotting || micNote) && <p className="chat-note mic" data-testid="chat-mic-note" role="status">{hearing ? 'Listening. Press the microphone again when you are done.' : jotting ? 'Writing down what you said…' : micNote}</p>}
         {reading && <p className="chat-reading" data-testid="chat-reading">Reading the file…</p>}
@@ -926,8 +1013,8 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
         <form className={`chat-row${tight ? ' tight' : ''}`} ref={rowRef} onSubmit={(e) => { e.preventDefault(); send(); }}>
           <button type="button" className="speak" aria-label="Chat settings" aria-expanded={showSet} data-testid="chat-set-btn" onClick={() => setShowSet((s) => !s)}><SlidersHorizontal size={16} strokeWidth={1.5} /></button>
           <input ref={fileRef} type="file" accept={ACCEPT} hidden data-testid="chat-file" onChange={(e) => takeFile(e.target.files?.[0])} />
-          <button type="button" className="speak" aria-label="Add a picture or a file" title="Add a picture, a PDF or a text file" data-testid="chat-attach" disabled={!ready || busy} onClick={() => fileRef.current?.click()}><Plus size={18} strokeWidth={1.75} /></button>
-          <textarea className="chat-input" rows={1} ref={boxRef} data-testid="chat-input" value={text} onInput={(e) => { if (!(e.target as HTMLTextAreaElement).value) voiceTurn.current = false; }} onPaste={(e) => { const f = Array.from(e.clipboardData?.files || []).find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); takePic(f); } }} onChange={(e) => setText(e.target.value)} disabled={!ready || busy} placeholder={ready ? 'Type here' : 'Not connected'} aria-label="Message" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
+          <button type="button" className="speak" aria-label="Add a picture or a file" title="Add a picture, a PDF or a text file" data-testid="chat-attach" disabled={!ready || busy || reading} onClick={() => fileRef.current?.click()}><Plus size={18} strokeWidth={1.75} /></button>
+          <textarea className="chat-input" rows={1} ref={boxRef} data-testid="chat-input" value={text} onInput={(e) => { if (!(e.target as HTMLTextAreaElement).value) voiceTurn.current = false; }} onPaste={paste} onChange={(e) => setText(e.target.value)} disabled={!ready || busy} placeholder={ready ? 'Type here' : 'Not connected'} aria-label="Message" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
           {mic && (
             <button type="button" ref={micRef} className={`speak mic${hearing ? ' on' : ''}`} data-testid="chat-mic" aria-label={hearing ? 'Stop listening' : 'Talk instead of typing'} aria-pressed={hearing}
               onClick={() => { primeAudio(); if (hearing) mic.stop().catch(() => {}); else mic.start().catch(() => {}); }}><Mic size={16} strokeWidth={1.5} /></button>

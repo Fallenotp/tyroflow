@@ -1,4 +1,4 @@
-import { readReview, reviewKindsAt, reviewTask, REVIEWS } from '../app/src/reviewer.js';
+import { readReview, readFindings, makeReviewFile, reviewKindsAt, reviewTask, REVIEWS } from '../app/src/reviewer.js';
 let pass = 0, fail = 0; const ok = (c, n) => { c ? pass++ : (fail++, console.log('FAIL', n)); };
 let r = readReview('ISSUES\n1. [serious] Step A has no way in. | Connect it, or drop it.\n2. [worth fixing] Proof is vague.\n\nVERDICT\nrevise\nOne step is cut off.');
 ok(r.ok && r.issues.length === 2 && r.issues[0].bad === 'serious' && r.issues[0].options === 'Connect it, or drop it.' && r.verdict === 'revise' && r.why === 'One step is cut off.', 'reads issues, options, verdict and reason');
@@ -12,5 +12,12 @@ r = readReview('ISSUES\n' + Array.from({ length: 12 }, (_, i) => `${i + 1}. [sma
 ok(reviewKindsAt(11).join() === 'second' && reviewKindsAt(18).join() === 'final', 'the two review steps always get an outside review');
 ok(reviewKindsAt(9).length === 0 && reviewKindsAt(9, { specialists: true }).join() === 'specialists' && reviewKindsAt(16, { attack: true }).join() === 'attack', 'the two optional reviews run only when switched on');
 ok(reviewKindsAt(5).length === 0, 'no review at other steps');
-ok(reviewTask('1. A', 'final').includes(REVIEWS.final.standard) && reviewTask('x'.repeat(9000), 'second').includes('x'.repeat(9000)) && reviewTask('x'.repeat(200000), 'second').length < 151000, 'the task carries the standard and the whole plan, up to a far limit');
+ok(reviewTask('1. A', 'final').includes(REVIEWS.final.standard) && reviewTask('x'.repeat(9000), 'second').includes('x'.repeat(9000)) && reviewTask('x'.repeat(200000) + 'Last step', 'second').includes('Last step'), 'the task carries the standard and the whole plan');
+const file = makeReviewFile('Sample plan and whole context');
+ok(file === makeReviewFile('Sample plan and whole context') && !readFindings(file), 'the same plan makes the same file, and the request is not read as a reply');
+const finding = '{"kind":"add","step":"","text":"Check the oven."}';
+const messy = 'Preface\n```text\nTYROFLOW REVIEW 1\nbroken\n' + finding + '\n{"kind":"delete","step":"oven","text":"Remove it"}\nEND TYROFLOW REVIEW\n```';
+const parsed = readFindings(messy);
+ok(parsed?.ok && parsed.findings.length === 1 && parsed.findings[0].kind === 'add' && parsed.missed === 2, 'keeps only the valid finding in a messy reply');
+ok(readFindings('TYROFLOW REVIEW 1\n' + finding)?.ok === false, 'reports an incomplete reply without importing it');
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

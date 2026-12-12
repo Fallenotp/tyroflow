@@ -2,6 +2,7 @@
 // Everything the panels show is rebuilt by replaying the log. Plain code; no AI reads or writes this.
 import { useSyncExternalStore } from 'react';
 import { cap, api } from './claude-runtime';
+import { findingKey, type ReviewFinding } from './reviewer.js';
 import { startPlanning, type Planning, type ShortChoices } from './planning';
 
 export type Ev = { t: number; type: string; [k: string]: any };
@@ -87,6 +88,7 @@ export function replay(events: Ev[]): State {
   // the planning path belongs to a whole plan (not to the steps inside one step), and the extra-check switches to the person
   // Spec Kit's documents belong to a whole plan too
   for (const e of events) if (e.type === 'paper.set' && e.plan && e.name) { const d = (s.papers[e.plan] ??= {}); if (e.text) d[e.name] = String(e.text); else delete d[e.name]; }
+  const findingChoices: Ev[] = [];
   for (const e of events) {
     if (e.type === 'planning.switch') s.switches[e.id] = !!e.on;
     else if (e.type.startsWith('planning.') && e.plan) {
@@ -94,7 +96,7 @@ export function replay(events: Ev[]): State {
       if (e.type === 'planning.step') { p.step = Math.max(1, Math.min(19, Number(e.step) || 1)); p.hold = undefined; }
       else if (e.type === 'planning.hold') p.hold = String(e.kit || '');
       else if (e.type === 'planning.short.offer' && !p.short) p.short = { state: 'offered' };
-      else if (e.type === 'planning.short.answer' && p.short?.state === 'offered') {
+      else if (e.type === 'planning.short.answer') {
         const choices: ShortChoices = {};
         for (const [step, choice] of Object.entries(e.choices || {})) {
           if (choice === 'keep' || choice === 'skip') choices[Number(step)] = choice;
@@ -104,9 +106,24 @@ export function replay(events: Ev[]): State {
       else if (e.type === 'planning.offer') { if (!p.offered[e.id]) p.offered[e.id] = 'asked'; }
       else if (e.type === 'planning.answer') p.offered[e.id] = e.yes ? 'yes' : 'no';
       else if (e.type === 'planning.gate') p.gated = true;
-      else if (e.type === 'planning.review') (p.review ??= {})[`${Number(e.step)}:${String(e.kind)}`] = { yes: !!e.yes, verdict: String(e.verdict || ''), why: String(e.why || '').slice(0, 240), by: String(e.by || '').slice(0, 80) };
+      else if (e.type === 'planning.writer' && (e.writer?.kind === 'claude' || e.writer?.kind === 'openai')) {
+        p.writer = { kind: e.writer.kind, model: String(e.writer.model || '').slice(0, 80) };
+      }
+      else if (e.type === 'planning.review.same') p.sameReview = String(e.kind || '');
+      else if (e.type === 'planning.findings' && Array.isArray(e.findings)) {
+        const items = (p.findings ??= {});
+        for (const f of e.findings as ReviewFinding[]) {
+          if ((f?.kind === 'flag' || f?.kind === 'add') && typeof f.step === 'string' && typeof f.text === 'string') items[findingKey(f)] ??= { kind: f.kind, step: f.step, text: f.text };
+        }
+      }
+      else if (e.type === 'planning.finding.choice' && (e.choice === 'accept' || e.choice === 'ignore')) findingChoices.push(e);
+      else if (e.type === 'planning.review') (p.review ??= {})[`${Number(e.step)}:${String(e.kind)}`] = { yes: !!e.yes, verdict: String(e.verdict || ''), why: String(e.why || '').slice(0, 240), by: String(e.by || '').slice(0, 80), same: !!e.same };
       else if (e.type === 'planning.expert') (p.expert ??= {})[Number(e.step)] = { yes: !!e.yes, why: String(e.why || '').slice(0, 240) };
     }
+  }
+  for (const e of findingChoices.sort((a, b) => a.t - b.t)) {
+    const items = s.planning[e.plan].findings;
+    if (items?.[e.id]) items[e.id] = { ...items[e.id], choice: e.choice };
   }
   // everything else belongs to one plan; only the open plan's actions are replayed
   const sc = scope(events, current); s.rewinds = sc.rewinds;

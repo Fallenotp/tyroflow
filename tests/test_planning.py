@@ -3,20 +3,25 @@ only the current step told to the AI, and "call an expert" decided step by step 
 import subprocess, time, os, shutil, sys, json
 from playwright.sync_api import sync_playwright
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-D="/tmp/tyro-planning"; shutil.rmtree(D, ignore_errors=True); os.makedirs(D)
-for f in ("/tmp/fake_claude_gate.txt","/tmp/fake_claude_expert.txt"):
+D=os.environ.get("TYROFLOW_TEST_WORK", "/tmp/tyro-planning"); shutil.rmtree(D, ignore_errors=True); os.makedirs(D)
+FIXTURES=os.environ.get("FAKE_FIXTURE_DIR", "/tmp")
+for f in (os.path.join(FIXTURES,"fake_claude_gate.txt"), os.path.join(FIXTURES,"fake_claude_expert.txt")):
     if os.path.exists(f): os.remove(f)
 env=dict(os.environ, CLAUDE_BIN=os.path.join(ROOT,"tests/fake_claude.sh"), PORT="4505", LOG_FILE=D+"/record.ndjson")
 srv=subprocess.Popen(["node",os.path.join(ROOT,"app/helper/server.mjs")],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1.5)
 res=[]
 def ok(name,c): res.append(bool(c)); print(("ok   " if c else "FAIL ")+name)
-args=lambda: open("/tmp/fake_claude_args.txt").read()
+args=lambda: open(os.path.join(FIXTURES,"fake_claude_args.txt")).read()
 ev=lambda: [json.loads(x) for x in open(D+"/record.ndjson") if x.strip()]
 try:
   with sync_playwright() as p:
     b=p.chromium.launch(); pg=b.new_page(viewport={"width":1300,"height":900}); errs=[]; pg.on("pageerror", lambda e: errs.append(str(e)))
-    pg.goto("http://127.0.0.1:4505/"); pg.wait_for_timeout(3500); T=lambda s: pg.locator(f'[data-testid="{s}"]')
-    say=lambda t: (T("chat-input").fill(t), T("chat-send").click(), pg.wait_for_timeout(2600))
+    pg.goto("http://127.0.0.1:4505/", wait_until="commit", timeout=90000); pg.wait_for_timeout(3500); T=lambda s: pg.locator(f'[data-testid="{s}"]')
+    def say(t):
+        before = T("msg-ai").count()
+        T("chat-input").fill(t)
+        T("chat-send").click()
+        T("msg-ai").nth(before).wait_for(timeout=45000)
     ok("there is a progress rail with one marker per planning step", T("pbar").locator("button").count()==19)
     r0=T("pbar").bounding_box(); ok("it runs down the far left of the screen, thin, clear of the panels", r0["x"]==0 and r0["width"]<=20 and r0["height"]>600 and T("pane-chat").bounding_box()["x"]>=r0["width"])
     ok("it starts at the first step", T("pdot-1").get_attribute("aria-current")=="step" and "Step 1 of 19: Say your idea" in T("pbar").get_attribute("aria-valuetext"))
@@ -28,7 +33,7 @@ try:
     ok("the AI is told the step the person is on", 'Planning path: step 1 of 19, "Say your idea"' in a and '"op":"plan_step","to":2' in a)
     line=[l for l in a.split("\n") if l.startswith("Planning path:")][0]
     ok("in a short line, not the whole method", len(line)<900 and "Split into phases" not in a)
-    say("the idea is clear now")
+    for _ in range(3): say("the idea is clear now")
     ok("when the AI says a step is done the bar moves on", T("pdot-4").get_attribute("aria-current")=="step" and "done" in T("pdot-3").get_attribute("class"))
     fb=T("pbar").locator(".prail-fill").bounding_box(); ok("and the green has risen from the bottom to the new step", abs(fb["height"]-bar["height"]*3/18)<8 and abs((fb["y"]+fb["height"])-(bar["y"]+bar["height"]))<2)
     ok("an extra check the AI suggests shows as a card with Yes and Not now", T("offer-safety").is_visible())
@@ -50,21 +55,22 @@ try:
     # jump to a step from its marker
     T("pdot-9").click(); pg.wait_for_timeout(400)
     ok("pressing a marker only names the step: the AI leads, the person does not jump about", T("pdot-4").get_attribute("aria-current")=="step" and not any(e["type"]=="planning.step" and e["step"]==9 for e in ev()))
-    say("take me to extra looks")
+    for _ in range(5): say("take me to extra looks")
     ok("the AI moves the rail on", T("pdot-9").get_attribute("aria-current")=="step")
     say("carry on"); a=args()
     ok("at that step the AI is told the check that is switched on, not the others", "Switched on for this step: estimate what it costs" in a and "professions that would normally" not in a)
     pg.wait_for_timeout(2500)
-    g=open("/tmp/fake_claude_gate.txt").read() if os.path.exists("/tmp/fake_claude_gate.txt") else ""
+    g=open(os.path.join(FIXTURES,"fake_claude_gate.txt")).read() if os.path.exists(os.path.join(FIXTURES,"fake_claude_gate.txt")) else ""
     ok("reaching the design asks the small AI once how deep to go, without the drawing rules", "A beginner is planning this project" in g and "haiku" in g and "CHART:" not in g)
-    ok("its answer picks the short path and the bar drops the skipped steps", any(e["type"]=="planning.short" and e["short"] for e in ev()) and T("pbar").locator("button").count()<19)
+    ok("its answer offers the short path and keeps every step until the person answers", T("short-path-offer").is_visible() and T("pbar").locator("button").count()==19)
+    T("short-skip-all").click(); pg.wait_for_timeout(300)
+    ok("only the person's recorded choice shortens the path", any(e["type"]=="planning.short.answer" and e["choices"].get("11")=="skip" for e in ev()) and T("pdot-11").count()==0)
     ok("and suggests checks as cards, skipping ones already on or unknown", T("offer-risk").is_visible() and T("offer-money").count()==0 and T("offer-nonsense").count()==0)
     T("offer-yes-risk").click(); pg.wait_for_timeout(400)
     ok("Yes switches that check on", any(e["type"]=="planning.switch" and e["id"]=="risk" and e["on"] for e in ev()))
     n=len([e for e in ev() if e["type"]=="planning.gate"]); say("ok")
     ok("the small AI is not asked again on its own", len([e for e in ev() if e["type"]=="planning.gate"])==n==1)
     # (calling an expert has its own test: test_expert.py)
-    T("chat-set-btn").click(); pg.wait_for_timeout(300); ok("the short path shows as on in settings", T("path-short").is_checked()); T("settings-close").click(); pg.wait_for_timeout(300)
     say("take me to hard questions")
     pg.reload(); pg.wait_for_timeout(3500)
     ok("where you are is kept after reopening", T("pdot-3").get_attribute("aria-current")=="step")
@@ -86,8 +92,10 @@ try:
     ok("switching the guide off removes the rail and gives the room back", T("pbar").count()==0 and T("pane-chat").bounding_box()["x"]<20)
     say("still there?"); ok("and the AI is no longer given a planning step", "Planning path:" not in args())
     ok("no page errors", not errs); print(errs[:2])
-    ph=b.new_context(viewport={"width":360,"height":740}, has_touch=True, is_mobile=True).new_page(); ph.goto("http://127.0.0.1:4505/"); ph.wait_for_timeout(3500); P=lambda s: ph.locator(f'[data-testid="{s}"]')
-    P("btn-chat").tap(); ph.wait_for_timeout(500); P("chat-set-btn").tap(); ph.wait_for_timeout(500)
+    ph=b.new_context(viewport={"width":360,"height":740}, has_touch=True, is_mobile=True).new_page(); ph.goto("http://127.0.0.1:4505/", wait_until="commit", timeout=90000); ph.wait_for_timeout(3500); P=lambda s: ph.locator(f'[data-testid="{s}"]')
+    P("btn-chat").wait_for(timeout=60000)
+    if not P("pane-chat").is_visible(): P("btn-chat").tap()
+    P("chat-set-btn").tap(); ph.wait_for_timeout(500)
     r=P("settings").locator(".settings-sheet").bounding_box()
     ok("on a phone settings fills the screen and nothing is wider than it", r["width"]<=360 and ph.evaluate("document.querySelector('.settings-main').scrollWidth<=document.querySelector('.settings-main').clientWidth+1"))
     ph.screenshot(path=D+"/phone-settings.png")

@@ -19,5 +19,5 @@ Every skill and rule, and the moment each is called on, is in `skills-and-rules.
 - The planner has rules but no soul file in the app. `planner/SOUL.md` is a draft and is not sent to any AI.
 - The expert's instructions are one text, named SOUL in the code. It is given in full in `expert/SOUL.md`.
 - The sizer has one instruction and no soul.
-- The reviewers at steps 9, 11, 16 and 18 are not separate agents. The planner is asked to look again "with fresh eyes". It still has the whole conversation, so it is not independent.
+- Reviewers start fresh with the plan and its written context. Tyroflow looks for a different AI first.
 - The person's own skills and notes file are loaded only if they switch that on in Settings. It is off to start.

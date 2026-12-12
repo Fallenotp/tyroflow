@@ -759,3 +759,8 @@ body.build-skip .box-holder.enter, body.build-skip .box-holder.enter * { animati
 .short-path legend { padding: 0; font-size: 14px; font-weight: 800; }
 .short-path label { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; margin-right: 14px; font-size: 13px; }
 .short-path input { accent-color: var(--accent); }
+
+.review-option { margin: 4px 12px; padding: 10px 12px; border-radius: 14px; background: var(--chip); color: var(--text); }
+.review-option p { margin: 0 0 8px; line-height: 1.4; }
+.review-option div { display: flex; flex-wrap: wrap; gap: 6px; }
+.review-option button { min-height: 36px; padding: 3px 10px; border: 1px solid var(--hair); border-radius: 8px; background: var(--panel); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }

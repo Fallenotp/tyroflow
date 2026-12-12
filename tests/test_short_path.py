@@ -9,6 +9,8 @@ import urllib.request
 
 from playwright.sync_api import expect, sync_playwright
 
+from chat_fixture import wait_for_events
+
 ROOT = Path(__file__).resolve().parents[1]
 URL = "http://127.0.0.1:4506"
 SKIPPABLE = [6, 9, 11, 15, 16]
@@ -67,6 +69,7 @@ print(json.dumps({"type":"result","result":out,"session_id":"test"}))
                             page.screenshot(path=ROOT.parent / "checker-short-path.png")
                         get("chat-input").fill("Carry on")
                         get("chat-send").click()
+                        wait_for_events(page, record, "chat.ops", 1)
                         expect(get("pdot-6")).to_have_attribute("aria-current", "step")
                         assert not any('"planning.short.answer"' in line for line in record.read_text().splitlines())
                         page.close()
@@ -83,6 +86,7 @@ print(json.dumps({"type":"result","result":out,"session_id":"test"}))
                         expect(get(f"pdot-{n}")).to_have_count(0 if n in skipped else 1)
                     get("chat-input").fill("Carry on")
                     get("chat-send").click()
+                    wait_for_events(page, record, "chat.ops", 1)
                     expect(get(f"pdot-{7 if 6 in skipped else 6}")).to_have_attribute("aria-current", "step")
                     saved = [json.loads(line) for line in record.read_text().splitlines()]
                     answer = next(e for e in saved if e["type"] == "planning.short.answer")

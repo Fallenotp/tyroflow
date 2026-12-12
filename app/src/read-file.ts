@@ -2,6 +2,7 @@
 // Two ways to read a PDF: Tyroflow's own reader (free, stays on the device, words only), or a converter service
 // that turns the PDF into Markdown first (keeps headings and tables, reads scanned pages; the person turns it on in settings).
 import { api } from './claude-runtime';
+import { readFindings, type ReviewReply } from './reviewer.js';
 
 export const DOC_MAX = 20000; // the most characters of one file that go to the AI
 
@@ -31,7 +32,7 @@ async function ownReader(f: File) {
 const base64 = (f: File) => new Promise<string>((done, fail) => { const r = new FileReader(); r.onload = () => done(String(r.result).split(',')[1] || ''); r.onerror = () => fail(new Error('read')); r.readAsDataURL(f); });
 
 // Gives back the file's words, cut to DOC_MAX. Throws 'empty' when there are no words (a scan read without a converter), 'kind' for a file it cannot read.
-export async function readDoc(f: File, conv: Converter = {}, helper = true): Promise<Doc> {
+export async function readDoc(f: File, conv: Converter = {}, helper = true): Promise<Doc | { review: ReviewReply }> {
   let text = '', by: string | undefined, note: string | undefined;
   if (pdf(f)) {
     if (conv.on && helper) {
@@ -42,8 +43,12 @@ export async function readDoc(f: File, conv: Converter = {}, helper = true): Pro
       } catch { note = `${CONVERTERS[conv.via || 'datalab']} could not be reached, so Tyroflow read the words itself.`; }
     }
     if (!text) text = await ownReader(f);
-  } else if (words(f)) text = await f.text();
-  else throw new Error('kind');
+  } else if (words(f)) {
+    text = await f.text();
+    const review = readFindings(text);
+    if (review) return { review };
+    if (/^tyroflow-review-reply(?:[ ._-]|$)/i.test(f.name)) return { review: { ok: false, findings: [], missed: 0 } };
+  } else throw new Error('kind');
   text = text.replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   if (!text) throw new Error('empty');
   return { name: f.name, text: text.slice(0, DOC_MAX), chars: text.length, cut: text.length > DOC_MAX, by, note };

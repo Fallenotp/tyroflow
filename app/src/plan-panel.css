@@ -17,3 +17,8 @@
 .plan-wrap { position: relative; }
 .plan-ask { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: var(--accent); color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); white-space: nowrap; }
 .plan ::selection { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+
+.review-findings ul { list-style: none; padding: 0; }
+.review-findings li { border: 1px solid var(--hair); border-radius: 12px; padding: 12px; margin: 0 0 8px; overflow-wrap: anywhere; }
+.review-findings li p { margin: 6px 0; }
+.review-findings .plan-tools { padding: 0; border: 0; }

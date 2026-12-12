@@ -5,12 +5,40 @@ import { marked } from 'marked';
 import chart from './generated/chart.json';
 import { useSurface, showPanel } from './live';
 import { saveFile } from './claude-runtime';
-import { useRecord, withEdits, log, papersOf, topOf } from './record';
+import { useRecord, withEdits, log, papersOf, planningOf, topOf } from './record';
 import { KIT_PATH } from './planning';
 import { Copy, Download, MessageCircle, AlignLeft, Pencil } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import { toSteps, toMarkdown } from './plan-text';
+import type { PlanFinding } from './reviewer.js';
 import './plan-panel.css';
+
+function ReviewFindings({ items, names, plan }: {
+  items: Record<string, PlanFinding>; names: Map<string, string>; plan: string;
+}) {
+  const visible = Object.entries(items).filter(([, item]) => item.choice !== 'ignore');
+  if (!visible.length) return null;
+  const choose = (id: string, choice: 'accept' | 'ignore') => log('planning.finding.choice', { plan, id, choice });
+  return (
+    <section className="review-findings" data-testid="review-findings" aria-label="Review findings">
+      <h2>Review findings</h2>
+      <ul>
+        {visible.map(([id, item]) => (
+          <li key={id}>
+            <strong>{item.kind === 'add' ? 'Suggested addition' : 'Flag'}{item.step ? ` · ${names.get(item.step) || item.step}` : ''}</strong>
+            <p>{item.text}</p>
+            {item.choice === 'accept' ? <span>Accepted</span> : <div className="plan-tools">
+              <button type="button" onClick={() => choose(id, 'accept')}>Accept</button>
+              <button type="button" onClick={() => choose(id, 'ignore')}>Ignore</button>
+            </div>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const plainMarkdown = (text: string) => text.replace(/[\r\n]+/g, ' ').replace(/([\\`*_[\]<>])/g, '\\$1');
 
 export function PlanPanel() {
   const surface = useSurface();
@@ -18,7 +46,8 @@ export function PlanPanel() {
   const [copied, setCopied] = useState(false);
   // the short version leaves out the handoff rules and the final checks: just the steps and what each one does
   const [simple, setSimple] = useState(() => { try { return localStorage.getItem('tyroflow.plan.simple') === '1'; } catch { return false; } });
-  const { html, md } = useMemo(() => {
+  const findings = planningOf(rec).findings;
+  const { html, md, names } = useMemo(() => {
     const doc = (chart as any).doc;
     const lanes = doc.lanes.map((l: any) => l.id);
     const order = new Map<string, number>(
@@ -31,16 +60,23 @@ export function PlanPanel() {
     const nodes = [...(withEdits(surface, rec.edits).nodes || [])].sort(
       (a: any, b: any) => (order.get(a.id) ?? 999) - (order.get(b.id) ?? 999)
     );
-    const md = toMarkdown(title, toSteps({ nodes, edges: (withEdits(surface, {}, rec.words).edges || []).map((x: any) => ({ ...x, data: { ...x.data, ...(rec.contracts[x.data?.id] ?? {}) } })), pins: rec.pins, fields: rec.fields, checks: rec.checks }), { simple, papers: KIT_PATH.filter((k) => papersOf(rec)[k.paper]).map((k) => k.file) });
+    const base = toMarkdown(title, toSteps({ nodes, edges: (withEdits(surface, {}, rec.words).edges || []).map((x: any) => ({ ...x, data: { ...x.data, ...(rec.contracts[x.data?.id] ?? {}) } })), pins: rec.pins, fields: rec.fields, checks: rec.checks }), { simple, papers: KIT_PATH.filter((k) => papersOf(rec)[k.paper]).map((k) => k.file) });
+    const names = new Map<string, string>(nodes.map((node: any) => [node.id, node.data?.label || node.id]));
+    const additions = Object.values(findings || {}).filter((item) => item.kind === 'add' && item.choice === 'accept');
+    const md = additions.length ? `${base}\n\n## Accepted review additions\n\n${additions.map((item) =>
+      `- ${item.step ? `${plainMarkdown(names.get(item.step) || item.step)}: ` : ''}${plainMarkdown(item.text)}`).join('\n')}\n` : base;
     // step names and write-ups come from the person or their AI; any HTML in them is shown as plain words, never run
     // ...and a backslash the person typed is shown as a backslash, so the written plan reads the same as the chart
-    const safe = md.replace(/\\/g, '\\\\').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const safe = base.replace(/\\/g, '\\\\').replace(/&/g, '&amp;').replace(/</g, '&lt;');
     const html = (marked.parse(safe, { gfm: true }) as string).replace(/(href|src)="(?!https?:|mailto:|#)[^"]*"/gi, '$1="#"');
-    return { html, md };
-  }, [surface, rec, simple]);
+    return { html, md, names };
+  }, [surface, rec, simple, findings]);
   // Spec Kit's documents sit beside the plan: pick one to read it, copy it or save it under Spec Kit's own file name
   const papers = papersOf(rec); const kit = KIT_PATH.filter((k) => papers[k.paper]);
-  const [paper, setPaper] = useState(''); const cur = kit.find((k) => k.paper === paper);
+  const [paper, setPaper] = useState('');
+  const findingCount = Object.keys(findings || {}).length;
+  useEffect(() => { if (findingCount) setPaper(''); }, [findingCount]);
+  const cur = kit.find((k) => k.paper === paper);
   // plain names to start; "show details" adds the file each page is saved as and lets the page be changed by hand
   const [details, setDetails] = useState(() => { try { return localStorage.getItem('tyroflow.paperDetails') === '1'; } catch { return false; } });
   const [draft, setDraft] = useState<string | null>(null);
@@ -95,7 +131,10 @@ export function PlanPanel() {
       </p>}
       {cur && draft != null ? <textarea className="plan paper-write" data-testid="paper-write" value={draft} aria-label={`The page ${cur.tab}`} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
         : cur ? <article className="plan" data-testid="paper" dangerouslySetInnerHTML={{ __html: paperHtml }} />
-        : <article className="plan" data-testid="plan" ref={art} dangerouslySetInnerHTML={{ __html: html }} />}
+        : <article className="plan" data-testid="plan" ref={art}>
+          {findings && <ReviewFindings items={findings} names={names} plan={topOf(rec)} />}
+          <div dangerouslySetInnerHTML={{ __html: html }} />
+        </article>}
       {picked && <button className="plan-ask" data-testid="plan-ask" style={spot ? { left: spot.left, top: spot.top, bottom: 'auto' } : undefined} onMouseDown={(e) => e.preventDefault()} onClick={askAbout}><MessageCircle size={16} strokeWidth={1.5} />Ask about the highlighted words</button>}
     </div>
   );
