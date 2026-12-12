@@ -49,7 +49,7 @@ const renderChoice = (after: HTMLElement, id: string, c: Choice) => {
   after.after(row);
 };
 const offer = (id: string) => (pop: PopoverDOM) => renderChoice(pop.description, id, CHOICES[id]);
-const offerUsage = (pop: PopoverDOM) => {
+const offerUsage = (pop: PopoverDOM, refresh: () => void) => {
   const text = document.createElement('p');
   pop.description.append(text);
   void readUsage().then((usage) => {
@@ -65,6 +65,7 @@ const offerUsage = (pop: PopoverDOM) => {
         enabled = next.enabled;
       },
     });
+    refresh();
   });
 };
 
@@ -76,7 +77,7 @@ const STEPS: (DriveStep & { need?: string })[] = [
   { element: '[data-testid="pane-canvas"]', popover: { title: 'How should it move?', description: 'Steps arrive one at a time as the plan is drawn. Playful gives each one its own entrance. Calm keeps it simple.', onPopoverRender: offer('playful') } },
   { element: '[data-testid="chat-input"]', popover: { title: 'The box you type in', description: 'It can grow as a long message gets longer, so you can read it back before sending. Or it can stay small.', onPopoverRender: offer('box') } },
   { element: '.shell-bar .tabs', popover: { title: 'How the plan pages are named', description: 'The written plan has pages such as Rules and Jobs to do. Plain names are enough for most people. If you work with the files themselves, show their file names too.', onPopoverRender: offer('names') } },
-  { element: '[data-testid="chat-set-btn"]', popover: { title: 'Everything can be changed later', description: 'You can change your choices or take this tour again from Settings.', popoverClass: 'tour-pop tour-pop-usage', onPopoverRender: offerUsage } },
+  { element: '[data-testid="chat-set-btn"]', popover: { title: 'Everything can be changed later', description: 'You can change your choices or take this tour again from Settings.', popoverClass: 'tour-pop tour-pop-usage', onPopoverRender: (pop, { driver: tour }) => offerUsage(pop, () => tour.refresh()) } },
 ];
 
 export function startTour() {
