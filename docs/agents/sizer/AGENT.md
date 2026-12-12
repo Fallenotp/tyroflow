@@ -2,7 +2,7 @@
 
 Written out from the app's own code by `app/scripts/write-agents.mjs`. Do not edit by hand: change the code and run the script.
 
-- A separate, small, cheap call (the quick model), made once when the path reaches step 17, "How deep to go".
+- A separate, small, cheap call (the quick model), made once when the path starts the design.
 - It never talks to the person. It answers with one line that code reads.
 - It has no soul and no other rules.
 

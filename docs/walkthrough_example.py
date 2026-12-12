@@ -103,16 +103,16 @@ PAPERS = {
         "spec": "# What I want\n\nReserve bread on a phone and collect it on Saturday.",
         "clarify": "# Gaps closed\n\nStart with twenty loaves. Show Sunday if sold out.",
     },
-    8: {
+    9: {
         "design": "# How to build it\n\nCheck stock, save the order, then pack by code."
     },
-    11: {"checklist": "# Wording check\n\n- [x] Say when a loaf is actually reserved."},
-    14: {
+    12: {"checklist": "# Wording check\n\n- [x] Say when a loaf is actually reserved."},
+    15: {
         "tasks": "# Jobs to do\n\n1. Add stock and loaf choices.\n2. Reserve one loaf and "
         "handle sold-out orders.\n3. Give staff the packing list."
     },
-    15: {"analysis": "# Cross-check\n\nA sold-out request never creates an order."},
-    18: {
+    16: {"analysis": "# Cross-check\n\nA sold-out request never creates an order."},
+    19: {
         "rules": f"# Rules\n\nPay at pickup. Never oversell. {STAFF_ONLY}",
         "spec": "# What I want\n\nReserve bread on a phone. Staff see the packing list.",
         "design": f"# How to build it\n\nSave the order and take one loaf off stock in "
@@ -136,6 +136,7 @@ TURNS = (
     ("Look for a simple pickup order form.", "A form can collect the loaf choice."),
     ("What part can we borrow?", "Keep the form and set the stock in one place."),
     ("How do we check that it fits?", "Try two orders against a one-loaf count."),
+    ("How much AI work will this take?", "We can use a plain form and a stock tally."),
     ("Draw the plan.", "Here are the steps for a Saturday reservation."),
     ("Check the number of loaves.", "The list starts with twenty loaves."),
     ("Where could the plan go wrong?", "A stale stock count can promise too much."),
@@ -221,11 +222,11 @@ def chat_reply(message: str, step: int) -> str:
         return "The bakery plan is ready to read."
 
     ops: list[dict[str, object]] = []
-    if step == 8:
+    if step == 9:
         ops = plan_ops()
-    if step == 11:
+    if step == 12:
         ops = [{"op": "explain", "id": "save", "proof": LAST_LOAF}]
-    if step == 18:
+    if step == 19:
         ops = [
             {
                 "op": "explain",

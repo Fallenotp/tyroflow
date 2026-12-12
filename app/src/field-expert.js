@@ -125,3 +125,20 @@ export function readPoke(raw, rulesInFile) {
   }
   return { ok: items.length > 0 || /^\s*none\s*$/im.test(body), items: items.slice(0, 6) };
 }
+
+const FIELDS = [
+  ['card payments', /\b(payments?|credit cards?|debit cards?|refunds?|checkout)\b/i],
+  ['health care', /\b(health ?care|medical|patients?|medications?|diagnos(?:is|es|e))\b/i],
+  ['food safety', /\b(food|allergens?|food safety|refrigerat\w*|kitchen hygiene)\b/i],
+  ['legal requirements', /\b(legal|laws?|regulations?|contracts?|licensing)\b/i],
+  ['child safety', /\b(children|childcare|child safety|minors?|underage)\b/i],
+  ['data privacy', /\b(privacy|personal data|sensitive data|data protection|gdpr)\b/i],
+];
+
+export function fieldOffers(steps, existing = []) {
+  const text = steps.filter((step) => !step.human)
+    .map((step) => [step.name, step.summary, step.explanation, step.proof].join(' ')).join('\n');
+  return FIELDS.filter(([field, words]) => words.test(text) && !existing.some(
+    (name) => slugOf(name) === slugOf(field) || words.test(String(name).replace(/-/g, ' '))
+  )).map(([field]) => field);
+}

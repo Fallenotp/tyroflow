@@ -25,10 +25,10 @@ Then one plain sentence saying why.`;
 
 // What each kind of review checks the plan against.
 export const REVIEWS = {
-  second: { at: 11, name: 'A second opinion', standard: 'Could this design work as drawn? Check that every step has something leading into it and out of it, that each handoff says what is passed along, and that nothing the idea needs is missing.' },
-  final: { at: 18, name: 'Independent check', standard: 'Could someone who was not in the conversation carry this plan out from what is written? Check that every step is connected, every step has a proof a person could really check, every handoff has a passing grade, and no two parts disagree.' },
-  specialists: { at: 9, name: 'Specialist views', standard: 'Look at the design as the two or three kinds of specialist this project would normally need, each on their own. For each issue, say which specialist would raise it.' },
-  attack: { at: 16, name: 'Try to break it', standard: 'Your only job is to find holes. Look for the ways this plan fails in real use: what a careless user, a missing piece, or a bad day would break.' },
+  second: { at: 12, name: 'A second opinion', standard: 'Could this design work as drawn? Check that every step has something leading into it and out of it, that each handoff says what is passed along, and that nothing the idea needs is missing.' },
+  final: { at: 19, name: 'Independent check', standard: 'Could someone who was not in the conversation carry this plan out from what is written? Check that every step is connected, every step has a proof a person could really check, every handoff has a passing grade, and no two parts disagree.' },
+  specialists: { at: 10, name: 'Specialist views', standard: 'Look at the design as the two or three kinds of specialist this project would normally need, each on their own. For each issue, say which specialist would raise it.' },
+  attack: { at: 17, name: 'Try to break it', standard: 'Your only job is to find holes. Look for the ways this plan fails in real use: what a careless user, a missing piece, or a bad day would break.' },
 };
 export const reviewKindsAt = (n, on = {}) => Object.entries(REVIEWS).filter(([k, r]) => r.at === n && (k === 'second' || k === 'final' || on[k])).map(([k]) => k);
 

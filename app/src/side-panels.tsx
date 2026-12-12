@@ -3,9 +3,10 @@ import { FileText , Volume2 } from 'lucide-react';
 import { readDoc, ACCEPT, DOC_MAX, CONVERTERS, type Doc, type Converter } from './read-file';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { guide, gateAsk, CHECKS, EXPERT_AT, stepAt, kitDue, kitGuide, KIT_PATH } from './planning';
+import { guide, gateAsk, CHECKS, COST_STEP, DESIGN_STEP, LAST_STEP, costCheckpoint, EXPERT_AT, stepAt, kitDue, kitGuide, KIT_PATH } from './planning';
 import { REVIEW_SOUL, REVIEWS, reviewKindsAt, reviewTask, readReview } from './reviewer.js';
-import { slugOf } from './field-expert.js';
+import { toSteps } from './plan-text.js';
+import { fieldOffers, slugOf } from './field-expert.js';
 import { KIT, KIT_TEMPLATES } from './speckit';
 import { SOUL, expertTask, readExpert } from './expert.js';
 import { setThemeChoice, useThemeChoice, setTextLook, useTextLook, FONTS } from './theme';
@@ -151,10 +152,16 @@ function packet(rec: any, surface0: any) {
   if (revs.length && !rec.switches?.no_path) lines.push('', 'Outside review:', ...revs.map((n: any) => `${n.title} (verdict: ${n.verdict}${n.why ? `, ${n.why}` : ''})\n${(n.issues || []).map((i: any) => `${i.n}. [${i.bad}] ${i.what}${i.options ? ` Options: ${i.options}` : ''}`).join('\n') || 'No issues found.'}`));
   const fields = (rec.notes || []).filter((n: any) => n.kind === 'field').slice(-2);
   if (fields.length) lines.push('', 'Field expert findings (an outside expert raised these; go through them with the person, and say plainly which are the expert\'s own view):', ...fields.map((n: any) => `${n.title}\n${(n.items || []).map((i: any) => `${i.n}. ${i.inference ? '[the expert\'s own view, not from its sources]' : `[from its sources: ${i.ruleText}]`} ${i.what}${i.ask ? ` Ask: ${i.ask}` : ''}`).join('\n') || 'Nothing to raise.'}`));
-  if (found.length && step >= 5 && step <= 11 && !rec.switches?.no_path) lines.push('', 'Expert findings:', ...found.map((n: any) => `${n.title}\n${String(n.text).slice(0, 1500)}${(n.sources || []).length ? `\nSources: ${n.sources.map((x: any) => `[${x.n}] ${x.url}${x.state === 'bad' ? ' (did not open: do not rely on it)' : x.state === 'noquote' ? ' (opens, but the quoted words were not found there)' : ''}`).join('; ')}` : ''}`));
+  if (found.length && step >= 5 && step <= 12 && !rec.switches?.no_path) lines.push('', 'Expert findings:', ...found.map((n: any) => `${n.title}\n${String(n.text).slice(0, 1500)}${(n.sources || []).length ? `\nSources: ${n.sources.map((x: any) => `[${x.n}] ${x.url}${x.state === 'bad' ? ' (did not open: do not rely on it)' : x.state === 'noquote' ? ' (opens, but the quoted words were not found there)' : ''}`).join('; ')}` : ''}`));
   const page = (rec.panelText?.extra2 || '').trim();
   lines.push('', `The spare page is named "${rec.panelNames?.extra2 || 'Panel'}". ${page ? `It says:\n${page.length > 8000 ? page.slice(0, 8000) + ' …' : page}` : 'It is empty.'}`);
   return lines.join('\n');
+}
+
+function costFor(rec: ReturnType<typeof currentState>, surface: any) {
+  if (rec.switches.no_path || planningOf(rec).step !== COST_STEP) return null;
+  const steps = toSteps(withEdits(surface, rec.edits)).filter((step) => !step.human);
+  return costCheckpoint(steps, rec.chat);
 }
 
 const MODEL_NAMES: Record<string, string> = { 'claude-fable-5-2': 'Claude Fable 5.2', 'claude-opus-5-5': 'Claude Opus 5.5', 'claude-sonnet-5-5': 'Claude Sonnet 5.5', 'claude-haiku-5-5': 'Claude Haiku 5.5' };
@@ -505,7 +512,8 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
     const source = imported || (sent && { name: sent.name, text: sent.text });
     const message = (given ?? text).trim() || (sending ? 'Look at this picture.' : sent ? 'Read this file.' : ''); if (!message || busy || !ready) return;
     const notebookRequest = !ask && !generated && !skill && !imported && notebookWords.test(message);
-    const context = (notebookRequest ? notebookInstructions + '\n\n' : '') + extra + packet(rec, surface);
+    const cost = costFor(rec, surface);
+    let context = (notebookRequest ? notebookInstructions + '\n\n' : '') + extra + packet(rec, surface) + (cost ? '\n\n' + cost.prompt : '');
     setText(''); setPic(null); setDoc(null); setActing(generated); setBusy(true);
     log('chat.msg', { who: 'you', text: imported ? `${message}\n\n${imported.text}` : message, about, ...(generated ? { generated: true } : {}), ...(sending ? { pic: sending.thumb } : {}), ...(sent ? { doc: { name: sent.name, chars: Math.min(sent.chars, DOC_MAX) } } : {}) });
     // Every message starts a fresh AI session and is handed the plan as it is now, plus the last few things said.
@@ -515,6 +523,18 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
     const lastReply = rec.chat.filter((m) => m.who === 'ai').slice(-1)[0]?.t ?? rec.sessionAt;
     const warm = Date.now() - lastReply < HOUR;
     try {
+      const top = topOf(rec);
+      const offered = Object.keys(planningOf(rec).fieldOffers || {});
+      const steps = toSteps(withEdits(surface, rec.edits));
+      let suggestField: string | undefined;
+      if (!ask && !notebookRequest && !generated && !skill && fieldOffers(steps, offered).length) {
+        const library = await api('/api/experts').then((res) => res.json()).catch(() => null);
+        if (Array.isArray(library?.experts)) {
+          const known = library.experts.map((item: { field?: string; slug?: string }) => item.field || item.slug || '');
+          [suggestField] = fieldOffers(steps, [...offered, ...known]);
+        }
+      }
+      if (suggestField) context += `\n\nOffer to ask an expert on "${suggestField}" in plain words. Only offer it this turn. Use the CHART entry ${JSON.stringify({ op: 'field_expert', field: suggestField, offer: true, why: 'why this would help' })}. The person chooses whether to call it.`;
       let r: any;
       if (ask) {
         // inside Claude: ask Claude directly. It has no memory, so it gets the rules, the packet and the last few lines.
@@ -564,7 +584,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
           try { const ops = JSON.parse(cut ? cut.json : said.slice(at + 6).trim().replace(/^```(json)?|```$/g, '')); names = (Array.isArray(ops) ? ops : [ops]).map((o: any) => String(o?.op || '?') + (o?.op === 'plan_step' ? `:${o.to}` : '')); bad = false; (Array.isArray(ops) ? ops : [ops]).forEach((op: any) => {
             if (op?.op === 'panel') { panelCmd({ show: typeof op.show === 'string' ? op.show : undefined, hide: typeof op.hide === 'string' ? op.hide : undefined }); return; }
             if (op?.op === 'plan_step') {
-              const st = currentState(); const to = Number(op.to); if (!(to >= 1 && to <= 19)) return;
+              const st = currentState(); const to = Number(op.to); if (!(Number.isInteger(to) && to >= 1 && to <= LAST_STEP)) return;
               // a check by code, not a request to the AI: the path does not move past a step whose Spec Kit document is not written
               const owed = kitDue(planningOf(st), st.switches || {}, papersOf(st), to);
               if (owed && to > owed.at) { log('planning.hold', { plan: topOf(st), kit: owed.id }); return; }
@@ -578,7 +598,20 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
                 .then((x) => x.json()).then((m: any) => log('memory.asked', { plan, about: String(op.about || ''), line: String(op.line || '').slice(0, 220), kept: !!m?.saved, why: m?.why || '' })).catch(() => {});
               return;
             }
-            if (op?.op === 'field_expert') { if (op.field) fieldRef.current(String(op.field).slice(0, 120), String(op.why || '').slice(0, 300)); return; }
+            if (op?.op === 'field_expert') {
+              const field = String(op.field || '').slice(0, 120), why = String(op.why || '').slice(0, 300);
+              if (top !== topOf(currentState()) || !slugOf(field)) return;
+              const prior = Object.keys(planningOf(currentState()).fieldOffers || {}).find(
+                (name) => slugOf(name) === slugOf(field) || fieldOffers([{ name: field }]).includes(name)
+              );
+              if (suggestField || prior) {
+                const offer = suggestField || prior;
+                if (offer && slugOf(field) === slugOf(offer)) log('planning.field_offer', { field: offer, why }, top);
+              } else if (op.offer !== true) {
+                fieldRef.current(field, why);
+              }
+              return;
+            }
             if (op?.op === 'offer_check') { const st = currentState(); if (CHECKS.some((c) => c.id === op.id) && !st.switches[op.id] && !planningOf(st).offered[op.id]) log('planning.offer', { plan: topOf(st), id: op.id }); return; }
             if (op?.op === 'explain') { const f: any = {}; (['about', 'how', 'watch', 'proof', 'short', 'detail'] as const).forEach((k) => { if (op[k]) f[k] = String(op[k]); }); if (kindOf(op.kind)) f.kind = kindOf(op.kind); if (op.area !== undefined) f.area = areaOf(op.area); if (op.id && Object.keys(f).length) log('box.edit', { box: op.id, fields: f }); if (f.detail) { setPageView(false); showPanel('extra2'); } return; }
             // a checklist the AI sends: items already there are not added twice; "replace" swaps the whole list, and "remove" takes named items off
@@ -729,7 +762,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   useEffect(() => { if (wantExpert && ready && !locked) expertRef.current(planStep); }, [wantExpert, planStep, ready, locked]);
   const dueReviews = rec.switches.no_path ? [] : reviewKindsAt(planStep, rec.switches).filter((k) => !planningOf(rec).review?.[`${planStep}:${k}`]);
   useEffect(() => { if (dueReviews.length && ready && !locked) dueReviews.forEach((k) => reviewRef.current(planStep, k)); }, [dueReviews.join(','), planStep, ready, locked]);
-  useEffect(() => { if (planStep >= 8 && !gated && ready && !busy && !rec.switches.no_path) gateRef.current(); }, [planStep, gated, ready, busy]);
+  useEffect(() => { if (planStep >= DESIGN_STEP && !gated && ready && !busy && !rec.switches.no_path) gateRef.current(); }, [planStep, gated, ready, busy]);
   const [nudge, setNudge] = useState(0);
   // a picture waiting to go with the next message: shrunk first so it is quick to send and cheap to read
   const [pic, setPic] = useState<{ blob: Blob; thumb: string; data: string } | null>(null);
@@ -776,9 +809,23 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
         {note && <div className={`talk-bubble${hearing || busy || jotting ? ' live' : ''}`} data-testid="talk-bubble" role="status">{note}</div>}
       </div>, document.body);
   }
+  const checkpoint = costFor(rec, surface);
+  const fieldOffer = Object.entries(planningOf(rec).fieldOffers || {}).find(([, offer]) => !offer.answered);
+  const answerField = (field: string, why: string, yes: boolean) => {
+    log('planning.field_answer', { field }, topOf(rec));
+    if (yes) void runField(field, why);
+  };
   return (
     <div className="sidepane" data-testid="chat">
       <ChatTitle p={p} name={p?.kind === 'box' ? (rec.edits[p.id]?.name || p.label || '') : ''} />
+      {checkpoint && <p className="update-strip" data-testid="cost-checkpoint" role="status">{checkpoint.summary}</p>}
+      {fieldOffer && !locked && <div className="offer" data-testid="field-offer" role="group" aria-label="Suggested expert">
+        <p>Ask an expert about {fieldOffer[0]}?</p>
+        <span>
+          <button className="yes" onClick={() => answerField(fieldOffer[0], fieldOffer[1].why, true)}>Ask expert</button>
+          <button onClick={() => answerField(fieldOffer[0], fieldOffer[1].why, false)}>Not now</button>
+        </span>
+      </div>}
       <div ref={chatBody} className="sidepane-body chat-body">
         {!ask && info.latest && hideNew !== info.latest && (
           <p className="update-strip" data-testid="update-strip">A newer Tyroflow is out ({info.latest}). {info.repo ? <a href={`https://github.com/${info.repo}`} target="_blank" rel="noreferrer">Get it</a> : 'Download it again from where you got it.'} Your plans are kept.
@@ -844,10 +891,10 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
                   <Toggle testid="path-short" on={planningOf(rec).short} set={(v) => log('planning.short', { plan: topOf(rec), short: v })} name="Short path for this plan" note="Skips the optional steps. Right for a small project. The small AI may set this for you when the design starts." />
                 </div>
                 <h4>Extra looks at the design</h4><div className="set-card">
-                  {CHECKS.filter((c) => c.at === 9).map((c) => <Toggle key={c.id} testid={`check-${c.id}`} on={!!rec.switches[c.id]} set={(v) => log('planning.switch', { id: c.id, on: v })} name={c.name} note={c.what} />)}
+                  {CHECKS.filter((c) => c.at === 10).map((c) => <Toggle key={c.id} testid={`check-${c.id}`} on={!!rec.switches[c.id]} set={(v) => log('planning.switch', { id: c.id, on: v })} name={c.name} note={c.what} />)}
                 </div>
                 <h4>Safety net for the finished plan</h4><div className="set-card">
-                  {CHECKS.filter((c) => c.at === 16).map((c) => <Toggle key={c.id} testid={`check-${c.id}`} on={!!rec.switches[c.id]} set={(v) => log('planning.switch', { id: c.id, on: v })} name={c.name} note={c.what} />)}
+                  {CHECKS.filter((c) => c.at === 17).map((c) => <Toggle key={c.id} testid={`check-${c.id}`} on={!!rec.switches[c.id]} set={(v) => log('planning.switch', { id: c.id, on: v })} name={c.name} note={c.what} />)}
                 </div>
                 <button type="button" className="quiet-row" data-testid="gate-run" onClick={() => gateRef.current()}><Sparkles size={14} strokeWidth={1.5} />Let the small AI suggest which of these this plan needs</button>
                 </section>

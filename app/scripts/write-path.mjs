@@ -2,7 +2,7 @@
 // and what the AI is handed at each point. Plain code; run after the path changes.
 import { readFileSync, writeFileSync } from 'node:fs';
 import tsc from 'typescript';
-const ts = readFileSync('src/planning.ts', 'utf8');
+const ts = readFileSync('src/planning.ts', 'utf8').replace('./reviewer.js', new URL('../src/reviewer.js', import.meta.url).href);
 const mod = await import('data:text/javascript;base64,' + Buffer.from(tsc.transpileModule(ts, { compilerOptions: { module: 'ESNext', target: 'ES2022' } }).outputText).toString('base64'));
 const { STEPS, CHECKS, KIT_PATH, KIT_BUILD, EXPERT_AT } = mod;
 const kit = await import(new URL('../src/speckit.js', import.meta.url));
@@ -15,6 +15,8 @@ const out = ['# The planning path, step by step', '',
   '| The rules | Every message | A short fixed text: speak plain English, how to change the chart, how to write a proof line. |',
   '| The plan so far | Every message | One short line for each step on the chart, plus the full record of the one step or line you are pointing at. |',
   '| The step line | Every message | One or two sentences saying which planning step you are on and what to do at it. |',
+  '| AI work estimate | At the cost checkpoint | Code estimates from the steps drawn so far and earlier AI use when recorded. The person sees it in plain words. |',
+  '| Field expert offer | When the plan names a field with no saved expert | Code spots the field. The expert runs only if the person accepts. |',
   '| A Spec Kit command | Only on the turns where one is due | That command\'s instructions as Spec Kit wrote them, the template it fills in, and the Spec Kit documents it builds on. |',
   '| The "how" skill | Only when you ask for a step to be explained | Lauren Tan\'s skill, in full. |',
   '| Expert findings | Only when Call an expert is on, at the steps it covers | What the separate expert agent found, with its sources. |',

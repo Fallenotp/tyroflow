@@ -43,6 +43,7 @@ const endSentence = (text) => {
 
 // The plan as one written document, laid out the way a plan is normally written:
 // title, context, overview, one section per stage with its steps as short written paragraphs, then a checklist.
+const WHY = 'Ask why up to five times before patching. Write the cause in one line, fix it, and rerun the check.';
 const STATUS = { done: 'done', doing: 'in progress', todo: 'not started' };
 export function toMarkdown(title, steps, opts = {}) {
   const simple = !!opts.simple;
@@ -56,6 +57,15 @@ export function toMarkdown(title, steps, opts = {}) {
     st.steps.push(s);
   }
   const out = [`# ${title}`, ''];
+
+  if (!simple && (real.length || opts.papers?.length)) {
+    out.push('## Building this', '',
+      'Follow the house rules. Work through the task list in order. Give each agent only what its current task needs: the task, its inputs, what to hand back, and its proof.',
+      'Put long output in a log file and pass back its path. Read and update build-progress.md with what was checked, what is open, and what to do next.',
+      `If a test, code check or must-fix from the second checker blocks the build: ${WHY}`,
+      'Check the result against the plan. Add missing work to the task list and repeat until nothing is missing.', '');
+    if (opts.papers?.length) out.push(`Use these documents where relevant: ${opts.papers.join(', ')}.`, '');
+  }
 
   out.push('## Context', '');
   if (real.length === 0) out.push('Nothing has been planned yet.', '');
@@ -97,12 +107,12 @@ export function toMarkdown(title, steps, opts = {}) {
       const lines = [];
       if (s.receives.length) lines.push(`It starts once it has ${list(s.receives.map((r) => `${r.what} from "${r.from}"`))}.`);
       if (s.handsOn.length) lines.push(`When it is finished, it passes ${list(s.handsOn.map((h) => `${h.what} to "${h.to}"`))}.`);
-      if (s.ifItFails.length) lines.push(`If it does not pass, the work goes back to ${list(s.ifItFails.map((f) => `"${f.backTo}"`))} to be done again.`);
+      if (s.ifItFails.length) lines.push(`If it does not pass, the work goes back to ${list(s.ifItFails.map((f) => `"${f.backTo}"`))} to be done again. For a build check: ${WHY}`);
       if (!s.handsOn.length && !s.ifItFails.length && s.receives.length) lines.push('This is the last step.');
       for (const h of s.handsOn) {
         if (h.goal) lines.push(endSentence(`The point of handing over ${h.what} is: ${h.goal}`));
         if (h.grade) lines.push(endSentence(`It only moves on to "${h.to}" when: ${h.grade}`));
-        if (h.onFail) lines.push(endSentence(`If that fails: ${h.onFail}`));
+        if (h.onFail) lines.push(`${endSentence(`If that fails: ${h.onFail}`)} For a build check: ${WHY}`);
         (h.more || []).forEach((m) => lines.push(endSentence(`${m.label}: ${m.value}`)));
       }
       if (lines.length) out.push(lines.join(' '), '');
@@ -116,12 +126,5 @@ export function toMarkdown(title, steps, opts = {}) {
     out.push('');
   }
 
-  // the last two steps (build, then hold the result against the documents) belong to the agent that builds this
-  if (opts.papers && opts.papers.length) {
-    out.push('## Building this', '', `This plan comes with these documents: ${opts.papers.join(', ')}. They are the source of truth for the work, and the rules in constitution.md are never broken.`, '',
-      '1. **Build it**: carry out tasks.md one task at a time, in its order.',
-      '2. **Close the gap**: when the tasks are done, hold what was built against spec.md, plan.md and tasks.md, and add anything still missing to tasks.md as new tasks.',
-      '3. Do 1 and 2 again until the second step finds nothing missing.', '');
-  }
   return out.join('\n');
 }

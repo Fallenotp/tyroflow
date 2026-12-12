@@ -2,7 +2,7 @@
 // Everything the panels show is rebuilt by replaying the log. Plain code; no AI reads or writes this.
 import { useSyncExternalStore } from 'react';
 import { cap, api } from './claude-runtime';
-import { startPlanning, type Planning } from './planning';
+import { COST_STEP, LAST_STEP, startPlanning, type ChatTokens, type Planning } from './planning';
 
 export type Ev = { t: number; type: string; [k: string]: any };
 export type Contract = { goal?: string; grade?: string; onFail?: string; [k: string]: string | undefined };
@@ -15,7 +15,7 @@ export const DEFAULT_FIELDS: Field[] = [
 ];
 export const BUILT_IN = ['goal', 'grade', 'onFail'];
 export type Note = { id: string; text: string; about?: string; pic?: string; link?: string; kind?: string; title?: string; checked?: boolean; missing?: number[]; sources?: { n: number; title: string; url: string; quote?: string; state: string; why?: string }[] };
-export type Msg = { who: 'you' | 'ai' | 'problem'; text: string; about: string; t?: number; tokens?: any; notebook?: { file?: string } };
+export type Msg = { who: 'you' | 'ai' | 'problem'; text: string; about: string; t?: number; tokens?: ChatTokens; notebook?: { file?: string } };
 export type Plan = { id: string; name: string; removed?: boolean; parent?: string; box?: string; from?: string };
 export type State = { papers: Record<string, Record<string, string>>;
   plans: Plan[];
@@ -66,6 +66,12 @@ function scope(events: Ev[], current: string) {
 // going back never takes away the conversation or the going-back itself
 const KEEP = new Set(['chat.msg', 'chat.session', 'point', 'rewind', 'rewind.off']);
 
+function recordedStep(e: Ev) {
+  const step = Number(e.step) || 1;
+  // Entries written before the cost checkpoint used the original numbering.
+  return step + Number(!e.pathVersion && step >= COST_STEP);
+}
+
 export function replay(events: Ev[]): State {
   // which plans exist and which one is open
   const plans: Plan[] = [{ id: 'first', name: 'Sample plan' }];
@@ -91,14 +97,16 @@ export function replay(events: Ev[]): State {
     if (e.type === 'planning.switch') s.switches[e.id] = !!e.on;
     else if (e.type.startsWith('planning.') && e.plan) {
       const p = (s.planning[e.plan] ??= startPlanning());
-      if (e.type === 'planning.step') { p.step = Math.max(1, Math.min(19, Number(e.step) || 1)); p.hold = undefined; }
+      if (e.type === 'planning.step') { p.step = Math.max(1, Math.min(LAST_STEP, recordedStep(e))); p.hold = undefined; }
       else if (e.type === 'planning.hold') p.hold = String(e.kit || '');
       else if (e.type === 'planning.short') p.short = !!e.short;
       else if (e.type === 'planning.offer') { if (!p.offered[e.id]) p.offered[e.id] = 'asked'; }
       else if (e.type === 'planning.answer') p.offered[e.id] = e.yes ? 'yes' : 'no';
+      else if (e.type === 'planning.field_offer') (p.fieldOffers ??= {})[e.field] = { why: e.why };
+      else if (e.type === 'planning.field_answer' && p.fieldOffers?.[e.field]) p.fieldOffers[e.field].answered = true;
       else if (e.type === 'planning.gate') p.gated = true;
-      else if (e.type === 'planning.review') (p.review ??= {})[`${Number(e.step)}:${String(e.kind)}`] = { yes: !!e.yes, verdict: String(e.verdict || ''), why: String(e.why || '').slice(0, 240), by: String(e.by || '').slice(0, 80) };
-      else if (e.type === 'planning.expert') (p.expert ??= {})[Number(e.step)] = { yes: !!e.yes, why: String(e.why || '').slice(0, 240) };
+      else if (e.type === 'planning.review') (p.review ??= {})[`${recordedStep(e)}:${String(e.kind)}`] = { yes: !!e.yes, verdict: String(e.verdict || ''), why: String(e.why || '').slice(0, 240), by: String(e.by || '').slice(0, 80) };
+      else if (e.type === 'planning.expert') (p.expert ??= {})[recordedStep(e)] = { yes: !!e.yes, why: String(e.why || '').slice(0, 240) };
     }
   }
   // everything else belongs to one plan; only the open plan's actions are replayed
@@ -109,7 +117,7 @@ export function replay(events: Ev[]): State {
     if (e.type === 'contract.set') (s.contracts[e.line] ??= {})[e.field as keyof Contract] = e.value;
     else if (e.type === 'pin.add') (s.pins[e.box] ??= []).push(e.text);
     else if (e.type === 'pin.remove') s.pins[e.box]?.splice(e.index, 1);
-    else if (e.type === 'note.add') s.notes.push({ id: e.id, text: e.text, about: e.about, pic: e.pic, link: e.link, kind: e.kind, title: e.title, sources: e.sources, checked: e.checked, missing: e.missing, ...(e.kind === 'review' ? { step: e.step, issues: e.issues, verdict: e.verdict, why: e.why, by: e.by } : {}), ...(e.kind === 'field' ? { step: e.step, items: e.items, source: e.source, by: e.by } : {}) } as any);
+    else if (e.type === 'note.add') s.notes.push({ id: e.id, text: e.text, about: e.about, pic: e.pic, link: e.link, kind: e.kind, title: e.title, sources: e.sources, checked: e.checked, missing: e.missing, ...(e.kind === 'review' ? { step: recordedStep(e), issues: e.issues, verdict: e.verdict, why: e.why, by: e.by } : {}), ...(e.kind === 'field' ? { step: e.step, items: e.items, source: e.source, by: e.by } : {}) } as any);
     else if (e.type === 'note.edit') { const n = s.notes.find((x) => x.id === e.id); if (n) n.text = e.text; }
     else if (e.type === 'note.remove') s.notes = s.notes.filter((x) => x.id !== e.id);
     else if (e.type === 'chart.op') { s.ops.push(e.op); s.opKeys.push(e.k); s.undone = []; s.undoneKeys = []; }
@@ -239,6 +247,7 @@ async function pull() {
 
 export function log(type: string, data: Record<string, any> = {}, plan = state.current) {
   const ev: Ev = { t: Date.now(), k: rid(), type, ...data };
+  if (typeof ev.step === 'number' && (type.startsWith('planning.') || type === 'note.add')) ev.pathVersion = 2;
   if (!type.startsWith('plan.')) ev.plan = plan;
   events.push(ev);
   if (mode === 'claude') { waiting.push(ev); flush(); }

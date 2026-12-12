@@ -7,8 +7,8 @@ Three AI agents take part while someone works in Tyroflow. A fourth, the builder
 | Agent | What it does | Talks to the person | Its files |
 |---|---|---|---|
 | The planner | Leads the person along the planning path, draws on the chart, writes the Spec Kit documents | Yes | `planner/AGENT.md`, `planner/SOUL.md` |
-| The expert | Researches the field at steps 5 and 8, hands findings to the planner | No | `expert/AGENT.md`, `expert/SOUL.md` |
-| The sizer | One small, cheap call at step 17: full path or short path, and which extra checks | No | `sizer/AGENT.md` |
+| The expert | Researches the field at steps 5 and 9, hands findings to the planner | No | `expert/AGENT.md`, `expert/SOUL.md` |
+| The sizer | One small, cheap call when the design starts: full path or short path, and which extra checks | No | `sizer/AGENT.md` |
 | The builder | Carries the finished plan out. Not part of Tyroflow. The written plan is its instructions | No | the written plan |
 
 Every skill and rule, and the moment each is called on, is in `skills-and-rules.md`.

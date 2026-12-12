@@ -2,15 +2,15 @@
 # each at the one step where it belongs, so they cost tokens only at that step.
 import re
 src=open("app/src/planning.ts").read()
-tell={int(n):t for n,t in re.findall(r"\{ n: (\d+),[^}]*?tell: '((?:[^'\\]|\\.)*)'",src)}
+tell={(9 if n == "DESIGN_STEP" else int(n)):t for n,t in re.findall(r"\{ n: (\d+|DESIGN_STEP),[^}]*?tell: '((?:[^'\\]|\\.)*)'",src)}
 need={
  3:[("first principles","really trying to achieve"),("assumption auditing","assumption")],
  5:[("reuse first","ready-made")],
- 8:[("deterministic first","code that already exists"),("deterministic first","plain script"),("AI only when needed","only where nothing else will do"),
+ 9:[("deterministic first","code that already exists"),("deterministic first","plain script"),("AI only when needed","only where nothing else will do"),
     ("architecture rationalization","merged or dropped"),("right-sizing","simplest version"),("value engineering","worth what it costs"),
     ("scaled to size","short path")],
- 12:[("dependency analysis","finished before what"),("parallelization","same time")],
- 14:[("parallelization","do not wait on each other"),("value engineering","drop any task that adds little")],
+ 13:[("dependency analysis","finished before what"),("parallelization","same time")],
+ 15:[("parallelization","do not wait on each other"),("value engineering","drop any task that adds little")],
 }
 ok=0; total=0
 for n,items in need.items():

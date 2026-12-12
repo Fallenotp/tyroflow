@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import tsc from 'typescript';
 const load = async (f) => import('data:text/javascript;base64,' + Buffer.from(tsc.transpileModule(readFileSync(f, 'utf8').replace(/from '\.\/([a-z-]+\.js)'/g, (_m, n) => `from '${new URL('../src/' + n, import.meta.url).href}'`), { compilerOptions: { module: 'ESNext', target: 'ES2022' } }).outputText).toString('base64'));
-const { STEPS, CHECKS, KIT_PATH, KIT_BUILD, EXPERT_AT, gateAsk } = await load('src/planning.ts');
+const { STEPS, CHECKS, KIT_PATH, KIT_BUILD, DESIGN_STEP, EXPERT_AT, gateAsk } = await load('src/planning.ts');
 const { RULES } = await import(new URL('../src/rules.js', import.meta.url));
 const { SOUL, expertTask } = await import(new URL('../src/expert.js', import.meta.url));
 const { HOW } = await import(new URL('../src/how.js', import.meta.url));
@@ -24,7 +24,7 @@ put('README.md', ['# The agents in Tyroflow', '', made, '',
   '| Agent | What it does | Talks to the person | Its files |', '|---|---|---|---|',
   '| The planner | Leads the person along the planning path, draws on the chart, writes the Spec Kit documents | Yes | `planner/AGENT.md`, `planner/SOUL.md` |',
   `| The expert | Researches the field at steps ${EXPERT_AT.join(' and ')}, hands findings to the planner | No | \`expert/AGENT.md\`, \`expert/SOUL.md\` |`,
-  '| The sizer | One small, cheap call at step 17: full path or short path, and which extra checks | No | `sizer/AGENT.md` |',
+  '| The sizer | One small, cheap call when the design starts: full path or short path, and which extra checks | No | `sizer/AGENT.md` |',
   '| The builder | Carries the finished plan out. Not part of Tyroflow. The written plan is its instructions | No | the written plan |', '',
   'Every skill and rule, and the moment each is called on, is in `skills-and-rules.md`.', '',
   '## What is true today', '',
@@ -74,7 +74,7 @@ put('expert/AGENT.md', ['# The expert: when it is called and what it is handed',
 put('expert/SOUL.md', ['# The expert: its soul', '', made, '', `Sent word for word, about ${tok(SOUL)} tokens. In the code this text is named SOUL.`, '', '```', SOUL, '```']);
 
 put('sizer/AGENT.md', ['# The sizer: its one instruction', '', made, '',
-  '- A separate, small, cheap call (the quick model), made once when the path reaches step 17, "How deep to go".',
+  '- A separate, small, cheap call (the quick model), made once when the path starts the design.',
   '- It never talks to the person. It answers with one line that code reads.',
   '- It has no soul and no other rules.', '', '## What it is sent', '', '```', gateAsk('(one short line per step on the chart, up to 1500 characters)'), '```']);
 
@@ -83,7 +83,7 @@ put('skills-and-rules.md', ['# Skills and rules, and when each is called on', ''
   '## Always', '', `- **The rules** (${ruleList.length} rules, about ${tok(RULES)} tokens): sent to the planner with every message. See \`planner/AGENT.md\`.`, '',
   '## One per planning step', '', 'The planner is told one of these lines, according to the step the person is on.', '',
   '| Step | Name | What the planner is told to do | Also called at this step |', '|---|---|---|---|',
-  ...STEPS.map((s) => `| ${s.n} | ${s.name}${s.light ? ' (left out on the short path)' : ''} | ${s.tell} | ${[...kitAt(s.n).map((k) => `Spec Kit: ${k.id}${k.first ? ' (as the step opens)' : ' (as the step closes)'}`), EXPERT_AT.includes(s.n) ? 'the expert, if switched on' : '', s.n === 17 ? 'the sizer' : ''].filter(Boolean).join('; ') || ''} |`), '',
+  ...STEPS.map((s) => `| ${s.n} | ${s.name}${s.light ? ' (left out on the short path)' : ''} | ${s.tell} | ${[...kitAt(s.n).map((k) => `Spec Kit: ${k.id}${k.first ? ' (as the step opens)' : ' (as the step closes)'}`), EXPERT_AT.includes(s.n) ? 'the expert, if switched on' : '', s.n === DESIGN_STEP ? 'the sizer' : ''].filter(Boolean).join('; ') || ''} |`), '',
   '## Spec Kit commands (github/spec-kit, MIT licence)', '',
   'Called by code, not by the planner\'s choice. A command is sent only while its document is not yet written, and the path cannot move on until it is.', '',
   '| Command | Called at | Leaves this document | Reads these documents | Size while due |', '|---|---|---|---|---|',

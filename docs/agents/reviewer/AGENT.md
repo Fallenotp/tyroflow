@@ -4,10 +4,10 @@ A separate fresh agent with no tools and no conversation behind it. Called by co
 
 | Review | Step | When | Checked against |
 | --- | --- | --- | --- |
-| A second opinion | 11 | Always | Could this design work as drawn? Check that every step has something leading into it and out of it, that each handoff says what is passed along, and that nothing the idea needs is missing. |
-| Independent check | 18 | Always | Could someone who was not in the conversation carry this plan out from what is written? Check that every step is connected, every step has a proof a person could really check, every handoff has a passing grade, and no two parts disagree. |
-| Specialist views | 9 | When switched on | Look at the design as the two or three kinds of specialist this project would normally need, each on their own. For each issue, say which specialist would raise it. |
-| Try to break it | 16 | When switched on | Your only job is to find holes. Look for the ways this plan fails in real use: what a careless user, a missing piece, or a bad day would break. |
+| A second opinion | 12 | Always | Could this design work as drawn? Check that every step has something leading into it and out of it, that each handoff says what is passed along, and that nothing the idea needs is missing. |
+| Independent check | 19 | Always | Could someone who was not in the conversation carry this plan out from what is written? Check that every step is connected, every step has a proof a person could really check, every handoff has a passing grade, and no two parts disagree. |
+| Specialist views | 10 | When switched on | Look at the design as the two or three kinds of specialist this project would normally need, each on their own. For each issue, say which specialist would raise it. |
+| Try to break it | 17 | When switched on | Your only job is to find holes. Look for the ways this plan fails in real use: what a careless user, a missing piece, or a bad day would break. |
 
 If it cannot be run, or answers in a form code cannot read, the review is recorded as not done and the planner is told not to do it itself.
 

@@ -139,7 +139,7 @@ class DemoServices:
                 reply = "The bakery plan is ready to read."
             else:
                 reply = chat_reply(body["message"], body.get("step", 1))
-                if self.hold_draw and body.get("step") == 8:
+                if self.hold_draw and body.get("step") == 9:
                     self.pending_draw = (route, reply)
                     return
             route.fulfill(json={"ok": True, "text": reply})
@@ -270,7 +270,7 @@ class Walkthrough:
     def turn(self, step: int, message: str = "") -> None:
         prompt, reply = TURNS[step - 1]
         self.t("chat-input").fill(message or prompt)
-        if step == 8:
+        if step == 9:
             with self.page.expect_request(
                 lambda req: (
                     urlsplit(req.url).path == "/api/chat"
@@ -351,7 +351,7 @@ class Walkthrough:
         )
         expect(self.t("chat-pic")).to_be_visible()
         self.shot("sketch")
-        for step in range(4, 9):
+        for step in range(4, 10):
             self.turn(step)
         expect(self.t("box-Pack for pickup")).to_be_visible()
         expect(self.t("offer-yes-fallbacks")).to_be_visible()
@@ -481,8 +481,8 @@ class Walkthrough:
         self.t("set-memory-on").uncheck()
         self.shot("memory")
         self.t("settings-close").click()
-        self.turn(9)
         self.turn(10)
+        self.turn(11)
         expect(self.t("msg-ai").filter(has_text="A second opinion")).to_be_visible()
         self.panel("scratch")
         expect(self.t("pane-scratch")).to_contain_text("A stale count")
@@ -492,7 +492,7 @@ class Walkthrough:
         ).first.scroll_into_view_if_needed()
         self.shot("expert-source")
         self.panel("scratch", False)
-        self.turn(11)
+        self.turn(12)
 
     def plans(self) -> None:
         self.panel("scratch")
@@ -584,13 +584,13 @@ class Walkthrough:
         self.t("chat-back").click()
 
     def deliver(self) -> None:
-        for step in range(12, 18):
+        for step in range(13, 19):
             self.turn(step)
         expect(self.t("msg-ai").filter(has_text="Independent check")).to_be_visible()
         self.shot("independent-review")
-        self.turn(18)
+        self.turn(19)
         self.t("fit").click()
-        self.t("pdot-19").click()
+        self.t("pdot-20").click()
         expect(self.t("pbar-tip")).to_contain_text("Ready to run")
         self.shot("ready-to-run")
         self.panel("extra1")

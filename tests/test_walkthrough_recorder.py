@@ -95,7 +95,7 @@ def main() -> None:
             for line in (output / "app-data" / "record.ndjson").read_text().splitlines()
         ]
         steps = {e["step"] for e in events if e["type"] == "planning.step"}
-        assert steps == set(range(2, 20)), steps
+        assert steps == set(range(2, 21)), steps
         papers = {e["name"] for e in events if e["type"] == "paper.set"}
         assert papers == {
             "rules",

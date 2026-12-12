@@ -12,7 +12,7 @@ try:
     ok("Plan button opens the written plan beside the chart", pg.locator(P).is_visible() and pg.locator('[data-testid="chart"]').is_visible())
     ok("one title", pg.locator(P+' h1').count()==1)
     h2=pg.locator(P+' h2').all_inner_texts()
-    ok("laid out as a document: Context, Overview, then the stages", h2==["Context","Overview","Stage 1: Planning","Stage 2: Building"])
+    ok("the build brief comes before the context, overview and stages", h2==["Building this","Context","Overview","Stage 1: Planning","Stage 2: Building"])
     ok("overview lists the 6 steps in order", pg.locator(P+' ol li').count()==6 and pg.locator(P+' ol li').nth(0).inner_text().startswith("Your idea"))
     h3=pg.locator(P+' h3').all_inner_texts()
     ok("each step is its own heading, numbered in order", h3==["1. Your idea","2. Questions","3. Steps","4. Build a step","5. Check it","6. Working app"])

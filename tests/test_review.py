@@ -26,10 +26,10 @@ try:
             pg.wait_for_timeout(100)
         raise AssertionError(f"No review recorded for step {step}")
     say("take me to second opinion", 3500)
-    wait_for_review(11)
+    wait_for_review(12)
     T("msg-ai").filter(has_text="An outside reviewer checked the plan").last.wait_for()
     rv=[e for e in events() if e.get("type")=="planning.review"]
-    ok("reaching the review step starts an outside review by itself", len(rv)==1 and rv[0]["step"]==11 and rv[0]["kind"]=="second")
+    ok("reaching the review step starts an outside review by itself", len(rv)==1 and rv[0]["step"]==12 and rv[0]["kind"]=="second")
     a=open("/tmp/fake_claude_review.txt").read()
     ok("the reviewer is a fresh agent: no earlier conversation is handed to it", "--resume" not in a)
     ok("...with its own instructions, not the planner's", "You are an outside reviewer" in a and "You can draw on the flowchart" not in a)
@@ -53,9 +53,9 @@ try:
     open(BADF,"w").write('{"type":"result","is_error":false,"result":"Looks great to me, well done!","session_id":"s","usage":{"input_tokens":1,"output_tokens":5}}')
     pg.goto("http://127.0.0.1:4332/"); pg.wait_for_timeout(2200)
     say("take me to the last check", 3500)
-    wait_for_review(18)
+    wait_for_review(19)
     T("msg-ai").filter(has_text="This check has not been done").last.wait_for()
-    rv=[e for e in events() if e.get("type")=="planning.review" and e.get("step")==18]
+    rv=[e for e in events() if e.get("type")=="planning.review" and e.get("step")==19]
     ok("a reviewer that rambles does not count as a review", len(rv)==1 and rv[0]["yes"] is False and "form that can be checked" in rv[0]["why"])
     msgs=" ".join(T("msg-ai").all_inner_texts())
     ok("the person is told plainly the check was not done", "This check has not been done" in msgs and "I will not review my own work in its place" in msgs)

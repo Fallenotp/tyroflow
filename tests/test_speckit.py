@@ -27,7 +27,7 @@ try:
     ok("the document is not dumped into the chat", "PAPER rules" not in T("pane-chat").inner_text() and "END PAPER" not in T("pane-chat").inner_text() and "Those are your house rules" in T("pane-chat").inner_text())
     say("hello"); a=args()
     ok("once the rules exist the command is no longer sent", "Spec Kit command:" not in a and "Spec Kit documents written so far: rules" in a)
-    ok("and the path carries on with its own first step", 'step 1 of 19, "Say your idea"' in a)
+    ok("and the path carries on with its own first step", 'step 1 of 20, "Say your idea"' in a)
     # 2. the path is held until the spec is written
     say("take me to hard questions"); say("the idea is clear now"); pg.wait_for_timeout(300)
     ok("the AI trying to move past Hard questions without a spec is held by code", '"planning.hold"' in rec() and '"kit":"specify"' in rec() and '"step":4' not in rec())
@@ -41,7 +41,7 @@ try:
     say("nothing else is unclear")
     ok("with its questions closed, the path moves on to step 4", '"name":"clarify"' in rec() and '"step":4' in rec())
     say("hello"); a=args()
-    ok("and no Spec Kit command rides along until the next one is due", "Spec Kit command:" not in a and 'step 4 of 19' in a)
+    ok("and no Spec Kit command rides along until the next one is due", "Spec Kit command:" not in a and 'step 4 of 20' in a)
     # 3. the documents sit beside the plan
     T("btn-extra1").click(); pg.wait_for_timeout(900)
     ok("the Plan panel lists the documents written so far", T("paper-rules").is_visible() and T("paper-spec").is_visible() and T("paper-clarify").is_visible() and T("paper-tasks").count()==0)
