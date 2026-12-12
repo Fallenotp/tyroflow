@@ -124,7 +124,7 @@ class _PlanPanelState extends State<PlanPanel> {
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
             child: LayoutBuilder(
               builder: (context, constraints) {
-                if (constraints.maxWidth < 420) {
+                if (constraints.maxWidth >= 200 && constraints.maxWidth < 420) {
                   return Row(
                     children: [
                       for (final (index, item) in toolbar.indexed) ...[
@@ -301,15 +301,28 @@ class _PlanButton extends StatelessWidget {
   final VoidCallback press;
 
   @override
-  Widget build(BuildContext context) => TextButton.icon(
-    key: ValueKey(id),
-    onPressed: press,
-    style: TextButton.styleFrom(
-      backgroundColor: colorsOf(context)['chip'],
-      foregroundColor: colorsOf(context)['text'],
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-    ),
-    icon: Icon(icon, size: 14),
-    label: Text(label, textAlign: TextAlign.center),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final compact = constraints.maxWidth < 92;
+      return TextButton(
+        key: ValueKey(id),
+        onPressed: press,
+        style: TextButton.styleFrom(
+          backgroundColor: colorsOf(context)['chip'],
+          foregroundColor: colorsOf(context)['text'],
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 4 : 12,
+            vertical: 8,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!compact) ...[Icon(icon, size: 14), const SizedBox(width: 6)],
+            Flexible(child: Text(label, textAlign: TextAlign.center)),
+          ],
+        ),
+      );
+    },
   );
 }

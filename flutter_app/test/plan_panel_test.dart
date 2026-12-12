@@ -65,6 +65,35 @@ void main() {
     },
   );
 
+  testWidgets('narrow plan buttons keep words readable', (tester) async {
+    final record = TyroflowRecord();
+    addTearDown(record.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(splashFactory: NoSplash.splashFactory),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 264,
+              child: PlanPanel(record: record, askAbout: (_) {}),
+            ),
+          ),
+        ),
+      ),
+    );
+    final label = find.descendant(
+      of: byId('plan-simple'),
+      matching: find.text('Full version'),
+    );
+    final paragraph = tester.renderObject<RenderParagraph>(label);
+    expect(paragraph.constraints.maxWidth, greaterThanOrEqualTo(52));
+    expect(
+      find.byKey(const ValueKey('plan-save')).hitTestable(),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('a step can update its status and mark checklist items done', (
     tester,
   ) async {
