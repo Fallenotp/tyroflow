@@ -314,6 +314,16 @@ function fixture(name) {
   waiting.style.top = (peek ? 320 : floor ? 143 : name==='wire' ? 312 : tiers ? 337 : scripted ? 309 : 116) + 'px';
   waiting.innerHTML = '<span class="wait-word">Thinking....</span>';
   body.append(waiting);
+  if (name === 'rappel') {
+    const ledge = document.createElement('div');
+    ledge.className = 'bubble';
+    ledge.style.top = '309px';
+    ledge.textContent = 'Bring the books back to the library.';
+    body.insertBefore(ledge,waiting);
+    ledge.style.left = 269-ledge.getBoundingClientRect().width+'px';
+    waiting.style.cssText = 'top:335px;left:18px;width:74px';
+    waiting.firstElementChild.style.width = '74px';
+  }
   textBoxes = Array.from(body.children, element => {
     const node = element.querySelector('.wait-word')?.firstChild ?? element.firstChild;
     const r = document.createRange();
@@ -350,7 +360,7 @@ window.runMuse = (name, variant, seconds, render = false, seed = .35) => {
   scenery.width = canvas.width; scenery.height = canvas.height;
   tracking = c;
   let sampled = -1;
-  let actorFrames = 0, frameCount = 0, exiting = false, sawCatch = false;
+  let actorFrames = 0, frameCount = 0, exiting = false, sawCatch = false, lastActorTick = -1;
   image.width = 320;
   image.height = canvas.height;
   for (tick = 0; tick <= Math.ceil(seconds * fps) + 36 && canvas.isConnected; tick++) {
@@ -374,7 +384,13 @@ window.runMuse = (name, variant, seconds, render = false, seed = .35) => {
     }
     checkSupportFrame(canvas);
     frameCount++;
-    if (figures) actorFrames++;
+    if (figures) {
+      if (name === 'rappel' && modules.rappel && !exiting && lastActorTick !== -1) {
+        requireRule(tick === lastActorTick+1, 'Rappel visible continuity', [lastActorTick,tick]);
+      }
+      actorFrames++;
+      lastActorTick = tick;
+    }
     const sampleTick = Math.floor(tick*captureRate/fps+1e-7);
     if (render && sampleTick > sampled) {
       sampled=sampleTick;
@@ -522,4 +538,71 @@ window.runPeekInterruptions = () => {
   if (!juggle.sawCatch || Object.keys(juggle.issues).length) throw new Error('Juggle interruption: '+JSON.stringify(juggle.issues));
   return ['PASS all four hide-and-seek beats and a hidden hold exit cleanly',
     'PASS interrupted juggle waits for a catch and keeps the exit deadline'];
+};
+
+window.runRappelChecks = () => {
+  const {rappelClips, rappelFrame, pickRappel} = modules.rappel ?? {};
+  if (!rappelClips) throw new Error('Rappel still has one script with three speeds');
+  const check = (ok, message) => { if (!ok) throw new Error(message); };
+  const distance = (a,b) => Math.max(...[
+    Math.abs(a.x-b.x), Math.abs(a.y-b.y), Math.abs(a.rot-b.rot),
+    ...Array.from(new Set([...Object.keys(a.pose),...Object.keys(b.pose)]), key => typeof a.pose[key] === 'number'
+      ? Math.abs(a.pose[key]-(b.pose[key] ?? 0)) : Number(a.pose[key] !== b.pose[key])),
+  ]);
+  let joins = 0;
+  for (let phase = 0; phase < 2; phase++) {
+    for (const a of rappelClips[phase]) for (const b of rappelClips[phase+1]) {
+      const end = rappelFrame(a, a.at(-1).at), start = rappelFrame(b, 0);
+      check(distance(end,start) <= .01 && end.face === start.face &&
+        end.rope === start.rope && end.rolling === start.rolling, 'Rappel join drift');
+      const before = rappelFrame(a,a.at(-1).at-.001), after = rappelFrame(b,.001);
+      check(distance(before,end) <= .01 && distance(after,start) <= .01, 'Rappel join has a snap');
+      joins++;
+    }
+  }
+  let bits = 271;
+  Math.random = () => {
+    bits = (Math.imul(1664525,bits)+1013904223) >>> 0;
+    return bits/2**32;
+  };
+  const counts = [0,0,0], combinations = new Set();
+  let last = -1;
+  for (let run = 0; run < 12000; run++) {
+    const next = pickRappel(last);
+    check(Number.isInteger(next) && next >= 0 && next < 27, 'Rappel picked an invalid combination');
+    check(last === -1 || next%3 !== last%3, 'Rappel repeated its ending kind');
+    counts[next%3]++;
+    combinations.add(next);
+    last = next;
+  }
+  check(counts.every(n => n >= 3600 && n <= 4400), 'Rappel ending imbalance: '+counts);
+  check(combinations.size === 27, 'Rappel random choices missed combinations');
+  const body = fixture('rappel');
+  const {startStick} = modules.stick;
+  last = -1;
+  for (let run = 0; run < 36; run++) {
+    const stage = startStick(body,'rappel');
+    const canvas = body.parentNode.querySelector('.stick-stage');
+    const next = Number(canvas?.dataset.variant);
+    check(canvas?.dataset.routine === 'rappel' && next >= 0 && next < 27, 'Rappel did not start normally');
+    check(last === -1 || next%3 !== last%3, 'Player repeated a Rappel ending kind');
+    last = next;
+    stage.stop();
+  }
+  body.style.width = '290px';
+  const crowded = startStick(body,'rappel');
+  check(body.parentNode.querySelector('.stick-stage')?.dataset.routine !== 'rappel',
+    'Rappel started without a clear gutter');
+  crowded?.stop();
+  for (const [variant, time] of [[18,.74],[0,2.12],[13,3.5]]) {
+    const replay = runMuse('rappel',variant,time);
+    check(!replay.setup && !Object.keys(replay.issues).length,
+      'Rappel reply interruption lost a frame rule: '+JSON.stringify(replay.issues));
+  }
+  return [
+    'PASS Rappel reply exits interrupted a rope descent, a sprint, and a roll',
+    'PASS player picked 36 Rappel takes with no consecutive ending repeats and skipped the narrow layout',
+    'PASS all '+joins+' Rappel joins within 0.01 px/rad, including near-boundary samples',
+    'PASS 12,000 Rappel choices | ending counts '+counts.join('/')+' | 0 consecutive repeats | 27 combinations',
+  ];
 };

@@ -36,12 +36,12 @@ const readSource = name => {
   if (!revision) return fs.existsSync(file) ? fs.readFileSync(file,'utf8') : '';
   try {
     return require('node:child_process').execFileSync('git',['show',revision+':'+file],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
-  } catch (error) { if (name === 'muse-samples') return ''; throw error; }
+  } catch (error) { if (name === 'muse-samples' || name === 'rappel') return ''; throw error; }
 };
-const names = ['muses', 'muse-rig', 'muse-samples', 'stick-layout', 'stick-acts', 'word-acts', 'stick'];
+const names = ['muses', 'muse-rig', 'muse-samples', 'stick-layout', 'stick-acts', 'word-acts', 'rappel', 'stick'];
 const loaders = names.map(name => {
   let source = readSource(name);
-  if (!source && name === 'muse-samples') return '';
+  if (!source && (name === 'muse-samples' || name === 'rappel')) return '';
   if (name === 'stick') {
     const line = source.match(/const \{x, y\} = drawMuse\(c, p, front, [^;]+;/)[0];
     source = source.replace(/function drawFig\([^\n]+\) \{/, match => match +
@@ -91,6 +91,9 @@ def write_clip(out, name, frames, rate):
     sheet = Image.new("RGB", (4 * 960, 2 * 3 * images[0].height))
     samples = {
         "rappel": [9,19,28,45,63,73,82,105],
+        "slide-roll-return": [13,34,41,60,74,89,100,124],
+        "feet-first-roll-under": [11,33,40,61,74,101,113,120],
+        "upside-down-salute": [13,32,45,66,77,113,142,163],
         "peek": [15,39,83,101,112,155,183,230],
         "slackline-approved": [2,12,19,28,40,51,62,73],
         "walk": [14,34,62,83,93,112,139,165],
@@ -131,10 +134,14 @@ def main():
         groups = page.evaluate("""() => {
           const {ROUTINES, allActs} = modules.stick;
           const {durations,previewVariants} = modules['stick-acts'];
-          return [...Object.keys(ROUTINES).map(name=>[name,3,12,[]]),
+          return [...Object.keys(ROUTINES).map(name=>name === 'rappel' && modules.rappel ?
+              [name,27,6.5,[]] : [name,3,12,[]]),
             ...Object.entries(allActs).map(([name,a])=>[name,a.variants,durations[name]??6,previewVariants[name]??[]])];
         }""")
         assert len(groups) == 42, groups
+        if not args.revision and not args.baseline and (not args.only or 'rappel' in args.only):
+            for proof in page.evaluate("() => runRappelChecks()"):
+                print(proof, flush=True)
         if not args.baseline:
             groups.extend([['walk',1,184/24,[0]], ['slackline-approved',1,85/24,[0]]])
         for name, count, seconds, previews in groups:
@@ -143,10 +150,13 @@ def main():
             variants = results[name] = []
             representative = next((i for i in range(count) if i not in previews), 0)
             for i in range(count):
+                capture = i in (0, 13, 26) if name == 'rappel' and count == 27 else i == representative
                 result = page.evaluate("(args) => runMuse(...args)",
-                                       [name, i, seconds, bool(args.render and i == representative and name != 'slackline')])
-                if result.get("frames") and args.render:
-                    write_clip(args.render, name, result["frames"], result["captureRate"])
+                                       [name, i, seconds, bool(args.render and capture and name != 'slackline')])
+                if result.get("frames") and args.render and (name != "rappel" or not result.get("issues")):
+                    stem = ({0: "slide-roll-return", 13: "feet-first-roll-under", 26: "upside-down-salute"}[i]
+                             if name == "rappel" and count == 27 else name)
+                    write_clip(args.render, stem, result["frames"], result["captureRate"])
                 result.pop("frames", None)
                 result["preview"] = name in HOLDS or i in previews
                 variants.append(result)
@@ -171,6 +181,13 @@ def main():
     variants = sum(map(len, results.values()))
     failed = sum(bool(v.get("issues") or "setup" in v or v.get("alternate", {}).get("issues"))
                  and not v["preview"] for vs in results.values() for v in vs)
+    if "rappel" in results and len(results["rappel"]) == 27 and all(
+        not v.get("issues") and v.get("actorFrames", 0) >= 100 for v in results["rappel"]
+    ):
+        rappel_frames = sum(v["frameCount"] for v in results["rappel"])
+        print(f"PASS 27 Rappel combinations across {rappel_frames:,} frames")
+    elif "rappel" in results and len(results["rappel"]) == 27:
+        failed = max(1, failed)
     print(f"{passed}/{len(results)} routines clean across all variants | {variants} variants | {frames} frames | {failed} playable variants failing")
     return 0 if args.baseline else bool(failed)
 

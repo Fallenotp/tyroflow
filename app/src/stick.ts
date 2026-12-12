@@ -3,6 +3,7 @@ import { paintSample, slackSample, walkSample, walkYaw } from './muse-samples';
 import { armToward, drawMuse, jumpPose, jumpPoseAt, neutralPose, rig, rotationPivot, type Pose } from './muse-rig';
 import { acts, durations, drawPeek, drawSlackExit, previewVariants, type ActFrame } from './stick-acts';
 import { wordActs } from './word-acts';
+import { pickRappel, rappelClips, rappelFrame } from './rappel';
 import { peekRows, roomFor, type TextRow } from './stick-layout';
 
 type Point = { x: number; y: number };
@@ -10,7 +11,7 @@ type Plat = { x1: number; x2: number; y: number };
 const MARKS = ['O', 'i', 'U', 'T', 'l', 'H', 'L', 'A', 'o', 'N', 'M', '.', ','] as const;
 type Letters = Record<typeof MARKS[number], Point[]>;
 type Words = { ledges: Plat[]; letters: Letters; rows: TextRow[]; thinking?: Plat };
-type Fig = { muse?: string; bounds?: {left:number;top:number;width:number;height:number}; x: number; y: number; vx: number; vy: number; face: number; rot: number; pose: Pose; held: boolean; ground: boolean; hue: number; floor: boolean; rope?: boolean; sword?: number; bike?: number; rolling?: boolean; exitFloor?: number; scale?: number; color?: string };
+type Fig = { muse?: string; bounds?: {left:number;top:number;width:number;height:number}; x: number; y: number; vx: number; vy: number; face: number; rot: number; pose: Pose; held: boolean; ground: boolean; hue: number; floor: boolean; rope?: boolean; ropeX?: number; sword?: number; bike?: number; rolling?: boolean; exitFloor?: number; scale?: number; color?: string };
 type Prop = Point & { vx: number; vy: number; r: number; free: boolean; color?: string;
   kind?: 'barrel' | 'shell' | 'coin' | 'saw' | 'sword' | 'bowling' };
 type World = { w: number; h: number; plats: Plat[]; floor: number; home: Plat; letters: Letters; figs: Fig[]; balls: Prop[]; draw: ((c: CanvasRenderingContext2D) => void)[]; t: number };
@@ -230,7 +231,7 @@ function drawFig(c: CanvasRenderingContext2D, f: Fig, ink: string, muse: string,
     c.strokeStyle = ink;
     c.lineWidth = 1.5;
     c.beginPath();
-    c.moveTo(f.x, f.bounds?.top ?? 0);
+    c.moveTo(f.ropeX ?? f.x, f.bounds?.top ?? 0);
     c.lineTo(grip.x/dpr,grip.y/dpr);
     c.stroke();
     c.restore();
@@ -425,27 +426,45 @@ function* rope(w: World, f: Fig, x: number, y: number): Script {
 }
 
 const homeX = (w: World, k = 0.5) => mix(w.home.x1, w.home.x2, k);
+const rappelLip = 3;
 
-function* rappel(w: World): Script {
-  const f = fig(0, 0);
+function rappelLedge(w: World) {
+  // The entry and hoist need a clear gutter from the top. The run and tumble
+  // need a clear band on both sides of the ledge.
+  return [...w.plats].reverse().find(ledge => {
+    const {x1, x2, y} = ledge;
+    return x2-x1 >= 100 && w.w-x2 >= 44 && y >= 105 && w.h-y >= 43 &&
+      w.plats.every(p => p === ledge ||
+        (p.x2 < x2+4 || p.x1 > x2+43) &&
+        (p.x2 < x2-96 || p.x1 > x2+43 || p.y < y-108 || p.y > y+32));
+  });
+}
+
+// On scroll, use the shared chase while the ledge is still in place.
+// On reply, use the shared wire exit.
+function* rappel(w: World, ledge: Plat, variant: number): Script {
+  const {x2} = ledge;
+  const y = ledge.y-rappelLip;
+  const top = -y-56, bottom = w.h-y+46;
+  const f = fig(x2+23, -56);
+  f.held = true;
+  f.ropeX = x2+23;
   w.figs.push(f);
-  yield* rope(w, f, homeX(w, 0.15), w.home.y);
-  for (;;) {
-    yield* walk(w, f, Math.max(homeX(w, .55), w.home.x2 - 12), 108, true, 'sprint');
-    f.face = -1;
-    const start = f.x, end = Math.max(homeX(w, 0.1), start - 31);
-    yield* animate(0.46, (k) => {
-      f.x = mix(start, end, k);
-      f.rot = -k * Math.PI * 2;
-      f.rolling = true;
-      f.pose = tuck;
-    });
-    f.rot = 0;
-    f.rolling = false;
-    yield* walk(w, f, homeX(w, 0.1), 96, true, 'sprint');
-    f.face = 1;
-    f.pose = pose({ shR: -2.6, elR: -1.8 });
-    yield* sleep(300);
+  const entrance = rappelClips[0][Math.floor(variant/9)].map((k,i) => i ? k : {...k,y:top});
+  const ending = variant%3;
+  const exit = rappelClips[2][ending].map((k,i,keys) => i !== keys.length-1 ? k : {
+    ...k, y: ending === 0 ? top : bottom,
+  });
+  const clips = [entrance, rappelClips[1][Math.floor(variant/3)%3], exit];
+  let elapsed = 0;
+  for (const clip of clips) {
+    const duration = clip[clip.length-1].at;
+    while (elapsed < duration) {
+      const at = rappelFrame(clip, elapsed);
+      Object.assign(f, {...at, x:x2+at.x, y:y+at.y});
+      elapsed += yield;
+    }
+    elapsed -= duration;
   }
 }
 
@@ -1054,7 +1073,7 @@ function* swinging(w: World, { left, right }: { left: Point; right: Point }): Sc
 }
 
 const ROUTINES: Record<string, (w: World) => Script | null> = {
-  rappel, juggle, moonwalk, backflips,
+  rappel(w) { const at = rappelLedge(w); return at ? rappel(w,at,0) : null; }, juggle, moonwalk, backflips,
   bike(w) { return bikeRoad(w) ? bike(w) : null; },
   basketball(w) { return basket(w,{x:homeX(w,.3),y:w.home.y}) ? basketball(w) : null; },
   parkour, tag, swords, judo,
@@ -1086,6 +1105,7 @@ function exitFor(c: CanvasRenderingContext2D, w: World, f: Fig, kind: number): E
   const dir = x < (left+right)/2 ? -1 : 1;
   f.face = dir;
   f.rope = false;
+  f.ropeX = undefined;
   f.rolling = false;
   const floor = f.exitFloor ?? (f.floor && Math.abs(y-w.floor)<2 ? w.floor :
     under(w,x,y-1.5,y+1.5,false) ?? undefined);
@@ -1231,7 +1251,7 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
     const scene = act ?? referenceAct!;
     return roomFor(w.w, w.h, w.plats, scene.minWidth, scene.minHeight);
   };
-  const choices = (key: string) => Array.from({length:key === 'walk' ? 1 : allActs[key]?.variants ?? 3}, (_,i) => i)
+  const choices = (key: string) => Array.from({length:key === 'rappel' ? 27 : key === 'walk' ? 1 : allActs[key]?.variants ?? 3}, (_,i) => i)
     .filter(i => (key !== 'wire' || actRoom(key,i)) &&
       (key === forced || !(key === 'plane' || key === 'shooter' || previewVariants[key]?.includes(i))));
   const available = [...scripts.map(s => s.name), ...Object.keys(allActs).filter(key => choices(key).length && actRoom(key))];
@@ -1243,10 +1263,14 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
   if (onClearFloor) measure();
   const options = choices(name);
   const variant = reference && name === forced ? 0 : name === forced && options.includes(Number(forcedIndex)) ? Number(forcedIndex) :
+    name === 'rappel' ? pickRappel(recent.get(name) ?? -1) :
     options[variantFor(options.length, options.indexOf(recent.get(name) ?? -1))];
   recent.set(name, variant);
   previous = name;
-  let script = scripts.find(s => s.name === name)?.script;
+  let rappelAt = name === 'rappel' ? rappelLedge(w) : undefined;
+  let rappelLayout = w.plats;
+  const rappelSize = {w:w.w, h:w.h};
+  let script = rappelAt ? rappel(w,rappelAt,variant) : scripts.find(s => s.name === name)?.script;
   const act = Object.prototype.hasOwnProperty.call(allActs, name) ? allActs[name] : referenceAct;
   const playSample = reference && name === forced ? (name === 'walk' ? walkSample : slackSample) : undefined;
   const wholeSample = !!playSample || name === 'peek';
@@ -1365,6 +1389,13 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
         else room = next;
       }
     }
+    if (!exit && rappelAt && rappelLayout !== w.plats) {
+      const next = rappelLedge(w);
+      if (!next || next.x2 !== rappelAt.x2 || next.y !== rappelAt.y ||
+          w.w !== rappelSize.w || w.h !== rappelSize.h) { leave(); return; }
+      rappelLayout = w.plats;
+      rappelAt = next;
+    }
     if (wholeSample) {
       sampleFrame = exit ? sampleExit : Math.floor(w.t * 24 + 1e-7);
       drawSample(progress);
@@ -1397,12 +1428,16 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
       c.restore();
     } else if (script) {
       if (onClearFloor && !floorRoom) { leave(); return; }
-      if (w.figs.some(f=>f.y>w.h+14)) {
+      if (name !== 'rappel' && w.figs.some(f=>f.y>w.h+14)) {
         script.return(undefined);
         w.figs.length=w.balls.length=w.draw.length=0;
         script=ROUTINES[name](w) ?? undefined;
       }
-      if (!script || script.next(dt * [1,.87,1.14][variant]).done) { leave(); return; }
+      if (!script || script.next(name === 'rappel' ? dt : dt * [1,.87,1.14][variant]).done) {
+        if (name === 'rappel') stop();
+        else leave();
+        return;
+      }
       step(w,dt);
       if (catchUntil && (now>=catchUntil || !catching() || atCatch())) { leave(true); return; }
       if (onClearFloor) for (const f of w.figs) f.bounds=floorRoom;
@@ -1413,7 +1448,7 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
       if (onClearFloor && floorRoom) platform(c,floorRoom.left+3,floorRoom.left+floorRoom.width-3,w.floor);
       else {
         for (const p of w.plats) if (p === w.home || w.figs.some(f=>Math.abs(f.y-p.y)<48 &&
-          f.x>=p.x1-8 && f.x<=p.x2+8)) platform(c,p.x1,p.x2,p.y);
+          f.x>=p.x1-8 && f.x<=p.x2+8)) platform(c,p.x1,p.x2,p === rappelAt ? p.y-rappelLip : p.y);
       }
     }
     if (!wholeSample && ((exit && name!=='slackline') || (!exit && !act && rejoin>=1))) {
@@ -1451,7 +1486,7 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
     }
     const duration = catchUntil ? EXIT_MS-clamp(performance.now()+100-catchUntil,0,100) : EXIT_MS;
     catchUntil=0;
-    const kind = act?.exit ?? (['wire','fall','run'] as const)[variant];
+    const kind = act?.exit ?? (name === 'rappel' ? 'wire' : (['wire','fall','run'] as const)[variant]);
     canvas.dataset.exit=kind;
     const first=kind==='fall'?1:kind==='run'?2:0;
     sampleExit = sampleFrame;
