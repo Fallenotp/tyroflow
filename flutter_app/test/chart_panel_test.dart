@@ -26,6 +26,10 @@ void main() {
     expect(widget('box-Working app'), findsOneWidget);
     expect(widget('mark-Your idea'), findsOneWidget);
     expect(widget('chart-lanes'), findsOneWidget);
+    final idea = tester.getRect(widget('box-Your idea'));
+    final handoff = tester.getRect(widget('line-idea_to_questions'));
+    expect(handoff.center.dy, closeTo(idea.center.dy, 4));
+    expect(handoff.left, greaterThan(idea.right));
     await tester.tap(widget('steps-btn'));
     await tester.pumpAndSettle();
     expect(find.text('Steps, in order'), findsOneWidget);

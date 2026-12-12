@@ -60,6 +60,8 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
     super.dispose();
   }
 
+  static const stepHeight = 100.0;
+
   static const ports = {
     'left': PortPosition.left,
     'right': PortPosition.right,
@@ -87,23 +89,21 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
               id: step.id,
               type: 'step',
               position: step.position,
-              size: Size(step.width, 100),
+              size: Size(step.width, stepHeight),
               data: step,
               ports: [
-                for (final entry in ports.entries) ...[
-                  Port(
-                    id: 'in-${entry.key}',
-                    name: 'In',
-                    position: entry.value,
-                    type: PortType.input,
-                  ),
-                  Port(
-                    id: 'out-${entry.key}',
-                    name: 'Out',
-                    position: entry.value,
-                    type: PortType.output,
-                  ),
-                ],
+                for (final entry in ports.entries)
+                  for (final output in [false, true])
+                    Port(
+                      id: '${output ? 'out' : 'in'}-${entry.key}',
+                      name: output ? 'Out' : 'In',
+                      position: entry.value,
+                      offset: entry.value == PortPosition.left ||
+                              entry.value == PortPosition.right
+                          ? const Offset(0, stepHeight / 2)
+                          : Offset(step.width / 2, 0),
+                      type: output ? PortType.output : PortType.input,
+                    ),
               ],
             ),
         ],
