@@ -14,9 +14,16 @@ void main() {
       read: () async => saved,
       write: (value) async => saved = value,
     );
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(TyroflowApp(readerPreferences: preferences));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('tour-yes')));
+    await tester.tap(find.byKey(const ValueKey('btn-chat')));
+    await tester.pumpAndSettle();
+    final offer = find.byKey(const ValueKey('tour-yes'));
+    await tester.ensureVisible(offer);
+    expect(offer.hitTestable(), findsOneWidget);
+    await tester.tap(offer);
     await tester.pumpAndSettle();
     expect(find.text('Talk here'), findsOneWidget);
     for (var i = 0; i < 4; i++) {
