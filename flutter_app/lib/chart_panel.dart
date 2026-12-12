@@ -152,13 +152,11 @@ class _ChartPanelState extends State<ChartPanel> with TickerProviderStateMixin {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || narrow != down) return;
         _refresh();
-        controller.fitToView();
-      });
-    } else {
-      resizeFit = Timer(const Duration(milliseconds: 150), () {
-        if (chart?.steps.isNotEmpty == true) controller.fitToView();
       });
     }
+    resizeFit = Timer(const Duration(milliseconds: 150), () {
+      if (chart?.steps.isNotEmpty == true) controller.fitToView();
+    });
   }
 
   void _op(Fields op) => widget.record.log('chart.op', {'op': op});

@@ -102,5 +102,17 @@ void main() {
       final box = tester.getRect(widget('box-$step'));
       expect(chart.contains(box.center), isTrue, reason: '$step is in view');
     }
+
+    // A three-pane layout also switches the chart from across to down.
+    width.value = 480;
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+    final narrowChart = tester.getRect(widget('chart'));
+    for (final step in ['Your idea', 'Working app']) {
+      final box = tester.getRect(widget('box-$step'));
+      expect(box.left, greaterThanOrEqualTo(narrowChart.left));
+      expect(box.right, lessThanOrEqualTo(narrowChart.right));
+    }
   });
 }
