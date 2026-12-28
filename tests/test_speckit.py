@@ -3,7 +3,8 @@ import subprocess, time, os, shutil, sys, json
 from playwright.sync_api import sync_playwright
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 D="/tmp/tyro-speckit"; shutil.rmtree(D, ignore_errors=True); os.makedirs(D)
-os.environ.pop("SEED_SWITCHES", None)
+# the skills that ask, reword and re-check have their own tests in app/test; here they start switched off
+os.environ["SEED_SWITCHES"]="no_vague,no_vague_check,no_reframe,no_sharpen"
 env=dict(os.environ, CLAUDE_BIN=os.path.join(ROOT,"tests/fake_claude.sh"), PORT="4517", LOG_FILE=D+"/record.ndjson")
 srv=subprocess.Popen(["node",os.path.join(ROOT,"app/helper/server.mjs")],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1.5)
 res=[]
@@ -29,7 +30,8 @@ try:
     ok("once the rules exist the command is no longer sent", "Spec Kit command:" not in a and "Spec Kit documents written so far: rules" in a)
     ok("and the path carries on with its own first step", 'step 1 of 19, "Say your idea"' in a)
     # 2. the path is held until the spec is written
-    say("take me to hard questions"); say("the idea is clear now"); pg.wait_for_timeout(300)
+    say("take me to hard questions"); say("say my idea back"); say("yes")   # the plan stays at step 3 until the person agrees to the summary
+    say("the idea is clear now"); pg.wait_for_timeout(300)
     ok("the AI trying to move past Hard questions without a spec is held by code", '"planning.hold"' in rec() and '"kit":"specify"' in rec() and '"step":4' not in rec())
     say("hello"); a=args()
     ok("the next turn carries Spec Kit's specify command and the spec template", 'Spec Kit: "Write the spec" has to be done before the path moves on' in a and "Spec Kit command: specify" in a and "Feature Specification:" in a)

@@ -42,7 +42,7 @@ const endSentence = (text) => {
 };
 
 // The plan as one written document, laid out the way a plan is normally written:
-// title, context, overview, one section per stage with its steps as short written paragraphs, then a checklist.
+// title, context, overview, one section per stage with its steps as short written paragraphs.
 const STATUS = { done: 'done', doing: 'in progress', todo: 'not started' };
 export function toMarkdown(title, steps, opts = {}) {
   const simple = !!opts.simple;
@@ -56,6 +56,7 @@ export function toMarkdown(title, steps, opts = {}) {
     st.steps.push(s);
   }
   const out = [`# ${title}`, ''];
+  if (opts.projectType) out.push(`Project type: ${opts.projectType}`, '');
 
   out.push('## Context', '');
   if (real.length === 0) out.push('Nothing has been planned yet.', '');

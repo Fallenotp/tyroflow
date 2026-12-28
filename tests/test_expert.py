@@ -25,7 +25,8 @@ SOURCES
 [5] Never mentioned above | http://127.0.0.1:4521/guide.html | "Bakery ordering"
 """
 json.dump({"type":"result","is_error":False,"result":FIND,"session_id":"sess-x","total_cost_usd":0.02,"usage":{"input_tokens":20,"cache_creation_input_tokens":900,"cache_read_input_tokens":0,"output_tokens":300}}, open(D+"/expert.json","w"))
-env=dict(os.environ, CLAUDE_BIN=os.path.join(ROOT,"tests/fake_claude.sh"), PORT="4506", LOG_FILE=D+"/record.ndjson", FAKE_EXPERT_FILE=D+"/expert.json", FAKE_EXPERT_WAIT="3", SOURCES_ALLOW_LOCAL="1")
+# the skills that ask, reword and re-check have their own tests in app/test; here they start switched off, like Spec Kit
+env=dict(os.environ, SEED_SWITCHES="no_kit,no_vague,no_vague_check,no_reframe,no_sharpen", CLAUDE_BIN=os.path.join(ROOT,"tests/fake_claude.sh"), PORT="4506", LOG_FILE=D+"/record.ndjson", FAKE_EXPERT_FILE=D+"/expert.json", FAKE_EXPERT_WAIT="3", SOURCES_ALLOW_LOCAL="1")
 srv=subprocess.Popen(["node",os.path.join(ROOT,"app/helper/server.mjs")],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1.5)
 res=[]
 def ok(name,c): res.append(bool(c)); print(("ok   " if c else "FAIL ")+name)
@@ -36,6 +37,7 @@ try:
     b=p.chromium.launch(); pg=b.new_page(viewport={"width":1300,"height":900}); errs=[]; pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto("http://127.0.0.1:4506/"); pg.wait_for_timeout(3500); T=lambda s: pg.locator(f'[data-testid="{s}"]')
     say=lambda t: (T("chat-input").fill(t), T("chat-send").click(), pg.wait_for_timeout(2600))
+    say("take me to hard questions"); say("say my idea back"); say("yes")   # the plan stays at step 3 until the person agrees to the summary
     say("take me to what exists"); pg.wait_for_timeout(1500)
     ok("with the switch off no expert is called", not os.path.exists("/tmp/fake_claude_expert.txt") and T("expert-note").count()==0)
     T("chat-set-btn").click(); pg.wait_for_timeout(300); T("toc-plan").click(); pg.wait_for_timeout(500)

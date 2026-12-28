@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "rsbuild dev",
     "build": "rsbuild build",
-    "preview": "rsbuild preview"
+    "preview": "rsbuild preview",
+    "test": "node --no-warnings --test test/*.test.mjs"
   },
   "dependencies": {
     "@flowgram.ai/free-layout-editor": "1.0.16",

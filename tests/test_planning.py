@@ -6,7 +6,8 @@ ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 D="/tmp/tyro-planning"; shutil.rmtree(D, ignore_errors=True); os.makedirs(D)
 for f in ("/tmp/fake_claude_gate.txt","/tmp/fake_claude_expert.txt"):
     if os.path.exists(f): os.remove(f)
-env=dict(os.environ, CLAUDE_BIN=os.path.join(ROOT,"tests/fake_claude.sh"), PORT="4505", LOG_FILE=D+"/record.ndjson")
+# the skills that ask, reword and re-check have their own tests in app/test; here they start switched off, like Spec Kit
+env=dict(os.environ, SEED_SWITCHES="no_kit,no_vague,no_vague_check,no_reframe,no_sharpen", CLAUDE_BIN=os.path.join(ROOT,"tests/fake_claude.sh"), PORT="4505", LOG_FILE=D+"/record.ndjson")
 srv=subprocess.Popen(["node",os.path.join(ROOT,"app/helper/server.mjs")],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1.5)
 res=[]
 def ok(name,c): res.append(bool(c)); print(("ok   " if c else "FAIL ")+name)
@@ -28,7 +29,9 @@ try:
     ok("the AI is told the step the person is on", 'Planning path: step 1 of 19, "Say your idea"' in a and '"op":"plan_step","to":2' in a)
     line=[l for l in a.split("\n") if l.startswith("Planning path:")][0]
     ok("in a short line, not the whole method", len(line)<900 and "Split into phases" not in a)
-    say("the idea is clear now")
+    say("take me to hard questions"); say("the idea is clear now")
+    ok("the bar waits at Hard questions until the person agrees to the idea as the AI says it back", T("pdot-3").get_attribute("aria-current")=="step")
+    say("say my idea back"); say("yes"); say("the idea is clear now")
     ok("when the AI says a step is done the bar moves on", T("pdot-4").get_attribute("aria-current")=="step" and "done" in T("pdot-3").get_attribute("class"))
     fb=T("pbar").locator(".prail-fill").bounding_box(); ok("and the green has risen from the bottom to the new step", abs(fb["height"]-bar["height"]*3/18)<8 and abs((fb["y"]+fb["height"])-(bar["y"]+bar["height"]))<2)
     ok("an extra check the AI suggests shows as a card with Yes and Not now", T("offer-safety").is_visible())

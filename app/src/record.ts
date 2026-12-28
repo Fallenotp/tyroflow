@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from 'react';
 import { cap, api } from './claude-runtime';
 import { startPlanning, type Planning } from './planning';
+import { archiveList, keepEvent, type KeptPicture } from './archive';
 
 export type Ev = { t: number; type: string; [k: string]: any };
 export type Contract = { goal?: string; grade?: string; onFail?: string; [k: string]: string | undefined };
@@ -91,12 +92,14 @@ export function replay(events: Ev[]): State {
     if (e.type === 'planning.switch') s.switches[e.id] = !!e.on;
     else if (e.type.startsWith('planning.') && e.plan) {
       const p = (s.planning[e.plan] ??= startPlanning());
-      if (e.type === 'planning.step') { p.step = Math.max(1, Math.min(19, Number(e.step) || 1)); p.hold = undefined; }
+      if (e.type === 'planning.step') { p.step = Math.max(1, Math.min(19, Number(e.step) || 1)); p.hold = undefined; if (p.step <= 3) p.agreed = false; }
+      else if (e.type === 'planning.agree') p.agreed = !!e.yes;
       else if (e.type === 'planning.hold') p.hold = String(e.kit || '');
       else if (e.type === 'planning.short') p.short = !!e.short;
       else if (e.type === 'planning.offer') { if (!p.offered[e.id]) p.offered[e.id] = 'asked'; }
       else if (e.type === 'planning.answer') p.offered[e.id] = e.yes ? 'yes' : 'no';
       else if (e.type === 'planning.gate') p.gated = true;
+      else if (e.type === 'planning.started') p.started = { ok: !!e.ok, line: String(e.line || '').slice(0, 400) };
       else if (e.type === 'planning.review') (p.review ??= {})[`${Number(e.step)}:${String(e.kind)}`] = { yes: !!e.yes, verdict: String(e.verdict || ''), why: String(e.why || '').slice(0, 240), by: String(e.by || '').slice(0, 80) };
       else if (e.type === 'planning.expert') (p.expert ??= {})[Number(e.step)] = { yes: !!e.yes, why: String(e.why || '').slice(0, 240) };
     }
@@ -250,6 +253,16 @@ export function log(type: string, data: Record<string, any> = {}, plan = state.c
   }
   publish();
 }
+
+export function logKeptPicture(picture: Omit<KeptPicture, 'type'>) {
+  const event = keepEvent(picture);
+  if (!event) return;
+  const { type, plan, ...recipe } = event;
+  log(type, recipe, plan);
+}
+
+export const keptPictures = () => archiveList(events, state.current);
+
 // A field still being typed in is saved when the page is closed, reloaded or put in the background: leaving the field is what
 // saves it, so the field is made to lose focus, and the save is sent in a way the browser finishes even as the page goes away.
 if (typeof window !== 'undefined') {

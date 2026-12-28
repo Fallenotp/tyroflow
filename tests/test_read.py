@@ -53,6 +53,10 @@ try:
     cdp=cx.new_cdp_session(pg)
     def touch(t,pts): cdp.send("Input.dispatchTouchEvent",{"type":t,"touchPoints":[{"x":x,"y":y,"id":i} for i,(x,y) in enumerate(pts)]})
     bx=lambda n: T(f"box-{n}").bounding_box()
+    # a tablet starts with one column (test_flow.py); these gestures are tried on the wide chart, chosen in the key
+    T("key").tap(); pg.wait_for_timeout(300)
+    while "left to right" not in T("key-flow").inner_text(): T("key-flow").tap(); pg.wait_for_timeout(400)
+    T("key").tap(); pg.wait_for_timeout(900)
     T("fit").tap()
     label = T("box-Questions").locator(".box-label")
     label.tap(trial=True)

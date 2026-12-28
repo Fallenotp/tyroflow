@@ -1,8 +1,9 @@
-import { museColor, muses, variantFor } from './muses';
+import { museColor, muses } from './muses';
 import { drawMuse, jumpPose, jumpPoseAt, neutralPose, rotationPivot, type Pose } from './muse-rig';
 import { acts, durations, drawSlackExit, previewVariants, type ActFrame } from './stick-acts';
 import { wordActs } from './word-acts';
 import { peekRows, roomFor, type TextRow } from './stick-layout';
+import { EXIT_MS, playhead, rng, story, takeList, type Beat } from './muse-story';
 
 type Point = { x: number; y: number };
 type Plat = { x1: number; x2: number; y: number };
@@ -12,7 +13,7 @@ type Words = { ledges: Plat[]; letters: Letters; rows: TextRow[]; thinking?: Pla
 type Fig = { x: number; y: number; vx: number; vy: number; face: number; rot: number; pose: Pose; held: boolean; ground: boolean; hue: number; floor: boolean; rope?: boolean; sword?: number; bike?: number; scale?: number; color?: string };
 type Prop = Point & { vx: number; vy: number; r: number; free: boolean; color?: string;
   kind?: 'barrel' | 'shell' | 'coin' | 'saw' | 'sword' | 'bowling' };
-type World = { w: number; h: number; plats: Plat[]; floor: number; home: Plat; letters: Letters; figs: Fig[]; balls: Prop[]; draw: ((c: CanvasRenderingContext2D) => void)[]; t: number };
+type World = { w: number; h: number; plats: Plat[]; floor: number; home: Plat; letters: Letters; figs: Fig[]; balls: Prop[]; draw: ((c: CanvasRenderingContext2D) => void)[]; t: number; random: () => number };
 type Script = Generator<void, void, number>;
 
 const G = 900, P0 = neutralPose;
@@ -788,7 +789,7 @@ function* barrels(w: World, levels: Plat[]): Script {
   }
   runner.face = -1;
   const barrel = prop(thrower, 7.5, 'barrel', '#e9a75a');
-  const dodges = Math.random() < 0.78;
+  const dodges = w.random() < 0.78;
   for (let first = true; ; first = false) {
     thrower.pose = pose({ shR: 2.45, elR: -0.35, lean: -0.19 });
     Object.assign(barrel, { free: false, x: thrower.x + 10, y: thrower.y - 41, vx: 0, vy: 0 });
@@ -960,7 +961,6 @@ const ROUTINES: Record<string, (w: World) => Script | null> = {
   swinging(w) { const course = swingCourse(w); return course && swinging(w, course); },
 };
 
-const EXIT_MS = 580;
 type Exit = (progress: number) => void;
 
 function exitFor(w: World, f: Fig, kind: number): Exit {
@@ -992,9 +992,9 @@ function exitFor(w: World, f: Fig, kind: number): Exit {
 export type Stick = { stop: () => void; leave: () => void };
 
 const allActs: typeof acts = { ...wordActs, ...acts };
-const recent = new Map<string, number>();
-let previous = '';
-export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick | null {
+// One wait is one seeded, themed run of takes; the same seed in the same window replays it.
+// `recent` holds the openers of the last waits, so that this one starts differently.
+export function startStick(body: HTMLElement, seed: number, only = '', muse = 'round', recent?: string[]): Stick | null {
   const host = body.parentElement;
   if (!host) return null;
   const canvas = document.createElement('canvas');
@@ -1008,11 +1008,13 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
   const w: World = {
     w: 0, h: 0, plats: [], floor: 0, home: { x1: 0, x2: 0, y: 0 },
     letters: emptyLetters(), figs: [], balls: [], draw: [], t: 0,
+    random: rng(seed + 1),                       // set again below, once the seed is settled
   };
   let ink = '', accent = '', raf = 0, last = 0, measured = 0;
   let rows: TextRow[] | undefined;
   let dead = false, exitTimer: number | undefined;
   let exit: { at: number; moves: Exit[] } | null = null;
+  let leaving = false;
 
   const measure = () => {
     if (exit) return;
@@ -1052,43 +1054,66 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
   measure();
   if (w.w < 40 || w.h < 42) return null;
   const [forced, forcedIndex] = only.split(':');
-  const scripts = Object.entries(ROUTINES).flatMap(([name, make]) => {
-    const script = make(w);
-    return script ? [{ name, script }] : [];
-  });
+  const own = (key: string) => Object.prototype.hasOwnProperty.call(allActs, key) ? allActs[key] : undefined;
   const actRoom = (key: string) => {
-    const act = Object.prototype.hasOwnProperty.call(allActs, key) ? allActs[key] : undefined;
+    const act = own(key);
     if (!act) return undefined;
     if (key === 'peek') return rows ? {left:0, top:0, width:w.w, height:w.h} : undefined;
     if (key === 'gym' && w.plats.length < 3) return undefined;
     return roomFor(w.w, w.h, w.plats, act.minWidth, act.minHeight);
   };
-  const choices = (key: string) => Array.from({length:allActs[key]?.variants ?? 3}, (_,i) => i)
-    .filter(i => key === forced || !previewVariants[key]?.includes(i));
-  const available = [...scripts.map(s => s.name), ...Object.keys(allActs).filter(key => choices(key).length && actRoom(key))];
-  const pool = available.filter(key => key !== previous);
-  const name = available.includes(forced) ? forced : pool[Math.floor(Math.random()*pool.length)] ?? available[0];
-  if (!name) return null;
-  const options = choices(name);
-  const variant = name === forced && options.includes(Number(forcedIndex)) ? Number(forcedIndex) :
-    options[variantFor(options.length, options.indexOf(recent.get(name) ?? -1))];
-  recent.set(name, variant);
-  previous = name;
-  let script = scripts.find(s => s.name === name)?.script;
-  const act = Object.prototype.hasOwnProperty.call(allActs, name) ? allActs[name] : undefined;
-  let room = actRoom(name) ?? {left:0, top:0, width:w.w, height:w.h};
-  const scrollMode = act?.scroll ?? (['tag','swords','judo','barrels'].includes(name) ? 'pair' :
-    ['bike','parkour','swinging'].includes(name) ? 'ride' : 'chase');
-  canvas.dataset.routine = name;
-  canvas.dataset.variant = String(variant);
+  const fits = (key: string) => own(key) ? !!actRoom(key) : !!ROUTINES[key]?.(w);
+  const takesFor = (key: string) => takeList(key, allActs[key]?.variants ?? 3,
+    key === forced ? [] : previewVariants[key], durations[key]);
+  const available = [...Object.keys(ROUTINES), ...Object.keys(allActs)].filter(fits);
+  let takes = (available.includes(forced) ? [forced] : available).flatMap(takesFor);
+  const chosen = takes.filter(t => t.name === forced && String(t.variant) === forcedIndex);
+  if (chosen.length) takes = chosen;
+  if (!takes.length) return null;
+  // Step past a seed that would open like a recent wait. The seed kept is the one that replays this wait.
+  for (let i = 0; recent && i < 50 && recent.includes(story(seed, takes).next(fits)?.name ?? ''); i++) seed++;
+  w.random = rng(seed + 1);                      // apart from the director's stream
+  const tale = story(seed, takes);
+  let name = '', variant = 0, seconds = 0, count = 0;
+  const next = () => tale.next(fits);
+  let script: Script | undefined;
+  let act: ReturnType<typeof own>;
+  let room = {left:0, top:0, width:w.w, height:w.h};
+  let scrollMode = 'chase';
+  let slackExit: 'up' | 'side' | 'bow' = 'up';
   muse = Object.prototype.hasOwnProperty.call(muses, muse) ? muse : 'round';
   canvas.dataset.muse = muse;
-  host.appendChild(canvas);
+  canvas.dataset.seed = String(seed);
   let scrollAt = -Infinity, scrollBy = 0, scrollTop = body.scrollTop;
   let visible = true;
   let press: {x:number; y:number; at:number; id:number} | undefined;
   let fallen = false;
-  const slackExit = (['up','side','bow'] as const)[Math.floor(Math.random()*3)];
+  const begin = (beat: Beat) => {
+    ({ name, variant, seconds } = beat);
+    script?.return(undefined);
+    w.figs.length = w.balls.length = w.draw.length = 0;
+    w.t = 0;
+    act = own(name);
+    script = act ? undefined : ROUTINES[name](w) ?? undefined;
+    room = actRoom(name) ?? {left:0, top:0, width:w.w, height:w.h};
+    scrollMode = act?.scroll ?? (['tag','swords','judo','barrels'].includes(name) ? 'pair' :
+      ['bike','parkour','swinging'].includes(name) ? 'ride' : 'chase');
+    slackExit = (['up','side','bow'] as const)[Math.floor(w.random()*3)];
+    scrollAt = -Infinity;
+    fallen = false;
+    delete canvas.dataset.exit;
+    delete canvas.dataset.scroll;
+    canvas.dataset.routine = name;
+    canvas.dataset.variant = String(variant);
+    canvas.dataset.beat = String(++count);
+  };
+  const head = playhead(performance.now(), next);
+  const first = head.tick(performance.now());
+  if (!first) return null;
+  begin(first);
+  recent?.push(name);
+  recent?.splice(0, recent.length - 2);
+  host.appendChild(canvas);
   const stage = (): ActFrame => ({
     c, width:room.width, height:room.height, t:w.t, variant, ink, accent, skin:museColor(muse), rows,
     ledges:w.plats.map(p => ({ x1:p.x1-room.left,x2:p.x2-room.left,y:p.y-room.top })),
@@ -1116,6 +1141,13 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
     scrollBy = clamp(dy,-85,85);
     canvas.dataset.scroll = scrollMode;
   };
+  const wayOff = (at: number) => {
+    const kind = act?.exit ?? (['wire','fall','run'] as const)[variant];
+    canvas.dataset.exit=kind;
+    const first=kind==='fall'?1:kind==='run'?2:0;
+    exit = { at, moves:w.figs.map((f,i)=>exitFor(w,f,(first+i)%3)) };
+  };
+  const cut = (at: number) => { head.cut(at); wayOff(at); };
   const down = (e: PointerEvent) => {
     const rect=canvas.getBoundingClientRect();
     if (w.figs.some(f=>Math.hypot(e.clientX-rect.left-f.x,e.clientY-rect.top-f.y+17)<25)) {
@@ -1130,8 +1162,14 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
   };
   const frame = (now: number) => {
     if (dead || document.hidden || !visible) return;
-    const progress = exit ? (now - exit.at) / EXIT_MS : 0;
-    if (progress >= 1) return stop();
+    if (exit && now - exit.at >= EXIT_MS) {
+      exit = null;
+      w.figs.length = 0;
+      measure();
+    }
+    const beat = head.tick(now);
+    if (head.phase === 'gone') return stop();
+    if (beat) begin(beat);
     const dt = clamp((now - (last || now)) / 1000, 0, 0.04);
     last = now;
     const rejoin = (now-scrollAt)/540;
@@ -1142,12 +1180,13 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
     c.globalAlpha = .97;
     if (!exit && (now-measured > 1000 || scrollAt > measured)) {
       measure();
-      if (act) {
-        const next = actRoom(name);
-        if (!next) leave();
-        else room = next;
+      if (act && head.phase === 'play') {
+        const fit = actRoom(name);
+        if (!fit) cut(now);
+        else room = fit;
       }
     }
+    const progress = exit ? Math.max(0, now - exit.at) / EXIT_MS : 0;
     if (exit && name==='slackline') {
       c.save(); c.translate(room.left,room.top);
       w.figs.length=0;
@@ -1155,45 +1194,59 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
       c.restore();
     } else if (exit) {
       for (const move of exit.moves) move(progress);
+    } else if (head.phase !== 'play') {
+      // Nothing fits just now; the playhead keeps asking.
     } else if (rejoin < 1) {
-      if (scrollMode==='drop' && rejoin>.28) { leave(); return; }
-      w.figs.forEach((f,i) => {
-        const k=clamp((rejoin-(scrollMode==='pair'?i*.13:0))*1.4,0,1);
-        const bounce=Math.sin(k*Math.PI);
-        drawFig(c,{...f,y:clamp(f.y-bounce*scrollBy,36,w.h-4),
-          rot:f.rot+bounce*(scrollMode==='ride'?.28:-.4),
-          pose:pose({...armsUp,expression:'shock',hipL:bounce,hipR:-bounce})},f.color??accent,muse);
-      });
-      if (scrollMode==='chase') w.t=0;
+      if (scrollMode==='drop' && rejoin>.28) cut(now);       // off it goes; the next take follows
+      else {
+        w.figs.forEach((f,i) => {
+          const k=clamp((rejoin-(scrollMode==='pair'?i*.13:0))*1.4,0,1);
+          const bounce=Math.sin(k*Math.PI);
+          drawFig(c,{...f,y:clamp(f.y-bounce*scrollBy,36,w.h-4),
+            rot:f.rot+bounce*(scrollMode==='ride'?.28:-.4),
+            pose:pose({...armsUp,expression:'shock',hipL:bounce,hipR:-bounce})},f.color??accent,muse);
+        });
+        if (scrollMode==='chase') w.t=0;
+      }
     } else if (act) {
-      if (w.t >= (durations[name] ?? 6)) { if (durations[name]) stop(); else leave(); return; }
-      w.figs.length=0;
-      c.save(); c.translate(room.left,room.top);
-      c.beginPath();
-      c.rect(0,0,room.width,room.height);
-      c.clip();
-      act.draw(stage());
-      c.restore();
+      if (w.t >= seconds) cut(now);
+      else {
+        w.figs.length=0;
+        c.save(); c.translate(room.left,room.top);
+        c.beginPath();
+        c.rect(0,0,room.width,room.height);
+        c.clip();
+        act.draw(stage());
+        c.restore();
+      }
     } else if (script) {
       if (w.figs.some(f=>f.y>w.h+14)) {
         script.return(undefined);
         w.figs.length=w.balls.length=w.draw.length=0;
         script=ROUTINES[name](w) ?? undefined;
       }
-      if (!script || script.next(dt * [1,.87,1.14][variant]).done) { leave(); return; }
-      step(w,dt);
-      for (const draw of w.draw) draw(c);
-      for (const ball of w.balls) drawProp(c,ball,accent,w.t);
+      if (w.t >= seconds || !script || script.next(dt * [1,.87,1.14][variant]).done) cut(now);
+      else {
+        step(w,dt);
+        for (const draw of w.draw) draw(c);
+        for (const ball of w.balls) drawProp(c,ball,accent,w.t);
+      }
     }
     if ((exit && name!=='slackline') || (!exit && !act && rejoin>=1)) {
       for (const f of w.figs) drawFig(c,f,f.color ?? (f.hue ? '#ea7055' : accent),muse);
+    }
+    // The small waiting phrase stays readable: whatever was drawn across it is wiped.
+    const phrase = body.querySelector('.wait-line')?.getBoundingClientRect();
+    if (phrase) {
+      const box = body.getBoundingClientRect();
+      c.clearRect(phrase.left-box.left-2, phrase.top-box.top-1, phrase.width+4, phrase.height+2);
     }
     raf=requestAnimationFrame(frame);
   };
   const visibility = () => {
     cancelAnimationFrame(raf);
     if (dead) return;
-    if (!visible || document.hidden) { if (exit) stop(); return; }
+    if (!visible || document.hidden) { if (leaving) stop(); return; }
     last=0; raf=requestAnimationFrame(frame);
   };
   const onScreen=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting; visibility();});
@@ -1211,12 +1264,12 @@ export function startStick(body: HTMLElement, only = '', muse = 'round'): Stick 
     canvas.remove();
   };
   const leave = () => {
-    if (exit || dead) return;
+    if (leaving || dead) return;
+    leaving = true;
     if (!visible || document.hidden || !w.figs.length) return stop();
-    const kind = act?.exit ?? (['wire','fall','run'] as const)[variant];
-    canvas.dataset.exit=kind;
-    const first=kind==='fall'?1:kind==='run'?2:0;
-    exit = { at:performance.now(), moves:w.figs.map((f,i)=>exitFor(w,f,(first+i)%3)) };
+    const now = performance.now();
+    if (!exit) wayOff(now);                      // one already playing keeps its own end
+    head.leave(now);
     exitTimer=window.setTimeout(stop,EXIT_MS);
     cancelAnimationFrame(raf); raf=requestAnimationFrame(frame);
   };

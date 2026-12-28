@@ -31,7 +31,7 @@ export function PlanPanel() {
     const nodes = [...(withEdits(surface, rec.edits).nodes || [])].sort(
       (a: any, b: any) => (order.get(a.id) ?? 999) - (order.get(b.id) ?? 999)
     );
-    const md = toMarkdown(title, toSteps({ nodes, edges: (withEdits(surface, {}, rec.words).edges || []).map((x: any) => ({ ...x, data: { ...x.data, ...(rec.contracts[x.data?.id] ?? {}) } })), pins: rec.pins, fields: rec.fields, checks: rec.checks }), { simple, papers: KIT_PATH.filter((k) => papersOf(rec)[k.paper]).map((k) => k.file) });
+    const md = toMarkdown(title, toSteps({ nodes, edges: (withEdits(surface, {}, rec.words).edges || []).map((x: any) => ({ ...x, data: { ...x.data, ...(rec.contracts[x.data?.id] ?? {}) } })), pins: rec.pins, fields: rec.fields, checks: rec.checks }), { projectType: papersOf(rec).project_type, simple, papers: KIT_PATH.filter((k) => papersOf(rec)[k.paper]).map((k) => k.file) });
     // step names and write-ups come from the person or their AI; any HTML in them is shown as plain words, never run
     // ...and a backslash the person typed is shown as a backslash, so the written plan reads the same as the chart
     const safe = md.replace(/\\/g, '\\\\').replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -79,8 +79,8 @@ export function PlanPanel() {
     <div className="plan-wrap" ref={wrap}>
       <div className="plan-tools">
         <button data-testid="plan-simple" aria-pressed={simple} title="The short version shows just the steps and what each one does. The full version adds the rules for every handoff." onClick={() => { const v = !simple; setSimple(v); try { localStorage.setItem('tyroflow.plan.simple', v ? '1' : '0'); } catch {} }}><AlignLeft size={14} strokeWidth={1.5} />{simple ? 'Short version' : 'Full version'}</button>
-        <button data-testid="plan-copy" onClick={copy}><Copy size={14} strokeWidth={1.5} />{copied ? 'Copied' : 'Copy the plan'}</button>
-        {<button data-testid="plan-save" onClick={save}><Download size={14} strokeWidth={1.5} />Save as a file</button>}
+        <button data-testid="plan-copy" onClick={copy} title="Copy the plan" aria-label="Copy the plan"><Copy size={14} strokeWidth={1.5} />{copied ? 'Copied' : 'Copy'}</button>
+        {<button data-testid="plan-save" onClick={save} title="Save as a file" aria-label="Save as a file"><Download size={14} strokeWidth={1.5} />Save</button>}
       </div>
       {kit.length > 0 && <div className="plan-papers" role="group" aria-label="Which document to read">
         <button data-testid="paper-plan" aria-pressed={!cur} onClick={() => setPaper('')}>The plan</button>

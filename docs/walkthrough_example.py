@@ -220,6 +220,12 @@ def chat_reply(message: str, step: int) -> str:
     if not 1 <= step <= len(TURNS):
         return "The bakery plan is ready to read."
 
+    if step == 3 and message != "Yes.":
+        return (
+            "Customers reserve bread for Saturday, and staff pack from a list. "
+            "Is that right?"
+        )
+
     ops: list[dict[str, object]] = []
     if step == 8:
         ops = plan_ops()

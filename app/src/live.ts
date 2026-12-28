@@ -16,7 +16,24 @@ let openId: string | null = null;
 const openSubs = new Set<() => void>();
 export const setOpen = (id: string | null) => { openId = id; openSubs.forEach((f) => f()); };
 export const useOpen = () => useSyncExternalStore((f) => { openSubs.add(f); return () => openSubs.delete(f); }, () => openId);
-export const isPhone = () => typeof window !== 'undefined' && window.innerWidth < 700;
+// A phone is a phone whichever way it is held and whether or not its keyboard is open, so a touch device goes by its screen, not its window.
+// The styles follow the same answer through two marks on the page: is-phone (one page at a time) and is-touch (room for a finger).
+export const hasTouch = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+export const isPhone = () => typeof window !== 'undefined' && (window.innerWidth < 700 || (hasTouch() && Math.min(window.screen.width, window.screen.height) < 600));
+export const isTouch = () => hasTouch() || isPhone();
+const mark = () => { const c = document.documentElement.classList; c.toggle('is-phone', isPhone()); c.toggle('is-touch', isTouch()); };
+// A phone's keyboard can cover the page without making it smaller, so the app is told how much of the screen can really be seen.
+// what is being typed in is brought into what can be seen; the page itself stays put (body), because it already follows the window
+const keep = () => setTimeout(() => { const e = document.activeElement as HTMLElement | null, h = document.documentElement; if (!e?.matches('input, textarea') || !h.style.getPropertyValue('--seen') || h.classList.contains('is-tight')) return; e.scrollIntoView({ block: 'nearest' }); document.body.scrollTop = 0; }, 60);
+const seen = () => { const v = window.visualViewport, s = document.documentElement.style, was = s.getPropertyValue('--seen'); const zoomed = !!v && v.scale > 1.01;   // looking closer changes nothing, but the keyboard can go away meanwhile
+  if (!v || !isTouch() || Math.max(window.innerHeight, document.documentElement.clientHeight) - v.height * v.scale < 80) { s.removeProperty('--seen'); s.removeProperty('--seen-top'); } else if (!zoomed) { s.setProperty('--seen', `${Math.max(48, Math.round(v.height))}px`); s.setProperty('--seen-top', `${Math.round(v.offsetTop)}px`); }
+  // held sideways, an iPhone's keyboard leaves about 70 px, and with several tabs open Safari even reports less than nothing: then only the box being typed in is shown (is-tight in the styles), one line high at least
+  document.documentElement.classList.toggle('is-tight', parseFloat(s.getPropertyValue('--seen')) < 150); document.documentElement.classList.toggle('is-typing', !!s.getPropertyValue('--seen')); if (s.getPropertyValue('--seen') !== was) keep(); };
+if (typeof document !== 'undefined') {
+  const look = () => { mark(); seen(); }; look(); window.addEventListener('resize', look); document.addEventListener('focusin', keep);
+  window.matchMedia?.('(pointer: coarse)').addEventListener?.('change', () => window.dispatchEvent(new Event('resize')));
+  ['resize', 'scroll'].forEach((e) => window.visualViewport?.addEventListener(e, () => { seen(); window.dispatchEvent(new Event('tyroflow:seen')); }));
+}
 
 // Ask the frame to show a panel (used when you highlight words in the plan and want to talk about them).
 const showSubs = new Set<(id: string) => void>();
@@ -89,11 +106,18 @@ export const useKeepInView = (open: boolean, testid: string, pan: (dy: number) =
   if (!open || isPhone()) return;
   const t = setTimeout(() => {
     const el = document.querySelector<HTMLElement>(`[data-testid="${CSS.escape(testid)}"]`); if (!el) return;
-    const r = el.getBoundingClientRect();
+    let r = el.getBoundingClientRect();
     // the buttons in the corner of the chart sit on top of cards, so a card under them is lifted clear
     const bar = (el.closest('[data-testid="chart"]') || document).querySelector('.corner')?.getBoundingClientRect();
-    const floor = bar && r.right > bar.left && r.left < bar.right ? bar.top - 12 : window.innerHeight - 16;
-    const over = Math.min(r.bottom - floor, r.top - 64);
+    const room = el.closest('[data-testid="chart"]')?.querySelector('.chart-surface')?.getBoundingClientRect(), end = room?.bottom ?? window.innerHeight, start = Math.max(64, (room?.top ?? 0) + 2);
+    const floor = Math.min(end, bar && r.right > bar.left && r.left < bar.right ? bar.top - 12 : window.innerHeight - 16);
+    // a card taller than the room above the tool bar scrolls inside itself
+    if (isTouch() && r.height > floor - start) {
+      // the card is drawn larger when the person has chosen larger text, so the room is counted in the card's own size
+      const own = r.height / el.offsetHeight || 1; Object.assign(el.style, { boxSizing: 'border-box', maxHeight: `${Math.floor((floor - start) / own)}px`, overflowY: 'auto' });
+      r = el.getBoundingClientRect(); if (r.height > floor - start + 1) { el.style.maxHeight = `${Math.floor(parseFloat(el.style.maxHeight) * (floor - start) / r.height)}px`; r = el.getBoundingClientRect(); }
+    }
+    const over = Math.min(r.bottom - floor, r.top - start);
     if (over > 4) pan(over);
   }, 60);
   return () => clearTimeout(t);

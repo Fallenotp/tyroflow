@@ -193,7 +193,7 @@ Whatever you change on one device shows up on the others within a few seconds.
 When the plan reads right:
 
 1. Open **Plan**.
-2. Check the list at the bottom, **Before handing this to an agent**. It tells you if a step is not connected or a handoff has no "good enough" check yet.
+2. If you plan with the guide on the left, let the AI finish the last steps. Before it calls the plan ready, it checks that every step is connected, that no loose ideas are left, and that every handoff has a "good enough" check.
 3. Tap **Copy the plan** or **Save as a file**.
 4. Give that to your coding agent and tell it to follow the plan step by step.
 

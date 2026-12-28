@@ -4,9 +4,10 @@ import { Grow } from './grow';
 import { useEffect, useState } from 'react';
 import { Sparkles, Pencil, FileText, ArrowRight, Layers, X, Trash2 } from 'lucide-react';
 import { log, useRecord, withEdits } from './record';
-import { kindName } from './kinds';
+import { KINDS, kindName } from './kinds';
 import { useSurface, setOpen, showPanel, askChat, usePageView, setPageView, closeStep , askAI, removeStepsNow } from './live';
 import { Speak, Dictate } from './speak';
+import { FlipPanel } from './flip-panel';
 
 function FreePage({ id }: { id: string }) {
   const rec = useRecord();
@@ -20,7 +21,7 @@ function FreePage({ id }: { id: string }) {
   );
 }
 
-export function DetailsPanel({ id }: { id: string }) {
+function DetailsFront({ id }: { id: string }) {
   const rec = useRecord();
   const surface = withEdits(useSurface(), rec.edits, rec.words);
   const page = usePageView();
@@ -67,7 +68,7 @@ export function DetailsPanel({ id }: { id: string }) {
           <span className="details-tools"><Speak text={spoken} label={`all the details of ${d.label}`} />
             <button className="speak" data-testid="details-close" aria-label="Close this step and go back to how the screen was" title="Close" onClick={() => closeStep()}><X size={16} strokeWidth={1.5} /></button></span>
         </header>
-        <p className="kind-line" data-testid="details-kind"><i className={`k-box kind-${d.kind || 'external'}`} />{kindName(d.kind)}{d.lane ? <> · in the area <strong>{d.lane}</strong></> : ' · in no area yet'}</p>
+        <p className="kind-line" data-testid="details-kind"><i className={`k-box kind-${d.kind || 'external'}`} /><span>{d.lane ? <>Part of <strong>{d.lane}</strong>. </> : 'Not part of an area yet. '}{kindName(d.kind)}: {(KINDS.find((k) => k.id === d.kind) || KINDS[KINDS.length - 1]).plain}.</span></p>
         <p className="lead">{d.explanation || 'Nothing written about this step yet.'}</p>
         {d.how && <><h2>How it works</h2><p>{d.how}</p></>}
         {d.watch && <><h2>Watch out for</h2><p>{d.watch}</p></>}
@@ -102,7 +103,7 @@ export function DetailsPanel({ id }: { id: string }) {
           ))}
         </ul>
         <form className="check-add" onSubmit={(e) => { e.preventDefault(); const i = (e.currentTarget.elements.namedItem('c') as HTMLInputElement); const v = i.value.trim(); if (v) { log('check.add', { box: nid, id: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, text: v }); i.value = ''; } }}>
-          <input name="c" data-testid="check-input" placeholder="Add something that has to be done, then Enter" aria-label="Add to the checklist" />
+          <input name="c" data-testid="check-input" placeholder="Something to do, then Enter" aria-label="Add to the checklist" />
         </form>
         <h2 className="with-mic">In detail <Dictate testid="detail-mic" label="the details of this step" onText={(t) => log('box.edit', { box: nid, fields: { detail: (detail ? detail.replace(/\s+$/, '') + ' ' : '') + t } })} /></h2>
         <Grow key={nid + ':' + detail} className="detail-text" testid="detail-text" defaultValue={detail}
@@ -123,3 +124,5 @@ export function DetailsPanel({ id }: { id: string }) {
     </div>
   );
 }
+
+export const DetailsPanel = ({ id }: { id: string }) => <FlipPanel panel={id} front={<DetailsFront id={id} />} />;

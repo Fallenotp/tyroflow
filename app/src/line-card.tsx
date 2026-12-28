@@ -1,7 +1,7 @@
 // The words on a line, and the handoff card that opens when you step into it.
-import { ownTouch } from './box';
+import { ownTouch, useZoom } from './box';
 import { createPortal } from 'react-dom';
-import { usePlaygroundTools, useClientContext } from '@flowgram.ai/free-layout-editor';
+import { useClientContext } from '@flowgram.ai/free-layout-editor';
 import type { LineRenderProps } from '@flowgram.ai/free-lines-plugin';
 import { X, Trash2, Sparkles, Pencil } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -16,7 +16,7 @@ const quiet = { onMouseDown: (e: any) => e.stopPropagation(), onKeyDown: (e: any
 export function LineLabel({ line }: LineRenderProps) {
   const d = line.lineData;
   const rec = useRecord();
-  const { zoom } = usePlaygroundTools();
+  const zoom = useZoom();
   const openId = useOpen();
   const surface = useSurface();
   const cctx = useClientContext();

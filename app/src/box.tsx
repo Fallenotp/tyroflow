@@ -1,8 +1,8 @@
 // One box on the chart, in Archify's look, with a drop-down that opens inside it.
 import { Grow } from './grow';
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { useNodeRender, usePlaygroundTools, useClientContext, TransformData, WorkflowNodeEntity } from '@flowgram.ai/free-layout-editor';
+import { useNodeRender, useClientContext, TransformData, WorkflowNodeEntity } from '@flowgram.ai/free-layout-editor';
 import {
   User, Clock, Flag, Play, Hourglass, GitBranch, CircleCheck, CircleX, CircleStop, Calendar, Briefcase,
   Moon, Monitor, Server, Database, Cloud, Shield, Share2, ExternalLink, Circle, ChevronDown, CircleHelp, Check, X, Trash2, Layers, Pencil, Sparkles, ArrowRight, ArrowLeft,
@@ -21,6 +21,8 @@ const ICONS: Record<string, any> = {
   external: ExternalLink, neutral: Circle,
 };
 const quiet = { onMouseDown: (e: any) => e.stopPropagation(), onKeyDown: (e: any) => e.stopPropagation() };
+// The chart library's own zoom hook starts at 1 and only hears later changes, so a card on a box or line drawn after the last zoom opened too small.
+export const useZoom = () => { const { playground } = useClientContext(); return useSyncExternalStore((f) => { const d = playground.onZoom(f); return () => d.dispose(); }, () => playground.config.zoom); };
 // a finger moving inside a card belongs to the card: the chart underneath never sees it, so it cannot slide
 export const ownTouch = (el: HTMLElement | null) => {
   if (!el || (el as any).__own) return; (el as any).__own = true;
@@ -38,7 +40,7 @@ export function Box({ data }: { data: any }) {
   const { node, startDrag } = useNodeRender();
   const touch = useRef({ x: 0, y: 0, t: 0, end: 0 });
   const rec = useRecord();
-  const { zoom } = usePlaygroundTools();
+  const zoom = useZoom();
   const openId = useOpen();
   const [pin, setPin] = useState('');
   const el = useRef<HTMLDivElement>(null);
@@ -93,10 +95,14 @@ export function Box({ data }: { data: any }) {
       edge: ReturnType<typeof flickEdge>;
       moved: boolean;
       mouse: boolean;
+      button: Element | null;
       nodes: { n: typeof node; p: { x: number; y: number } }[];
     } | null = null;
     const mode = () => (document.querySelector('[data-testid="chart"]')?.getAttribute('data-mode') === 'narrow');
-    const stop = (e: TouchEvent) => { if (e.touches.length === 1 && !(e.target as HTMLElement).closest('button, input')) e.stopPropagation(); };
+    // The step's own buttons reach far past their picture for a finger. A finger that moves there moves the step; one that does not presses the button.
+    const ownButton = (t: EventTarget | null) => { const b = t instanceof Element ? t.closest('button') : null; return b?.parentElement === box ? b : null; };
+    const elsewhere = (t: EventTarget | null) => t instanceof Element && !!t.closest('button, input') && !ownButton(t);
+    const stop = (e: TouchEvent) => { if (e.touches.length === 1 && !elsewhere(e.target)) e.stopPropagation(); };
     // On a tablet the browser's own drag-and-drop would grab the box and cancel the finger drag, so it is switched off for fingers and the pen.
     const wrap = box.closest('[draggable]');
     const clear = () => {
@@ -117,7 +123,8 @@ export function Box({ data }: { data: any }) {
       // A mouse or trackpad on a device that also has a touch screen (an iPad with a trackpad): the chart library's own
       // mouse drag does nothing there, so the pointer is handled here like a finger, for dragging only.
       const mouse = e.pointerType === 'mouse'; const padMouse = mouse && (navigator.maxTouchPoints || 0) > 0;
-      if (!e.isPrimary || e.button !== 0 || (e.target instanceof Element && e.target.closest('button, input'))) return;
+      const button = ownButton(e.target);
+      if (!e.isPrimary || e.button !== 0 || elsewhere(e.target) || (mouse && button)) return;
       const sel = cctx.selection.selection;
       const group = sel.length > 1 && sel.some((n) => n.id === id)
         ? sel.filter((n): n is WorkflowNodeEntity => n instanceof WorkflowNodeEntity) : [node];
@@ -129,10 +136,10 @@ export function Box({ data }: { data: any }) {
         const { x, y } = n.getData(TransformData).position;
         return { n, p: { x, y } };
       });
-      s = { id: e.pointerId, stroke: new FlickStroke(e), edge, moved: false, mouse, nodes };
-      try { box.setPointerCapture(e.pointerId); } catch {}
+      s = { id: e.pointerId, stroke: new FlickStroke(e), edge, moved: false, mouse, button, nodes };
+      try { (button ?? box).setPointerCapture(e.pointerId); } catch {}   // to the button, or a tap on it would be lost
       document.addEventListener('pointerdown', interrupt, true);
-      if (!mouse) press.current = setTimeout(() => { if (s && !s.moved) { clear(); edit(); } }, 550);
+      if (!mouse && !button) press.current = setTimeout(() => { if (s && !s.moved) { clear(); edit(); } }, 550);
     };
     const dragBy = (drag: NonNullable<typeof s>, dx: number, dy: number) => {
       const z = cctx.playground.config.config.zoom || 1;
@@ -163,11 +170,18 @@ export function Box({ data }: { data: any }) {
           const moves = was.nodes.map(({ n }) => { const p = n.getData(TransformData).position; return { id: n.id, x: Math.round(p.x), y: Math.round(p.y) }; });
           log('chart.op', { op: { op: 'move', moves, narrow } });
         }
+        // the click that follows a finger's or the pen's drag from a button must not press it; a new touch or a key still does
+        if (was.button) {
+          const b = was.button;
+          const eat = (c: MouseEvent) => { if (c.detail > 0 && c.target instanceof Node && b.contains(c.target)) { c.stopPropagation(); c.preventDefault(); off(); } };
+          const off = () => { window.removeEventListener('click', eat, true); window.removeEventListener('pointerdown', off, true); };
+          window.addEventListener('click', eat, true); window.addEventListener('pointerdown', off, true); setTimeout(off, 350);
+        }
         // the click that follows a mouse drag must not also open or point at the box
         if (was.mouse) { const eat = (c: Event) => { c.stopPropagation(); c.preventDefault(); }; window.addEventListener('click', eat, { capture: true, once: true }); setTimeout(() => window.removeEventListener('click', eat, { capture: true } as any), 80); }
         return;
       }
-      if (was.mouse) return;   // a plain mouse click is left to the ordinary click handling
+      if (was.mouse || was.button) return;   // a plain mouse click is left to the ordinary click handling
       const now = Date.now();
       if ((cctx.selection.selection as any[]).length > 1) cctx.selection.selection = [node] as any;   // a tap on one box lets go of a picked group
       if (now - lastTap.current < 380) { lastTap.current = 0; edit(); return; }

@@ -7,7 +7,7 @@ import { log, useRecord, currentEvents, currentState, stateBefore, startsFromSam
 import { chartAt, changes, type Mini } from './chart-at';
 import { useMemo } from 'react';
 import { api } from './claude-runtime';
-import { askChat, showPanel, onStepFocus, stepIntoView, onPanelCmd, setOnScreen } from './live';
+import { askChat, showPanel, onStepFocus, stepIntoView, onPanelCmd, setOnScreen, isPhone } from './live';
 import { Copy, RotateCcw, FolderOpen, ClipboardPaste, Folder, ChevronUp } from 'lucide-react';
 import { fitChart } from './live';
 import { toBlob } from 'html-to-image';
@@ -30,9 +30,9 @@ const LABELS: Record<PanelId, string> = {
 const MIN_PX = 260; // a panel can't be squeezed smaller than this; drag past it and it closes
 
 function usePhone() {
-  const [phone, setPhone] = useState(() => window.innerWidth < 700);
+  const [phone, setPhone] = useState(isPhone);
   useEffect(() => {
-    const f = () => setPhone(window.innerWidth < 700);
+    const f = () => setPhone(isPhone());
     window.addEventListener('resize', f);
     return () => window.removeEventListener('resize', f);
   }, []);
@@ -413,6 +413,8 @@ export function Shell({ panels, talk }: { panels: Record<PanelId, ReactNode>; ta
           <Download size={14} strokeWidth={1.5} style={{ verticalAlign: '-2px', marginRight: 6 }} />Install as app
         </button>
       )}
+      {/* with the chat closed, the voice button stays on screen, in this bar so it never covers a page */}
+      <span className="talk-slot">{!(phone ? phoneTab === 'chat' : open.chat) && talk}</span>
       <button
         data-testid="btn-theme"
         className="icon"
@@ -437,7 +439,6 @@ export function Shell({ panels, talk }: { panels: Record<PanelId, ReactNode>; ta
           ))}
         </div>
         {bar}
-        {phoneTab !== 'chat' && talk}
       </div>
     );
   }
@@ -471,8 +472,6 @@ export function Shell({ panels, talk }: { panels: Record<PanelId, ReactNode>; ta
           return els;
         })}
       </Group>
-      {/* with the chat closed, the voice button stays on screen */}
-      {!(phone ? phoneTab === 'chat' : open.chat) && talk}
     </div>
   );
 }

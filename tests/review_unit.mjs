@@ -9,7 +9,7 @@ ok(!readReview('ISSUES\n1. [serious] x | y').ok, 'issues with no verdict are not
 ok(!readReview('VERDICT\naccept').ok, 'a verdict with neither issues nor "none" is not a review');
 ok(!readReview('').ok, 'nothing is not a review');
 r = readReview('ISSUES\n' + Array.from({ length: 12 }, (_, i) => `${i + 1}. [small] thing ${i} | fix`).join('\n') + '\nVERDICT\nrevise'); ok(r.issues.length === 8, 'at most eight issues are kept');
-ok(reviewKindsAt(11).join() === 'second' && reviewKindsAt(18).join() === 'final', 'the two review steps always get an outside review');
+ok(reviewKindsAt(11).join() === 'second' && reviewKindsAt(18).join() === 'final,vague' && reviewKindsAt(18, { no_vague_check: true }).join() === 'final', 'the two review steps always get an outside review, and the last one a second look at unclear words unless it is switched off');
 ok(reviewKindsAt(9).length === 0 && reviewKindsAt(9, { specialists: true }).join() === 'specialists' && reviewKindsAt(16, { attack: true }).join() === 'attack', 'the two optional reviews run only when switched on');
 ok(reviewKindsAt(5).length === 0, 'no review at other steps');
 ok(reviewTask('1. A', 'final').includes(REVIEWS.final.standard) && reviewTask('x'.repeat(9000), 'second').includes('x'.repeat(9000)) && reviewTask('x'.repeat(200000), 'second').length < 151000, 'the task carries the standard and the whole plan, up to a far limit');

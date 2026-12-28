@@ -52,9 +52,3 @@ It starts once it has the finished work from "Build a step". When it is finished
 Every step has passed its check, so the whole thing works together.
 
 It starts once it has the checked work from "Check it". This is the last step.
-
-## Before handing this to an agent
-
-- [x] Every step is connected to another step
-- [x] No loose ideas left to work out
-- [ ] Every step has a passing grade (0 of 6 set)

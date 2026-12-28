@@ -1,7 +1,8 @@
 # A different AI for the checking: the person picks it in Settings, the app says why, and the reviewer is then that AI.
 import subprocess, time, os, json
 from playwright.sync_api import sync_playwright
-os.environ.setdefault("SEED_SWITCHES","no_kit")
+# the skills that ask, reword and re-check have their own tests in app/test; here they start switched off, like Spec Kit
+os.environ["SEED_SWITCHES"]="no_kit,no_vague,no_vague_check,no_reframe,no_sharpen"
 R=[]
 def ok(n,c): R.append(bool(c)); print(("PASS " if c else "FAIL ")+n)
 LOGF="/tmp/hmh-4338.ndjson"; BL="/tmp/tf-backend-4338.ndjson"
@@ -30,6 +31,7 @@ try:
     sel.select_option("tool:codex"); pg.wait_for_timeout(300)
     ok("the choice is remembered", pg.evaluate("localStorage.getItem('tyroflow.outsideModel')") in ("tool:codex",'"tool:codex"'))
     T("settings-close").click(); pg.wait_for_timeout(300)
+    say("take me to hard questions"); say("say my idea back"); say("yes")   # the plan stays at step 3 until the person agrees to the summary
     say("take me to second opinion", 4000)
     rv=[e for e in events() if e.get("type")=="planning.review"]
     ok("the review is done by the different AI", len(rv)==1 and rv[0]["yes"] and rv[0]["by"]=="Codex" and rv[0]["verdict"]=="revise")

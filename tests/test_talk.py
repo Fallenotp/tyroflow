@@ -21,7 +21,8 @@ try:
     T("btn-chat").click(); pg.wait_for_timeout(60); mid=T("talk-btn").bounding_box(); pg.wait_for_timeout(700)
     fl=T("talk-btn").bounding_box(); vp=pg.viewport_size
     ok("closing the chat leaves the voice button on screen", T("talk-float").count()==1 and T("chat-mic").count()==0)
-    ok("it rests at the bottom left of the page", fl["x"]<40 and fl["y"]+fl["height"]>vp["height"]-40)
+    bar=pg.locator(".shell-bar").bounding_box(); inside=lambda r,o: r["x"]>=o["x"] and r["y"]>=o["y"] and r["x"]+r["width"]<=o["x"]+o["width"] and r["y"]+r["height"]<=o["y"]+o["height"]
+    ok("it rests in the bar, where it covers no part of the page", inside(fl,bar))
     ok("it slides there from where it sat in the chat, it does not jump", abs(mid["x"]-fl["x"])>3 or abs(mid["y"]-fl["y"])>3)
     c=pg.locator(".corner").bounding_box(); ok("it does not sit on the chart's own corner controls", fl["x"]+fl["width"]<c["x"] or fl["y"]+fl["height"]<c["y"])
     hit=lambda a,b: not (a["x"]+a["width"]<=b["x"] or b["x"]+b["width"]<=a["x"] or a["y"]+a["height"]<=b["y"] or b["y"]+b["height"]<=a["y"])
@@ -43,11 +44,11 @@ try:
     ok("the spoken exchange is there in the chat", "refunds" in pg.locator(".chat").inner_text() if pg.locator(".chat").count() else "refunds" in pg.inner_text("body"))
     pg.evaluate("window.__say='typed by voice'"); T("chat-mic").click(); pg.wait_for_timeout(900)
     ok("with the chat open, speech lands in the box and is not sent", T("chat-input").input_value().strip()=="typed by voice" and "typed by voice" not in args())
-    # a phone: the button floats whenever the chat is not the page you are on
+    # a phone: the button is in the bar whenever the chat is not the page you are on
     ph=b.new_page(viewport={"width":390,"height":844}); ph.add_init_script(FAKE); ph.goto("http://127.0.0.1:4500/"); ph.wait_for_timeout(3500)
     f=ph.locator('[data-testid="talk-btn"]')
-    ok("on a phone it floats over the flowchart", f.count()==1 and f.bounding_box()["x"]<40)
-    fb=f.bounding_box(); over=[s for s in ph.locator('.steps-btn, .corner button, .shell-bar button').all() if s.is_visible() and not (fb["x"]+fb["width"]<=s.bounding_box()["x"] or s.bounding_box()["x"]+s.bounding_box()["width"]<=fb["x"] or fb["y"]+fb["height"]<=s.bounding_box()["y"] or s.bounding_box()["y"]+s.bounding_box()["height"]<=fb["y"])]
+    ok("on a phone it is in the bar beside the flowchart", f.count()==1 and inside(f.bounding_box(), ph.locator(".shell-bar").bounding_box()))
+    fb=f.bounding_box(); over=[s for s in ph.locator('.steps-btn, .corner button, .shell-bar button:not([data-testid="talk-btn"])').all() if s.is_visible() and not (fb["x"]+fb["width"]<=s.bounding_box()["x"] or s.bounding_box()["x"]+s.bounding_box()["width"]<=fb["x"] or fb["y"]+fb["height"]<=s.bounding_box()["y"] or s.bounding_box()["y"]+s.bounding_box()["height"]<=fb["y"])]
     ok("on a phone it covers no other button", not over)
     ph.screenshot(path=D+"/phone.png")
     # no microphone at all: no button

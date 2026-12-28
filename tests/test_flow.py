@@ -12,7 +12,10 @@ try:
         cx=b.new_context(viewport=vp, has_touch=touch, is_mobile=touch, color_scheme="dark"); pg=cx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)[:200])); pg.goto("http://127.0.0.1:4395/"); pg.wait_for_timeout(3300)
         T=lambda s: pg.locator(f'[data-testid="{s}"]'); bx=lambda n: T(f"box-{n}").bounding_box()
         cxs=lambda: len(set(round(bx(n)["x"]+bx(n)["width"]/2) for n in NAMES)); mode=lambda: T("chart").get_attribute("data-mode")
-        tap=(lambda s: T(s).tap()) if touch else (lambda s: T(s).click())
+        def tap(s):
+            if not touch: T(s).click()
+            elif s!="flow": T(s).tap()
+            else: T("key").tap(); pg.wait_for_timeout(300); T("key-flow").tap(); pg.wait_for_timeout(300); T("key").tap()   # on a touch screen the direction is chosen in the chart's key
         return cx,pg,T,bx,cxs,mode,tap
     # desktop
     cx,pg,T,bx,cxs,mode,tap=run("desktop",{"width":1400,"height":850})
@@ -33,7 +36,7 @@ try:
     cx.close()
     # tablet
     os.path.exists(D+"/record.ndjson") and os.remove(D+"/record.ndjson"); cx,pg,T,bx,cxs,mode,tap=run("tablet",{"width":1024,"height":768},True)
-    tap("flow"); pg.wait_for_timeout(1200); ok("tablet: a tap switches to top to bottom", cxs()==1 and all(bx(n)["y"]+bx(n)["height"]<768 for n in NAMES))
+    tap("flow"); pg.wait_for_timeout(1200); ok("tablet: a tap switches to top to bottom, with every step wide enough to read and the first one on the screen", cxs()==1 and all(bx(n)["width"]>=150 for n in NAMES) and 0<bx("Your idea")["y"]<400)
     tap("flow"); pg.wait_for_timeout(1200); ok("tablet: and back to left to right", cxs()>=4)
     cx.close()
     # phone
@@ -41,7 +44,8 @@ try:
     ok("phone: automatic means top to bottom", mode()=="narrow" and cxs()==1)
     c=T("corner") if T("corner").count() else pg.locator(".corner"); cb=c.bounding_box(); ok("phone: the corner buttons still fit the screen", cb["x"]>=0 and cb["x"]+cb["width"]<=390)
     tap("flow"); pg.wait_for_timeout(400); tap("flow"); pg.wait_for_timeout(1300)
-    ok("phone: you can choose left to right", T("flow").get_attribute("data-flow")=="across" and cxs()>=4)
+    T("key").tap(); pg.wait_for_timeout(300); said=T("key-flow").inner_text(); T("key").tap(); pg.wait_for_timeout(300)
+    ok("phone: you can choose left to right", "left to right" in said and cxs()>=4)
     ok("phone: the whole wide chart is shown on the screen", all(bx(n)["x"]>=0 and bx(n)["x"]+bx(n)["width"]<=390 for n in NAMES))
     pg.screenshot(path="s11_phone_across.png"); cx.close(); b.close()
     ok("no page errors", not errs)

@@ -6,9 +6,9 @@ export type Stage = 'Understand' | 'Find' | 'Design' | 'Plan' | 'Check';
 // name and what: shown to the person. tell: what the AI is asked to do at that step. light: left out on the short path.
 export type Step = { n: number; stage: Stage; name: string; what: string; tell: string; light?: boolean };
 export const STEPS: Step[] = [
-  { n: 1, stage: 'Understand', name: 'Say your idea', what: 'You say what you want to make, in your own words.', tell: 'Listen to the idea and say it back in one or two plain sentences. Put it on the chart as the first step. If it is already clear who it is for and what done looks like, go to step 3; if it is vague, go to step 2.' },
+  { n: 1, stage: 'Understand', name: 'Say your idea', what: 'You say what you want to make, in your own words.', tell: 'Listen to the idea and say it back in your own words, in one or two plain sentences, then ask exactly "Is that right?" and wait. Put it on the chart as the first step. Once they agree: if it is already clear who it is for and what done looks like, go to step 3; if it is vague, go to step 2.' },
   { n: 2, stage: 'Understand', name: 'Interview', what: 'The AI asks easy questions to draw the idea out.', tell: 'The idea is still vague. Ask open, easy questions, one at a time: who it is for, what problem it solves, what done looks like. Stop when you could explain the idea to a stranger.' },
-  { n: 3, stage: 'Understand', name: 'Hard questions', what: 'The AI presses on anything still fuzzy until it is clear.', tell: 'Press on what is still unclear or contradicts itself, one pointed question at a time. Name each assumption you are making and ask if it is right. Stop when nothing important is left to guess. Then say in one line what the person is really trying to achieve, under the features they asked for.' },
+  { n: 3, stage: 'Understand', name: 'Hard questions', what: 'The AI presses on anything still fuzzy until it is clear.', tell: 'Press on what is still unclear or contradicts itself, one pointed question at a time. Name each assumption you are making and ask if it is right. Stop when nothing important is left to guess. Then say the whole idea back in your own words, not theirs, in one or two plain sentences that include what they are really trying to achieve under the features they asked for. End with exactly "Is that right?" and wait for the answer.' },
   { n: 4, stage: 'Find', name: 'What you already have', what: 'Look through your own files and past work for anything usable.', tell: 'Ask what the person already has that could be used: files, past projects, accounts, tools. If a folder was given, go by what is in it. List what is usable.' },
   { n: 5, stage: 'Find', name: 'What already exists', what: 'Look for ready-made tools or projects that do this.', tell: 'Look for ready-made tools, services or open projects that already do all or part of this. Name the best few with one line each on fit. Say plainly if one of them does the whole job.' },
   { n: 6, stage: 'Find', name: 'Borrow parts', what: 'If nothing does the whole job, find the useful part of other projects.', tell: 'Only if nothing found does the whole job: for each promising project, say in one sentence what its core does, which one to three parts could be reused, and give a verdict: reuse, adapt or skip.', light: true },
@@ -40,7 +40,7 @@ export const CHECKS: Check[] = [
   { id: 'rounds', at: 16, name: 'Go round again', what: 'Improve the plan in a second pass.', tell: 'go over the plan a second time and improve the weakest part' },
   { id: 'attack', at: 16, name: 'Try to break it', what: 'A reviewer whose only job is to find holes.', tell: 'attack the plan as a reviewer whose only job is to find holes, then fix what holds up' },
 ];
-export type Planning = { hold?: string; step: number; short: boolean; offered: Record<string, 'asked' | 'yes' | 'no'>; gated: boolean; expert: Record<number, { yes: boolean; why: string }>; review?: Record<string, { yes: boolean; verdict: string; why: string; by: string }> };
+export type Planning = { agreed?: boolean; hold?: string; step: number; short: boolean; offered: Record<string, 'asked' | 'yes' | 'no'>; gated: boolean; started?: { ok: boolean; line: string }; expert: Record<number, { yes: boolean; why: string }>; review?: Record<string, { yes: boolean; verdict: string; why: string; by: string }> };
 export const startPlanning = (): Planning => ({ step: 1, short: false, offered: {}, gated: false, expert: {} });
 // the steps a plan actually goes through: the short path leaves the optional ones out
 // (a step whose extra checks you switched on is never left out)
@@ -49,6 +49,14 @@ export const pathSteps = (short: boolean, on: Record<string, boolean> = {}) => S
 export const stepAt = (n: number) => STEPS.find((s) => s.n === n) || STEPS[0];
 // the step after n on the path the person is on (the short path leaves out the optional ones)
 export const after = (n: number, short: boolean, on: Record<string, boolean> = {}) => { let m = n + 1; while (m < 19 && skipped(stepAt(m), short, on)) m++; return Math.min(19, m); };
+// The AI says the idea back and asks this. The plan stays at step 3 until the person says yes.
+const YES = /^((yes|yep|yeah|correct|exactly|right|spot on|sounds good|please|thanks|that ?(is|s) (right|correct|it)|you got it) ?)+$/;
+// what the person's message answers: true or false to "Is that right?", null if it was not asked
+export function hearAnswer(p: Planning, lastAi: string, said: string): boolean | null {
+  if (p.step !== 3 || !/is that right\?/i.test(lastAi)) return null;
+  return YES.test(said.toLowerCase().replace(/['\u2019]/g, '').replace(/[^a-z]+/g, ' ').trim());
+}
+export const heldAt = (p: Planning, to: number) => p.step <= 3 && to > 3 && !p.agreed;
 // The line or two the AI is given each turn.
 export function guide(p: Planning, on: Record<string, boolean>): string {
   const s = stepAt(p.step); const checks = CHECKS.filter((c) => c.at === s.n && on[c.id] && !REVIEWS[c.id]);
@@ -61,7 +69,8 @@ export function guide(p: Planning, on: Record<string, boolean>): string {
     ...reviewKindsAt(s.n, on).map((k) => { const r = p.review?.[`${s.n}:${k}`]; return !r ? '' : r.yes ? `The outside review "${REVIEWS[k].name}" is done (verdict: ${r.verdict}). It is in "Outside review" below.` : `The outside review "${REVIEWS[k].name}" could not be run (${r.why}). Tell the person plainly that this check has NOT been done. Do not do it yourself in its place.`; }),
     checks.length ? `Switched on for this step: ${checks.map((c) => c.tell).join('; ')}.` : '',
     s.n >= 18 ? 'Before the plan is called ready, check three things yourself and fix or ask about any that fail: every step is connected to another step; no loose ideas are left on the scratch pad; every handoff has a passing grade.' : '',
-    s.n === 19 ? '' : `When this step is done, say so in a few words and put {"op":"plan_step","to":${after(s.n, p.short, on)}} in the CHART list. Do not skip ahead unless the person asks.`,
+    s.n === 3 && !p.agreed ? 'The person has not yet said yes to your summary, so the plan stays at step 3. If they said no or changed something, take it in, say the idea back again and ask again.' : '',
+    s.n === 19 || (s.n === 3 && !p.agreed) ? '' : `When this step is done, say so in a few words and put {"op":"plan_step","to":${after(s.n, p.short, on)}} in the CHART list. Do not skip ahead unless the person asks.`,
     (s.n === 8 || s.n === 12 || s.n === 17) && free.length ? `If one extra check would clearly help this project, offer it with {"op":"offer_check","id":"one of: ${free.map((c) => c.id).join(', ')}"}; at most one per reply.` : '',
   ].filter(Boolean).join(' ');
 }

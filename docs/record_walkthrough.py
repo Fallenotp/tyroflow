@@ -60,6 +60,7 @@ def serve(port: int, output: Path, scratch: Path) -> Iterator[str]:
         "VOICE_HOME": str(scratch),
         "PUBLIC_URL": "https://bakery-demo.example.invalid",
         "UPDATE_URL": "data:application/json,{}",
+        "SEED_SWITCHES": "no_vague,no_vague_check,no_reframe,no_sharpen",
         "CLAUDE_BIN": disabled,
         "CODEX_BIN": disabled,
         "GEMINI_BIN": disabled,
@@ -322,7 +323,10 @@ class Walkthrough:
             raise ValueError("The walkthrough script has no example brief.")
         self.turn(1, brief[1])
         self.turn(2)
-        self.turn(3)
+        self.t("chat-input").fill(TURNS[2][0])
+        self.t("chat-send").click()
+        expect(self.t("msg-ai").filter(has_text="Is that right?")).to_be_visible()
+        self.turn(3, "Yes.")
         self.shot("interview")
         mic = self.t("chat-mic")
         mic.click()

@@ -3,13 +3,17 @@ import { FileText , Volume2 } from 'lucide-react';
 import { readDoc, ACCEPT, DOC_MAX, CONVERTERS, type Doc, type Converter } from './read-file';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { guide, gateAsk, CHECKS, EXPERT_AT, stepAt, kitDue, kitGuide, KIT_PATH } from './planning';
+import { guide, gateAsk, CHECKS, EXPERT_AT, stepAt, kitDue, kitGuide, KIT_PATH, heldAt } from './planning';
 import { REVIEW_SOUL, REVIEWS, reviewKindsAt, reviewTask, readReview } from './reviewer.js';
+import { vagueReviewCards, anchorIssues } from './reviewer.js';
 import { slugOf } from './field-expert.js';
+import { takeVague, vagueWalking } from './vague';
+import { takePaper, takeSharpen, skillDue, skillGuide, skillHolds, drawingHeld, sayBack, shownReframe, pickDue, pickGuide, startDue, startLine } from './idea-skills';
 import { KIT, KIT_TEMPLATES } from './speckit';
 import { SOUL, expertTask, readExpert } from './expert.js';
 import { setThemeChoice, useThemeChoice, setTextLook, useTextLook, FONTS } from './theme';
 import { Speak } from './speak';
+import { boldParts } from './bold-words.js';
 import { getEar, sayAloud, hush, primeAudio, voiceInfo, setVoice, dictationTarget, clearDictation, setMicState, onMicCmd, setChatAside, type VoiceInfo } from './voice';
 // where the voice button last sat in the chat panel, and where it last floated: it slides between the two
 let micHome: DOMRect | null = null, micAway: DOMRect | null = null;
@@ -20,13 +24,14 @@ const glide = (el: HTMLElement | null, from: DOMRect | null) => {
 };
 import { X, SlidersHorizontal, ArrowUp, Mic, Keyboard, Plus, ImagePlus, Sparkles, RefreshCw, Link2, Undo2, Pencil } from 'lucide-react';
 import { cap, api, localPreferences, signIn, storeKey } from './claude-runtime';
-import { onAsk, takeAsk, showPanel, setPageView, onGate, setExpertBusy, panelCmd, whatIsOnScreen, type ChatSource } from './live';
+import { onAsk, takeAsk, showPanel, setPageView, onGate, setExpertBusy, panelCmd, whatIsOnScreen, isTouch, type ChatSource } from './live';
 import { RULES } from './rules';
 import { HOW } from './how';
 import { kindOf, kindName, areaOf } from './kinds';
 import { building, PLAYFUL_CHANGE, playful, setPlayful } from './buildup';
 import { startTour, tourSeen, skipTour } from './tour';
 import { startStick } from './stick';
+import { rng } from './muse-story';
 import { muses } from './muses';
 import { expertBusy, onExpertBusy } from './live';
 import { changeUsage, readUsage, usageDescription } from './usage';
@@ -139,10 +144,12 @@ function packet(rec: any, surface0: any) {
   const bare = nodes.filter((n: any) => !n.data?.proof && n.data?.shape !== 'decision' && n.data?.madeBy !== 'human').map((n: any) => n.data?.label);
   if (bare.length) lines.push('', `Steps with no proof line yet: ${bare.slice(0, 12).join(', ')}${bare.length > 12 ? ` and ${bare.length - 12} more` : ''}.`);
   if (whatIsOnScreen()) lines.push('', whatIsOnScreen());
-  lines.push('', guide(planningOf(rec), rec.switches || {}));
+  lines.push('', guide(planningOf(currentState()), rec.switches || {}));
   const due = kitDue(planningOf(rec), rec.switches || {}, papersOf(rec));
   if (due) lines.push(kitGuide(due));
-  else if (!rec.switches?.no_kit && !rec.switches?.no_path && Object.keys(papersOf(rec)).length) lines.push(`Spec Kit documents written so far: ${Object.keys(papersOf(rec)).join(', ')}. Keep to the house rules in the document named rules.`);
+  else if (!rec.switches?.no_kit && !rec.switches?.no_path && KIT_PATH.some((k) => papersOf(rec)[k.paper])) lines.push(`Spec Kit documents written so far: ${KIT_PATH.filter((k) => papersOf(rec)[k.paper]).map((k) => k.paper).join(', ')}. Keep to the house rules in the document named rules.`);
+  const skill = skillGuide(planningOf(currentState()), rec.switches || {}, papersOf(currentState()), rec.chat);
+  if (skill) lines.push('', skill);
   // the checklists as they stand, so the AI can see what is already on them before adding or tidying
   const lists = Object.entries(rec.checks || {}).filter(([, l]: any) => Array.isArray(l) && l.length).slice(0, 30);
   if (lists.length) lines.push('', 'Checklists on the steps:', ...lists.map(([id, l]: any) => `[id ${id}] ${l.slice(0, 20).map((c: any) => `${c.done ? '(done) ' : ''}${String(c.text).slice(0, 80)}`).join('; ')}`));
@@ -158,7 +165,7 @@ function packet(rec: any, surface0: any) {
 }
 
 const MODEL_NAMES: Record<string, string> = { 'claude-fable-5-2': 'Claude Fable 5.2', 'claude-opus-5-5': 'Claude Opus 5.5', 'claude-sonnet-5-5': 'Claude Sonnet 5.5', 'claude-haiku-5-5': 'Claude Haiku 5.5' };
-const expertsOut = new Set<string>(); const reviewsOut = new Set<string>(); const fieldsOut = new Set<string>();   // experts at work, so the same one is never called twice
+const expertsOut = new Set<string>(); const reviewsOut = new Set<string>(); const fieldsOut = new Set<string>(); const startsOut = new Set<string>();   // experts at work, so the same one is never called twice
 const SECTIONS = [{ id: 'ai', name: 'Your AI' }, { id: 'plan', name: 'Planning' }, { id: 'outside', name: 'Outside checks', helper: true }, { id: 'memory', name: 'Memory', helper: true }, { id: 'voice', name: 'Voice', helper: true }, { id: 'look', name: 'Look and text' }, { id: 'files', name: 'Files', helper: true }, { id: 'usage', name: 'Usage sharing', helper: true }, { id: 'devices', name: 'Other devices', helper: true }];
 // An expert's findings on the scratch pad: what it found, then each source as a link with what the check made of it.
 const SOURCE_STATE: Record<string, [string, string]> = { quote: ['good', 'Opens, and the quoted words are on the page'], opens: ['good', 'Opens'], noquote: ['warn', 'Opens, but the quoted words were not found on the page'], bad: ['bad', 'Did not open'], unchecked: ['none', 'Not checked'] };
@@ -235,7 +242,8 @@ function ChatTitle({ p, name }: { p: { kind: 'box' | 'line' | 'text'; id: string
 // What shows while the AI is working: the word with a light passing through it, a phrase that keeps changing, and how long it has been.
 export const WAIT_PHRASES = ['Hold on, bro', 'Hold my beer', 'Cooking', 'Let me cook', 'One sec, locking in', 'Brewing something', 'Doing the math', 'Connecting the dots', 'On it like a bonnet', 'Putting my thinking cap on', 'Give me a minute here', 'Working my magic', 'Loading the good stuff', 'Almost got it', 'Chewing on that', 'Rolling up my sleeves', 'Trust the process', 'Big brain time', 'Stirring the pot', 'Hang tight'];
 function Waiting() {
-  const pick = (not = -1) => { let i = Math.floor(Math.random() * WAIT_PHRASES.length); if (i === not) i = (i + 1) % WAIT_PHRASES.length; return i; };
+  const [random] = useState(() => rng(Date.now()));
+  const pick = (not = -1) => { let i = Math.floor(random() * WAIT_PHRASES.length); if (i === not) i = (i + 1) % WAIT_PHRASES.length; return i; };
   const [i, setI] = useState(() => pick()); const [secs, setSecs] = useState(0);
   useEffect(() => { const t0 = Date.now(); const tick = setInterval(() => setSecs(Math.floor((Date.now() - t0) / 1000)), 500); const turn = setInterval(() => setI((x) => pick(x)), 4000); return () => { clearInterval(tick); clearInterval(turn); }; }, []);
   return (<span className="waiting"><span className={`wait-word${playful() ? ' ball' : ''}`} data-testid="wait-word" aria-label="Thinking">{'Thinking....'.split('').map((c, k) => <i key={k} style={{ ['--i' as any]: k }}>{c}</i>)}</span><span className="wait-line" data-testid="wait-line">{WAIT_PHRASES[i]} · <span data-testid="wait-time">{secs}s</span></span></span>);
@@ -260,13 +268,16 @@ function MuseSettings() {
   </>;
 }
 
+const openers: string[] = [];                      // how the last waits began
+
 function useWaitingMuse(visible: boolean) {
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     const allowed = () => playful() && !reduced.matches && lsGet('tyroflow.acts', '1') !== '0';
     if (!visible || !body.current || !allowed()) return;
-    const stage = startStick(body.current, lsGet('tyroflow.stick', ''), lsGet('tyroflow.muse', 'round'));
+    const stage = startStick(body.current, Number(lsGet('tyroflow.seed', '')) || Date.now(),
+      lsGet('tyroflow.stick', ''), lsGet('tyroflow.muse', 'round'), lsGet('tyroflow.seed', '') ? undefined : openers);
     const stopIfCalm = () => { if (!allowed()) stage?.stop(); };
     reduced.addEventListener('change', stopIfCalm);
     window.addEventListener(PLAYFUL_CHANGE, stopIfCalm);
@@ -427,9 +438,14 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   const [tight, setTight] = useState(false);
   // The typing box grows with a long message, up to about half the chat's height, so it can be read back before it is sent.
   // "Keep the typing box small" in Settings holds it to six lines, as it was.
-  useLayoutEffect(() => { const el = boxRef.current; if (!el) return; const six = 6 * 22 + 20; const pane = (el.closest('.sidepane') || el.closest('.panel')) as HTMLElement | null;
-    const cap = lsGet('tyroflow.smallBox', '') === '1' ? six : Math.max(six, Math.round((pane?.clientHeight || window.innerHeight) * 0.5));
-    el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, cap)}px`; });
+  // It never takes so much that Send leaves the screen: a phone held sideways with its keyboard open has room for one line.
+  const fitBox = () => { const el = boxRef.current; if (!el) return; const six = 6 * 22 + 20; const pane = (el.closest('.sidepane') || el.closest('.panel')) as HTMLElement | null;
+    const high = pane?.clientHeight || window.innerHeight, room = Math.max(46, high - (tight ? 130 : 78));
+    const cap = Math.min(room, lsGet('tyroflow.smallBox', '') === '1' ? six : Math.max(six, Math.round(high * 0.5)));
+    el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, cap)}px`; };
+  const fitBoxRef = useRef(fitBox); fitBoxRef.current = fitBox;
+  useLayoutEffect(fitBox);
+  useEffect(() => { const f = () => fitBoxRef.current(); ['resize', 'tyroflow:seen'].forEach((e) => window.addEventListener(e, f)); return () => ['resize', 'tyroflow:seen'].forEach((e) => window.removeEventListener(e, f)); }, []);
   useEffect(() => {
     const row = rowRef.current; if (!row || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => {
@@ -453,20 +469,12 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   const [said, setSaid] = useState('');           // the AI's last reply, shown beside the floating voice button for a moment
   useEffect(() => { if (!said) return; const t = setTimeout(() => setSaid(''), 9000); return () => clearTimeout(t); }, [said]);
   const micRef = useRef<HTMLButtonElement>(null), awayRef = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => { if (micRef.current) micHome = micRef.current.getBoundingClientRect(); if (awayRef.current) micAway = awayRef.current.getBoundingClientRect(); });
+  useLayoutEffect(() => { const at = (el: HTMLElement | null) => { const r = el?.getBoundingClientRect(); return r?.width ? r : null; }; micHome = at(micRef.current) ?? micHome; micAway = at(awayRef.current) ?? micAway; });
   useLayoutEffect(() => { if (floating) glide(awayRef.current, micHome); else if (micRef.current) glide(micRef.current, micAway); }, [!!mic, ready]);
   useEffect(() => () => { if (floating) hush(); }, []);
-  // while the voice button floats, the chart's own bottom-left button moves over to make room
   const voiceTurn = useRef(false);
   useEffect(() => { setMicState({ ready: !!mic }); if (!mic) return; return onMicCmd((c) => { if (c === 'start') mic.start().catch(() => {}); else mic.stop().catch(() => {}); }); }, [mic]);
   useEffect(() => { setChatAside(!!(floating && mic && ready && !locked)); return () => setChatAside(false); }, [floating, !!mic, ready, locked]);
-  const afloat = floating && ready && !locked;
-  useEffect(() => {
-    if (!afloat) return;
-    const look = () => { const r = document.querySelector('[data-testid="pane-canvas"]')?.getBoundingClientRect(); document.body.classList.toggle('has-talk', !!r && r.width > 0 && r.left < 80 && r.bottom > innerHeight - 90); document.body.classList.toggle('has-mic', !!mic); document.body.classList.toggle('talk-up', !!r && r.width > 0 && r.width < 640 && r.left < 80); };
-    look(); const t = setInterval(look, 600); addEventListener('resize', look);
-    return () => { clearInterval(t); removeEventListener('resize', look); document.body.classList.remove('has-talk', 'has-mic', 'talk-up'); };
-  }, [afloat, !!mic]);
   const [expert, setExpert] = useState(expertBusy);
   useEffect(() => onExpertBusy(() => setExpert(expertBusy())), []);
   const [acting, setActing] = useState(false);
@@ -499,12 +507,26 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [shown.length, busy, stream]);
 
   const send = async (given?: string, skill = '', imported?: ChatSource, generated = false) => {
-    const extra = (skill === 'how' ? `${HOW}\n\n` : '') + (skill ? '' : kitText(rec));
     const spoken = !given && voiceTurn.current; voiceTurn.current = false;
     const sending = given ? null : pic; const sent = given ? null : doc;
     const source = imported || (sent && { name: sent.name, text: sent.text });
     const message = (given ?? text).trim() || (sending ? 'Look at this picture.' : sent ? 'Read this file.' : ''); if (!message || busy || !ready) return;
+    // your template picker's hint, asked for here only; inside Claude there is no helper to run it, so there is none
+    let typeText = '';
+    if (!skill) {
+      const [p, on, papers] = [planningOf(currentState()), currentState().switches, papersOf(currentState())];
+      let pick = null;
+      if (!ask && pickDue(p, on, papers)) {
+        const job = papers.sharpened || rec.chat.find((m) => m.who === 'you')?.text || message;
+        try { pick = (await (await api('/api/template-pick', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ job }) })).json()).pick; } catch { pick = null; }
+      }
+      typeText = pickGuide(p, on, papers, pick);
+    }
+    const extra = (skill === 'how' ? `${HOW}\n\n` : '') + (skill ? '' : kitText(rec)) + (typeText ? `${typeText}\n\n` : '');
     const notebookRequest = !ask && !generated && !skill && !imported && notebookWords.test(message);
+    // a typed or spoken reply to "Is that right?" is recorded before the packet is built, so the AI sees it
+    const heard = generated || skill ? null : sayBack(planningOf(currentState()), rec.switches || {}, papersOf(currentState()), rec.chat.filter((m) => m.who === 'ai').slice(-1)[0]?.text || '', message);
+    if (heard !== null) log('planning.agree', { plan: topOf(currentState()), yes: heard });
     const context = (notebookRequest ? notebookInstructions + '\n\n' : '') + extra + packet(rec, surface);
     setText(''); setPic(null); setDoc(null); setActing(generated); setBusy(true);
     log('chat.msg', { who: 'you', text: imported ? `${message}\n\n${imported.text}` : message, about, ...(generated ? { generated: true } : {}), ...(sending ? { pic: sending.thumb } : {}), ...(sent ? { doc: { name: sent.name, chars: Math.min(sent.chars, DOC_MAX) } } : {}) });
@@ -556,7 +578,9 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
         // the AI flags chart changes on a last line; code applies them, so nothing is written twice
         let said = r.text as string;
         // Spec Kit documents come back as PAPER blocks; they are kept with the plan and taken out of what is shown
-        said = said.replace(/^PAPER (rules|spec|clarify|design|checklist|tasks|analysis):[ \t]*\n([\s\S]*?)\nEND PAPER[ \t]*$/gm, (_m, name, body) => { const st = currentState(); if (String(body).trim()) log('paper.set', { plan: topOf(st), name, text: String(body).trim().slice(0, 60000) }); return ''; }).replace(/\n{3,}/g, '\n\n');
+        said = said.replace(/^PAPER (rules|spec|clarify|design|checklist|tasks|analysis|sharpened|reframed|project_type|vagueness):[ \t]*\n([\s\S]*?)\nEND PAPER[ \t]*$/gm, (_m, name, body) => { if (name === 'vagueness') { const st = currentState(); if (st.switches.no_path || st.switches.no_vague) return ''; const got = takeVague(body, st.chat.find((m) => m.who === 'you')?.text || message, papersOf(st)); Object.entries(got.sets).forEach(([k, v]) => log('paper.set', { plan: topOf(st), name: k, text: v })); return got.note; /* the paper itself is not shown */ } if (name === 'sharpened') { const got = takeSharpen(body); log('paper.set', { plan: topOf(currentState()), name: got.name, text: got.text.slice(0, 6000) }); return got.note ? `${String(body).trim()}\n\n${got.note}` : got.text; /* shown to the person too */ } if (name === 'reframed' || name === 'project_type') { const got = takePaper(name, body); if (got.ok) log('paper.set', { plan: topOf(currentState()), name, text: got.text.slice(0, 6000) }); return got.ok && name === 'reframed' ? shownReframe(currentState().switches || {}, papersOf(currentState()), got.text) : got.text; /* shown to the person too; a reframe from a focused run is one plain line */ } const st = currentState(); if (String(body).trim()) log('paper.set', { plan: topOf(st), name, text: String(body).trim().slice(0, 60000) }); return ''; }).replace(/\n{3,}/g, '\n\n');
+        // worked out once, after this reply's own blocks are in and before its changes are made
+        const skillOwed = skillDue(planningOf(currentState()), currentState().switches, papersOf(currentState())); let undrawn = 0;
         const at = said.lastIndexOf('CHART:');
         if (at >= 0) {
           // the list of changes is read on its own: words the AI wrote after it are kept for the person, not thrown away with it
@@ -568,6 +592,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
               // a check by code, not a request to the AI: the path does not move past a step whose Spec Kit document is not written
               const owed = kitDue(planningOf(st), st.switches || {}, papersOf(st), to);
               if (owed && to > owed.at) { log('planning.hold', { plan: topOf(st), kit: owed.id }); return; }
+              if (heldAt(planningOf(st), to) || skillHolds(planningOf(st), st.switches || {}, papersOf(st), to)) return;
               log('planning.step', { plan: topOf(st), step: to }); return;
             }
             // the AI only proposes a line to remember; the helper's code checks it against what the person typed and saves it or refuses
@@ -603,6 +628,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
               if (op.more && typeof op.more === 'object') Object.entries(op.more).forEach(([f, v]) => v && currentState().fields.some((x) => x.id === f) && log('contract.set', { line: op.line, field: f, value: String(v) }));
               return;
             }
+            if (drawingHeld(op, skillOwed)) { undrawn++; return; }
             if (op?.op === 'add_box' || op?.op === 'add_line') building(); log('chart.op', { op }); applyOp(op); }); } catch { bad = true; }
           // a note for the back end: which changes the AI asked for, and whether its list could be read at all
           log('chat.ops', { plan: topOf(currentState()), ops: names.slice(0, 30), bad });
@@ -611,6 +637,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
         // a turn that was spoken gets a spoken answer: always with the chat out of sight, and in the open chat when the message was dictated
         if (floatRef.current) { setSaid(said); sayAloud(said); } else if (spoken) sayAloud(said);
         log('chat.msg', { who: 'ai', text: said, about, tokens: r.tokens, by: r.by });
+        if (undrawn) log('chat.msg', { who: 'ai', text: 'I have not put that on the chart yet. The four sharpening answers have to be written first.', about });
       }
       else log('chat.msg', { who: 'problem', text: `That did not go through. ${r.error || ''}`.trim(), about });
     } catch { log('chat.msg', { who: 'problem', text: 'That did not go through. The helper on this computer did not answer.', about }, rec.current); }
@@ -673,7 +700,10 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   const runReview = async (n: number, kind: string) => {
     const st = currentState(), top = topOf(st), rv = REVIEWS[kind]; const key = `${top}:${n}:${kind}`;
     if (reviewsOut.has(key)) return; reviewsOut.add(key); setExpertBusy(rv.name);
-    const cards = packet(st, surface).replace(/\[id [^\]]+\] /g, '');
+    const plan = packet(st, surface).replace(/\[id [^\]]+\] /g, '');
+    // the second look at unclear words is also handed the person's first message and the first vagueness paper
+    const request = st.chat.find((m: any) => m.who === 'you')?.text || '';
+    const cards = kind === 'vague' ? vagueReviewCards(plan, request, papersOf(st).vague_first) : plan;
     let r: any = null;
     try {
       if (ask) { const out = await ask(`${REVIEW_SOUL}\n\n${reviewTask(cards, kind)}`, { cache: false }); const got = readReview(String(out?.text || '')); r = got.ok ? { fresh: true, ...got, by: out?.modelApplied || '' } : { ok: false, error: 'not in a form that can be checked' }; }
@@ -691,6 +721,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
       log('chat.msg', { who: 'ai', text: line, about: 'plan' }); if (floatRef.current) { setSaid(line); sayAloud(line); }
       return;
     }
+    if (kind === 'vague') r = anchorIssues(r, plan, request);   // an issue stays only if it quotes words that are really in the request or the plan
     const serious = (r.issues || []).filter((i: any) => i.bad === 'serious').length;
     log('note.add', { id: `r${Date.now()}`, kind: 'review', step: n, title: `Outside review: ${rv.name}`, text: (r.issues || []).map((i: any) => `${i.n}. ${i.what}`).join('\n') || 'No issues found.', issues: r.issues || [], verdict: r.verdict, why: r.why || '', by: r.by || '', about: rv.name });
     log('planning.review', { plan: top, step: n, kind, yes: true, verdict: r.verdict, why: r.why || '', by: r.by || '' });
@@ -722,10 +753,26 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
     log('planning.field', { plan: top, field, yes: true, why: 'done', by: r.by || '' });
     tell(`An outside expert on "${r.field || field}" looked at the plan. ${(r.items || []).length ? `It raised ${r.items.length} thing${r.items.length === 1 ? '' : 's'}${inf ? ` (${inf} ${inf === 1 ? 'is' : 'are'} its own view, not from its sources, and marked so)` : ''}. They are on your scratch pad.` : 'It had nothing to raise.'}`);
   };
+  // The accepted plan starts a real project folder through the helper, in the background: the plan is already accepted, so a
+  // slow, stopped or failed start only adds one plain line. Inside Claude there is no helper, so nothing is started.
+  const runStart = async () => {
+    const st = currentState(), top = topOf(st), p = planningOf(st), papers = papersOf(st);
+    if (startsOut.has(top) || !startDue(p, st.switches || {}, papers)) return; startsOut.add(top);
+    let r: any;
+    try { r = await (await api('/api/start-project', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: st.plans.find((x) => x.id === top)?.name || '', project_type: papers.project_type, short: p.short }) })).json(); } catch { r = null; }
+    startsOut.delete(top);
+    if (currentState().planning[top]?.started) return;
+    const line = startLine(r?.ok ? r : { started: false, why: 'The helper did not answer.' });
+    log('planning.started', { plan: top, ok: !!r?.ok && !!r.started, line });
+    log('chat.msg', { who: 'ai', text: line, about: 'plan' }); if (floatRef.current) { setSaid(line); sayAloud(line); }
+  };
+  const startRef = useRef(runStart); startRef.current = runStart;
+  const wantStart = !ask && startDue(planningOf(rec), rec.switches || {}, papersOf(rec));
+  useEffect(() => { if (wantStart && ready && !locked) startRef.current(); }, [wantStart, ready, locked]);
   const fieldRef = useRef(runField); fieldRef.current = runField;
   const expertRef = useRef(runExpert); expertRef.current = runExpert;
   const planStep = planningOf(rec).step, gated = planningOf(rec).gated;
-  const wantExpert = !!rec.switches.expert && !rec.switches.no_path && EXPERT_AT.includes(planStep) && !planningOf(rec).expert?.[planStep];
+  const wantExpert = !!rec.switches.expert && !rec.switches.no_path && EXPERT_AT.includes(planStep) && !planningOf(rec).expert?.[planStep] && !skillDue(planningOf(rec), rec.switches, papersOf(rec)); // the expert at step 8 waits for the sharpened request
   useEffect(() => { if (wantExpert && ready && !locked) expertRef.current(planStep); }, [wantExpert, planStep, ready, locked]);
   const dueReviews = rec.switches.no_path ? [] : reviewKindsAt(planStep, rec.switches).filter((k) => !planningOf(rec).review?.[`${planStep}:${k}`]);
   useEffect(() => { if (dueReviews.length && ready && !locked) dueReviews.forEach((k) => reviewRef.current(planStep, k)); }, [dueReviews.join(','), planStep, ready, locked]);
@@ -766,15 +813,15 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
   if (floating) {
     if (!ready || locked) return null;
     const note = hearing ? 'Listening… press again when you are done' : jotting ? 'Writing it down…' : busy ? 'Thinking…' : micNote || said;
-    return createPortal(
+    return (
       <div className="talkfloat" data-testid="talk-float">
         {mic && <button type="button" ref={awayRef} className={`talk-btn${hearing ? ' on' : ''}${busy || jotting ? ' busy' : ''}`} data-testid="talk-btn" aria-pressed={hearing} disabled={busy || jotting}
           aria-label={hearing ? 'Stop listening' : 'Talk to your AI'} title={hearing ? 'Stop listening' : 'Talk to your AI'}
           onClick={() => { hush(); primeAudio(); if (hearing) mic.stop().catch(() => {}); else mic.start().catch(() => {}); }}><Mic size={26} strokeWidth={1.75} /></button>}
         {/* typing is one press away too: this opens the chat beside whatever is on screen */}
-        <button type="button" className="talk-type" data-testid="talk-type" aria-label="Type to your AI" title="Type to your AI" onClick={() => showPanel('chat')}><Keyboard size={20} strokeWidth={1.75} /></button>
+        <button type="button" className="talk-type" data-testid="talk-type" aria-label="Type to your AI" title="Type to your AI" onClick={() => { showPanel('chat'); setTimeout(() => { if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-testid="chat-input"]')?.focus(); }, 120); }}><Keyboard size={20} strokeWidth={1.75} /></button>
         {note && <div className={`talk-bubble${hearing || busy || jotting ? ' live' : ''}`} data-testid="talk-bubble" role="status">{note}</div>}
-      </div>, document.body);
+      </div>);
   }
   return (
     <div className="sidepane" data-testid="chat">
@@ -798,7 +845,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
           : <div className="hello" data-testid="hello"><h2>What do you want to make?</h2><p>Say it however it comes out. I will ask questions and draw it as we go.</p><TourOffer /></div>)}
         {shown.map((m, i) => (
           <div key={i} className={`msg ${m.who}`} data-testid={`msg-${m.who}`}>
-            <div className="bubble">{(m as any).pic && <img className="sent" data-testid="msg-pic" src={(m as any).pic} alt="A picture you sent" />}{(m as any).doc && <span className="sent-doc" data-testid="msg-doc"><FileText size={12} strokeWidth={1.75} />{(m as any).doc.name}</span>}{m.notebook ? <NotebookResult text={m.text} file={m.notebook.file} /> : m.text}</div>
+            <div className="bubble">{(m as any).pic && <img className="sent" data-testid="msg-pic" src={(m as any).pic} alt="A picture you sent" />}{(m as any).doc && <span className="sent-doc" data-testid="msg-doc"><FileText size={12} strokeWidth={1.75} />{(m as any).doc.name}</span>}{m.notebook ? <NotebookResult text={m.text} file={m.notebook.file} /> : m.who === 'you' ? m.text : boldParts(m.text).map((p, i) => p.bold ? <strong key={i}>{p.text}</strong> : p.text)}</div>
             {!m.tokens && (m as any).by && <div className="cost">Answered by {String((m as any).by)}</div>}
           </div>
         ))}
@@ -838,6 +885,11 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
                 </div></section>
                 <section id="set-plan"><h3>Planning</h3><div className="set-card">
                   <Toggle testid="set-path" on={!rec.switches.no_path} set={(v) => log('planning.switch', { id: 'no_path', on: !v })} name="Guide me through planning" note="Shows the green progress bar on the chart and has the AI work through one planning step at a time." />
+                  <Toggle testid="set-vague" on={!rec.switches.no_vague} set={(v) => log('planning.switch', { id: 'no_vague', on: !v })} name="Ask about unclear words" note="The AI asks one small question at a time. You can skip them. Off: no extra questions." />
+                  <Toggle testid="set-vague-check" on={!rec.switches.no_vague_check} set={(v) => log('planning.switch', { id: 'no_vague_check', on: !v })} name="Look again at the end" note="A new reviewer checks for unclear words. Off: only the usual last check." />
+                  <Toggle testid="set-reframe" on={!rec.switches.no_reframe} set={(v) => log('planning.switch', { id: 'no_reframe', on: !v })} name="Check which problem this is" note="While it is still asking about your idea, the AI names what the problem could be, teaches the expert words for it and rewrites the idea with them." />
+                  <Toggle testid="set-sharpen" on={!rec.switches.no_sharpen} set={(v) => log('planning.switch', { id: 'no_sharpen', on: !v })} name="Sharpen the request before drawing" note="At the drawing step, the AI first rewrites your request in a deeper way and the chart waits until that is written. Off: it goes straight to drawing." />
+                  <Toggle testid="set-start-project" on={!rec.switches.no_start_project} set={(v) => log('planning.switch', { id: 'no_start_project', on: !v })} name="Start the project when the plan is accepted" note="When the plan is ready to run, your tool makes a real project folder with its setup, and the notes folder for it. Off: nothing is made." />
                   <Toggle testid="set-expert" on={!!rec.switches.expert} set={(v) => log('planning.switch', { id: 'expert', on: v })} name="Call an expert" note="A separate AI agent, given the brief of a top professional, researches the field at the two steps where depth pays most: finding what already exists, and drawing the design. It works in the background. Only its findings come back, onto your scratch pad, with one line in the chat to say they are there. It costs extra, about one long AI reply each time." />
                   <Toggle testid="set-kit" on={!rec.switches.no_kit} set={(v) => log('planning.switch', { id: 'no_kit', on: !v })} name="Write the plan out as documents" note="On: the plan is also written out as a set of documents (the rules, what you want, how to build it, a wording check, the jobs to do, a cross-check), each at its own step, and the path does not move on until that step's document exists. This costs more words from your AI at those steps. Off: the planning path runs without them. For those who know it: this works like Spec Kit, GitHub's open planning method." />
                   <Toggle testid="set-strict" on={!rec.switches.loose_research} set={(v) => log('planning.switch', { id: 'loose_research', on: !v })} name="Stricter checks on research (recommended)" note="On: every web address the expert cites is opened and every quote looked for on that page, and anything that does not check out is marked. This helps stop an AI passing off invented findings. Off: you are relying on the AI being truthful about where its findings came from." />
@@ -916,6 +968,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
             </div>
            </div>
           </div>, document.body)}
+        {!rec.switches.no_path && !rec.switches.no_vague && planningOf(rec).step <= 2 && vagueWalking(papersOf(rec)) && <button type="button" className="quiet-row" data-testid="vague-go-on" onClick={() => log('paper.set', { plan: topOf(rec), name: 'vague_released', text: '1' })}>Go on without more questions</button>}
         {fileNote && <p className="chat-note" data-testid="chat-file-note">{fileNote}</p>}
         {(hearing || jotting || micNote) && <p className="chat-note mic" data-testid="chat-mic-note" role="status">{hearing ? 'Listening. Press the microphone again when you are done.' : jotting ? 'Writing down what you said…' : micNote}</p>}
         {reading && <p className="chat-reading" data-testid="chat-reading">Reading the file…</p>}
@@ -930,7 +983,7 @@ export function ChatPanel({ floating = false }: { floating?: boolean }) {
             <button type="button" ref={micRef} className={`speak mic${hearing ? ' on' : ''}`} data-testid="chat-mic" aria-label={hearing ? 'Stop listening' : 'Talk instead of typing'} aria-pressed={hearing}
               onClick={() => { primeAudio(); if (hearing) mic.stop().catch(() => {}); else mic.start().catch(() => {}); }}><Mic size={16} strokeWidth={1.5} /></button>
           )}
-          <button type="submit" className="send" data-testid="chat-send" aria-label="Send" disabled={!ready || busy || (!text.trim() && !pic && !doc)}><ArrowUp size={16} strokeWidth={2} /></button>
+          <button type="submit" className="send" data-testid="chat-send" aria-label="Send" onMouseDown={(e) => { if (isTouch() && e.currentTarget.form?.contains(document.activeElement)) e.preventDefault(); /* the cursor stays in the box, so nothing moves under the finger before it is lifted */ }} disabled={!ready || busy || (!text.trim() && !pic && !doc)}><ArrowUp size={16} strokeWidth={2} /></button>
         </form>
       </div>
     </div>
@@ -984,7 +1037,7 @@ export function ScratchPad() {
       <form className="sidepane-foot chat-row" onSubmit={(e) => { e.preventDefault(); add(); }}>
         <input ref={file} type="file" accept="image/*" hidden data-testid="note-file" onChange={(e) => addPic(e.target.files?.[0])} />
         <button type="button" className="speak" aria-label="Add a picture" title="Add a picture (camera, photos or a file)" data-testid="note-attach" onClick={() => file.current?.click()}><ImagePlus size={16} strokeWidth={1.5} /></button>
-        <input className="chat-input" data-testid="note-input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Hold an idea or a web address, then Enter" aria-label="Hold an idea"
+        <input className="chat-input" data-testid="note-input" value={text} onChange={(e) => setText(e.target.value)} placeholder="A new idea" aria-label="Hold an idea"
           onPaste={(e) => { const f = Array.from(e.clipboardData?.files || []).find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); addPic(f); } }} />
       </form>
     </div>

@@ -258,7 +258,7 @@ class SecurityBoundaries(unittest.TestCase):
             self.assertIn({'role': 'assistant', 'content': report}, received[0])
 
     def test_browser_refusal_pairing_and_key_migration(self):
-        from playwright.sync_api import sync_playwright
+        from playwright.sync_api import expect, sync_playwright
 
         with provider(4461), helper(self.work, TREAT_ALL_AS_REMOTE='1'), sync_playwright() as p:
             browser = p.chromium.launch(args=['--no-proxy-server'], timeout=55000)
@@ -275,12 +275,18 @@ class SecurityBoundaries(unittest.TestCase):
             code = (self.data / 'passcode.txt').read_text().strip()
             page.get_by_test_id('lock-code').fill(code)
             page.get_by_role('button', name='Unlock').click()
-            page.wait_for_function('document.querySelector(\'[data-testid="chat-input"]\')?.disabled === false')
+            # the app's own security policy refuses the eval that wait_for_function falls back to while it waits
+            expect(page.get_by_test_id('chat-input')).to_be_enabled(timeout=30000)
             self.assertIsNone(page.evaluate("localStorage.getItem('tyroflow.code')"))
             self.assertTrue(next(c for c in context.cookies() if c['name'] == 'tyroflow_session')['httpOnly'])
             page.evaluate("(key) => localStorage.setItem('tyroflow.other', JSON.stringify({baseUrl: 'http://127.0.0.1:4461/v1', model: 'test', key}))", FAKE_KEY)
             page.reload()
-            page.wait_for_function("!JSON.parse(localStorage.getItem('tyroflow.other')).key")
+            for _ in range(300):
+                if page.evaluate("() => !JSON.parse(localStorage.getItem('tyroflow.other')).key"):
+                    break
+                page.wait_for_timeout(100)
+            else:
+                self.fail('the key was not moved out of the browser')
             page.get_by_test_id('chat-set-btn').click()
             page.get_by_test_id('set-who').select_option('other')
             self.assertEqual(page.get_by_test_id('other-key').input_value(), '')

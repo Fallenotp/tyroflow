@@ -1,7 +1,8 @@
 # Outside reviewers: a separate fresh agent checks the plan at the review steps; the planner never reviews its own work.
 import subprocess, time, os, json, urllib.request
 from playwright.sync_api import sync_playwright
-os.environ.setdefault("SEED_SWITCHES","no_kit")
+# the skills that ask, reword and re-check have their own tests in app/test; here they start switched off, like Spec Kit
+os.environ["SEED_SWITCHES"]="no_kit,no_vague,no_vague_check,no_reframe,no_sharpen"
 R=[]
 def ok(n,c): R.append(bool(c)); print(("PASS " if c else "FAIL ")+n)
 u=subprocess.run(["node","tests/review_unit.mjs"],capture_output=True,text=True); print(u.stdout.strip())
@@ -25,6 +26,7 @@ try:
                 return
             pg.wait_for_timeout(100)
         raise AssertionError(f"No review recorded for step {step}")
+    say("take me to hard questions"); say("say my idea back"); say("yes")   # the plan stays at step 3 until the person agrees to the summary
     say("take me to second opinion", 3500)
     wait_for_review(11)
     T("msg-ai").filter(has_text="An outside reviewer checked the plan").last.wait_for()

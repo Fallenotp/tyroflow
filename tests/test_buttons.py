@@ -34,7 +34,7 @@ try:
     pg.reload(); pg.wait_for_timeout(3200)
     ok("after reopening the chart is as you left it", pg.locator(".box").count()==6 and pg.locator(".line-label").count()==6)
     # phone
-    ph=b.new_context(viewport={"width":390,"height":800}, color_scheme="dark").new_page(); ph.on("pageerror", lambda e: errs.append(str(e))); ph.goto("http://localhost:4350/"); ph.wait_for_timeout(3000); P=lambda s: ph.locator(f'[data-testid="{s}"]')
+    ph=b.new_context(viewport={"width":390,"height":800}, has_touch=True, is_mobile=True, color_scheme="dark").new_page(); ph.on("pageerror", lambda e: errs.append(str(e))); ph.goto("http://localhost:4350/"); ph.wait_for_timeout(3000); P=lambda s: ph.locator(f'[data-testid="{s}"]')
     for i in range(4): P("add-box").click(); ph.wait_for_timeout(450)
     w=P("box-Your idea").bounding_box()["width"]
     ok("phone: boxes stay a readable size even with many steps", w>=150)

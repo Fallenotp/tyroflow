@@ -388,8 +388,7 @@ html, body { position: fixed; inset: 0; overflow: hidden; width: 100%; height: 1
 .chat-set .set-note { margin: 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
 
 /* ---- the voice button that stays when the chat is closed ---- */
-.talkfloat { position: fixed; left: max(16px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: flex-end; gap: 10px; pointer-events: none; }
-.talk-btn { pointer-events: auto; flex: none; width: 60px; height: 60px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; cursor: pointer; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32); transition: transform 0.15s ease, box-shadow 0.15s ease; }
+.talk-btn { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; cursor: pointer; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32); transition: transform 0.15s ease, box-shadow 0.15s ease; }
 .talk-btn:active { transform: scale(0.94); }
 .talk-btn.on { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 30%, transparent), 0 8px 24px rgba(0, 0, 0, 0.32); animation: talk-pulse 1.4s ease-in-out infinite; }
 .talk-btn.busy { opacity: 0.65; cursor: default; }
@@ -398,20 +397,15 @@ html, body { position: fixed; inset: 0; overflow: hidden; width: 100%; height: 1
 .talk-bubble.live { color: var(--accent); font-weight: 700; }
 @keyframes talk-in { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { .talk-btn.on, .talk-bubble { animation: none; } }
-/* on a phone the page tabs run along the bottom, so the voice button sits just above them */
-@media (max-width: 699px) { .talkfloat { bottom: calc(74px + env(safe-area-inset-bottom)); } }
 
 /* ---- text boxes: four lines, then Show more ---- */
 .grow { display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
 .grow textarea { resize: none; transition: height 0.18s ease; line-height: 1.45; }
 .grow-more { align-self: flex-start; margin: 4px 0 0 4px; padding: 6px 10px; min-height: 32px; border: 0; border-radius: 999px; background: transparent; color: var(--accent); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .grow-more:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-@media (max-width: 699px) { .talkfloat { bottom: calc(134px + env(safe-area-inset-bottom)); } }
 @media (prefers-reduced-motion: reduce) { .grow textarea { transition: none; } }
 
 .steps-btn { transition: left 0.3s cubic-bezier(.2,.8,.2,1), transform 0.15s ease; }
-@media (min-width: 700px) { body.has-talk .steps-btn { left: 88px; } }
-@media (max-width: 699px) { .talkfloat { bottom: calc(146px + env(safe-area-inset-bottom)); } }
 .steps-btn { z-index: 23; }
 
 /* ---- voice settings ---- */
@@ -456,20 +450,17 @@ html, body { position: fixed; inset: 0; overflow: hidden; width: 100%; height: 1
 .offer span { display: flex; gap: 8px; }
 .offer button { flex: 1; min-height: 38px; border: 0; border-radius: 12px; background: var(--chip); color: var(--text); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .offer button.yes { background: var(--accent); color: #fff; }
-@media (max-width: 699px) { .pstrip ol button { padding: 0 9px; font-size: 12px; min-height: 32px; } .pstrip { top: 6px; } }
+:where(:root.is-phone) { .pstrip ol button { padding: 0 9px; font-size: 12px; min-height: 32px; } .pstrip { top: 6px; } }
 
 .talk-type { pointer-events: auto; flex: none; width: 44px; height: 44px; margin-bottom: 8px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--chip); color: var(--text); cursor: pointer; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22); }
 .talk-type:active { transform: scale(0.94); }
-@media (min-width: 700px) { body.has-talk .steps-btn { left: 72px; } body.has-talk.has-mic .steps-btn { left: 142px; } }
-@media (max-width: 699px) { .talk-type { display: none; } }
+:where(:root.is-phone) { .talk-type { display: none; } }
 
-/* on a phone the corner bar leaves room for the step-list button beside it, and its buttons sit a little closer */
-@media (max-width: 699px) { .corner { max-width: calc(100% - 82px); flex-wrap: nowrap; gap: 0; padding-left: 2px; padding-right: 2px; } .corner > button { width: 37px; min-width: 0; padding: 0; } .corner .zoomer button:not(.zoom) { display: none; } .corner .zoom { padding: 0 6px; min-width: 0; } }
 
 .pstrip > .pstrip-now { pointer-events: none; }
 
 /* ---- reading text: size and line spacing chosen in settings ---- */
-.msg .bubble, .details, .plan, .notes, .drop { zoom: var(--read-zoom, 1); }
+.msg .bubble, .details, .plan, .notes, .drop { --drawn: var(--read-zoom, 1); zoom: var(--drawn); }
 .msg .bubble, .details p, .details li, .plan p, .plan li, .notes li { line-height: var(--read-lh, 1.5); }
 
 /* ---- walls: a clear line between panels, so it is plain where one ends and the next begins ---- */
@@ -532,7 +523,7 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .seg button { min-height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .seg button.on { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
 .size-row { display: inline-flex; align-items: center; gap: 8px; } .size-row i { font-style: normal; font-size: 12px; } .size-row b { font-size: 19px; } .size-row input { width: 150px; accent-color: var(--accent); }
-@media (max-width: 699px) {
+:where(:root.is-phone) {
   .settings-sheet { width: 100vw; height: 100dvh; border-radius: 0; }
   .settings-body { flex-direction: column; }
   .settings-toc { width: auto; flex-direction: row; border-right: 0; border-bottom: 1px solid var(--hair); padding: 8px 10px; overflow-x: auto; scrollbar-width: none; }
@@ -553,16 +544,14 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .prail-tip { position: absolute; left: 24px; transform: translateY(50%); white-space: nowrap; padding: 6px 12px; border-radius: 999px; background: var(--panel); color: var(--text); font-size: 13px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22), inset 0 0 0 1px var(--hair); pointer-events: none; animation: talk-in 0.15s ease; }
 .prail-tip span { color: var(--muted); }
 body.has-rail .shell { padding-left: 20px; box-sizing: border-box; }
-@media (max-width: 699px) { .prail { top: 10px; bottom: 96px; width: 16px; } .prail::before, .prail-fill { left: 6px; } .prail-dot { width: 16px; } .prail-dot::after { left: 4px; } .prail-tip { left: 20px; } body.has-rail .shell { padding-left: 14px; } }
+:where(:root.is-phone) { .prail { top: 10px; bottom: 96px; width: 16px; } .prail::before, .prail-fill { left: 6px; } .prail-dot { width: 16px; } .prail-dot::after { left: 4px; } .prail-tip { left: 20px; } body.has-rail .shell { padding-left: 14px; } }
 .details h2.with-mic { display: flex; align-items: center; justify-content: space-between; }
 .page-tools { display: flex; justify-content: flex-end; padding: 0 4px 4px; }
 
-/* a narrow chart panel: the chart's own buttons keep the bottom row, and the voice and typing buttons sit just above it */
-@media (min-width: 700px) { .corner { max-width: calc(100% - 92px); flex-wrap: wrap; justify-content: flex-end; } }
-@media (min-width: 700px) { body.talk-up .talkfloat { bottom: 84px; } body.talk-up.has-talk .steps-btn, body.talk-up.has-talk.has-mic .steps-btn { left: 14px; } }
+:where(:root:not(.is-phone)) { .corner { max-width: calc(100% - 92px); flex-wrap: wrap; justify-content: flex-end; } }
 
 /* on a phone the rail lies over the left edge of the page being shown, so the bar at the bottom keeps its full width */
-@media (max-width: 699px) { body.has-rail .shell { padding-left: 0; } body.has-rail .shell.phone .shell-pane { padding-left: 14px; box-sizing: border-box; } }
+:where(:root.is-phone) { body.has-rail .shell { padding-left: 0; } body.has-rail .shell.phone .shell-pane { padding-left: 14px; box-sizing: border-box; } }
 
 /* ---- an expert's findings on the scratch pad ---- */
 .expert-find { display: flex; flex-direction: column; gap: 8px; }
@@ -600,7 +589,7 @@ body.has-rail .shell { padding-left: 20px; box-sizing: border-box; }
 .card-foot .foot-remove { background: transparent; color: var(--danger); }
 
 /* ---- phone: no small drop-downs. A card is a whole page above the bottom bar. ---- */
-:root .drop.sheet, :root[data-theme="dark"] .drop.sheet { left: 0; right: 0; top: 0; bottom: calc(60px + env(safe-area-inset-bottom)); max-height: none; border-radius: 0; padding: calc(14px + env(safe-area-inset-top)) 18px 24px; background: var(--bg); box-shadow: none; font-size: 16px; }
+:root .drop.sheet, :root[data-theme="dark"] .drop.sheet { left: 0; right: 0; top: 0; bottom: calc(var(--page-bar) + env(safe-area-inset-bottom)); max-height: none; border-radius: 0; padding: calc(14px + env(safe-area-inset-top)) 18px 24px; background: var(--bg); box-shadow: none; font-size: 16px; }
 :root[data-theme="light"] .drop.sheet { background: var(--bg); box-shadow: none; }
 .drop.sheet .drop-head { position: sticky; top: calc(-14px - env(safe-area-inset-top)); margin: calc(-14px - env(safe-area-inset-top)) -18px 10px; padding: calc(12px + env(safe-area-inset-top)) 18px 10px; background: inherit; z-index: 2; font-size: 19px; }
 
@@ -742,7 +731,7 @@ body.build-skip .box-holder.enter, body.build-skip .box-holder.enter * { animati
 /* the stick figure's stage: laid over the chat, never in the way of a tap */
 .sidepane { position: relative; }
 .stick-stage { position: absolute; pointer-events: none; z-index: 3; }
-@media (max-width: 699px) {
+:where(:root.is-phone) {
   .driver-popover.tour-pop-usage {
     inset: 50% auto auto 50% !important;
     transform: translate(-50%, -50%);
@@ -752,4 +741,124 @@ body.build-skip .box-holder.enter, body.build-skip .box-holder.enter * { animati
     overflow: auto;
   }
   .tour-pop-usage .driver-popover-arrow { display: none; }
+}
+
+/* ---- the microphone has one home: the app's own bar. It never lies over a page. ---- */
+.talkfloat { position: relative; flex: none; display: flex; align-items: center; gap: 6px; }
+.shell-bar .talkfloat button { width: 44px; height: 44px; margin: 0; padding: 0; border-radius: 50%; display: grid; place-items: center; box-shadow: none; }
+.shell-bar .talkfloat .talk-btn { background: var(--accent); color: #fff; }
+.shell-bar .talkfloat .talk-type { background: var(--chip); color: var(--text); }
+.talkfloat .talk-bubble { position: absolute; z-index: 60; right: 0; top: calc(100% + 10px); margin: 0; width: max-content; }
+:where(:root.is-phone) {
+  .talk-slot { flex: none; width: 44px; height: 44px; }
+  .shell-bar .talkfloat .talk-type { display: none; }
+  .talkfloat .talk-bubble { top: auto; bottom: calc(100% + 92px); }
+}
+
+/* ---- a finger needs about 44 px, on phones and tablets ---- */
+/* a typing box drawn with letters under 16 px makes an iPhone enlarge the whole page and leave it shifted; one drawn at a smaller text size makes up for it */
+:root.is-touch :is(textarea, select, input:not([type="checkbox"]):not([type="range"])) { font-size: max(16px, calc(16px / var(--drawn, 1))) !important; }
+:where(:root.is-touch) {
+  .corner > button, .chat-back, .details .status button, .settings .seg button, .settings-top .speak, .settings-toc button, .plan-tools button, .details .speak, .tour-offer button, .plans li button, .driver-popover-footer button, .pstrip .offer button { min-height: 44px; }
+  .corner > button, .settings-top .speak, .details .speak, .driver-popover-footer button { min-width: 44px; }
+  .shell-bar button, .shell-bar .tabs button { min-height: 44px; min-width: 44px; }
+  .shell-bar button.icon, .shell-bar .plans-btn { height: 44px; min-width: 44px; }
+  .box-pencil::after { content: ''; position: absolute; right: -8px; top: -8px; width: 60px; height: 60px; }
+  .line-label::after { content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max(100%, 60px); height: 46px; }
+  .box-more::after { content: ''; position: absolute; right: -8px; bottom: -8px; width: 54px; height: 54px; }
+  .shell-pane > .pane-x { width: 44px; height: 44px; top: 2px; right: 2px; }
+  .shell-pane:has(> .pane-x) .plan-tools { padding-right: 52px; }
+  .shell-pane:has(> .pane-x) .flip-btn { margin-right: 54px; }
+  /* the turn-over button has a row of its own above the page it turns */
+  .flip-panel { display: flex; flex-direction: column; }
+  .flip-btn { position: static; align-self: flex-end; flex: none; width: 44px; height: 44px; margin: 2px 8px 0; }
+  .flip-scene { flex: 1; min-height: 0; height: auto; }
+  /* the chart stops above its tool bar, so the bar never covers a step. Fingers do the zooming, and the direction is chosen by the width */
+  .chart { box-sizing: border-box; padding-bottom: 76px; }
+  .bands { bottom: 76px; }
+  .corner { flex-wrap: nowrap; gap: 0; max-width: none; padding: 4px; }
+  .driver-popover.tour-pop .driver-popover-close-btn { width: 44px; height: 44px; }
+}
+
+/* ---- words that were cut off or ran into each other ---- */
+.msg { min-width: 0; }
+.bubble { max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+.plan-tools { position: relative; z-index: 2; background: var(--panel); }
+.plan-tools { flex-wrap: wrap; }
+.plan-tools button { white-space: nowrap; }
+.line-badge { font-size: 12px; }
+.chart[data-mode="narrow"] .line-badge { left: 100%; top: 50%; transform: translate(7px, -50%); }
+.chart[data-mode="narrow"] .line-badge.kind-error { left: 50%; right: auto; top: 100%; transform: translate(-4px, 1px); width: 54px; white-space: normal; line-height: 1.1; padding: 0 1px; border-radius: 6px; background: var(--panel); }
+:where(:root.is-phone) {
+  .shell-bar .tabs button { font-size: 12px; line-height: 1.15; }
+  .shell.phone .shell-bar .tabs button { padding: 4px 0; }
+  /* a long page name takes two lines at most, so it never pushes the microphone off the bar or the bar up the page */
+  .shell.phone .tabs { min-width: 0; }
+  .shell.phone .tabs button > span:not(.thumb) { max-width: 100%; overflow: hidden; overflow-wrap: break-word; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .shell.phone .tabs .tab-name { max-width: 100%; box-sizing: border-box; }
+  /* upright, the last place in the bar is the microphone's; on the Chat page, which has its own, it is the light and dark switch. Sideways there is room for both. */
+  @media (max-width: 480px) { .talk-slot:has(.talk-btn) + button.icon[data-testid="btn-theme"] { display: none; } }
+  .talk-slot:not(:has(.talk-btn)) { display: none; }
+  .chat-set.settings-main label:has(> select), .chat-set.settings-main label:has(> input:not([type="checkbox"]):not([type="range"])) { grid-template-columns: 1fr; }
+  .chat-set.settings-main label > select, .chat-set.settings-main label > input:not([type="checkbox"]):not([type="range"]) { max-width: none; width: 100%; min-height: 44px; box-sizing: border-box; }
+  .settings-toc::after { content: '›' / ''; position: sticky; right: -10px; flex: none; width: 52px; display: grid; place-items: center end; pointer-events: none; font-size: 22px; color: var(--text); background: linear-gradient(to right, transparent, var(--bg) 65%); }
+  .prail { cursor: pointer; }
+  body.has-rail .usage-notice { padding-left: 26px; }
+}
+
+/* the page bar and the cards that end above it share one height */
+:root { --page-bar: 72px; }
+.shell.phone .shell-bar { box-sizing: border-box; min-height: calc(var(--page-bar) + env(safe-area-inset-bottom)); }
+/* the key never runs off the top: what does not fit is scrolled, by finger too */
+.mapkey { box-sizing: border-box; max-height: calc(100% - 84px); overflow-y: auto; }
+.chart .mapkey, .chart .mapkey * { touch-action: pan-y !important; }
+/* a held idea shows all of its words */
+.notes { grid-template-columns: minmax(0, 1fr); }
+.notes textarea { field-sizing: content; width: 100%; min-height: 44px; overflow-wrap: anywhere; }
+/* the drawing stays inside its own room, so it neither shows behind the tool bar nor below it */
+.chart-surface { position: relative; overflow: hidden; }
+.details .kind-line { flex-wrap: nowrap; align-items: flex-start; }
+.details .kind-line .k-box { margin-top: 4px; }
+/* the narrowest phones: the page bar gives up its gaps, not its buttons */
+@media (max-width: 379px) { .shell.phone .steps-btn { left: 6px; } .shell.phone .corner { right: 8px; } .shell.phone .shell-bar { gap: 2px; padding-left: 4px; padding-right: 4px; } .shell.phone .tabs { gap: 0; min-width: 0; } .shell.phone .shell-bar .tabs button { padding-left: 0; padding-right: 0; } .shell.phone .shell-bar .plans-btn { margin-right: 0; } }
+/* a phone on its side with the keyboard open: the words being typed and Send come before the page's name */
+@media (max-height: 260px) { .shell.phone .chat-title { display: none; } }
+/* sideways all the sections fit, so nothing says there are more */
+@media (min-width: 760px) { .settings-toc::after { display: none !important; } }
+/* a chart squeezed between two other panels keeps every tool, in two rows, and ends above them */
+.chart { container-type: inline-size; }
+@container (max-width: 339px) { :where(:root.is-touch) .corner { flex-wrap: wrap; justify-content: flex-end; width: max-content; max-width: min(142px, calc(100% - 76px)); } :where(:root.is-touch) .chart-surface { height: calc(100% - 44px); } :where(:root.is-touch) .bands { bottom: 120px; } }
+.bands { position: absolute; left: 0; right: 0; top: 0; overflow: hidden; pointer-events: none; }
+:where(:root:not(.is-touch)) .bands { bottom: 0; }
+/* while a phone's keyboard is up, the app is as tall as what can be seen above it */
+.shell { height: var(--seen, 100%); margin-top: var(--seen-top, 0); }
+/* fingers zoom by pinching, and the width chooses the direction; a mouse keeps its buttons for both, a little closer together in a narrow window */
+@media (pointer: coarse) { .corner .zoomer, .corner > [data-testid="flow"], .mapkey li.k-flow { display: none; } }
+@media (pointer: fine) { .key-tools { display: none !important; } .shell.phone .corner { max-width: calc(100% - 76px) !important; } .shell.phone .corner > button { width: 36px; min-width: 0; padding: 0; } .shell.phone .corner .zoomer .zoom { min-width: 0; padding: 0 4px; } }
+/* where the tools take two rows, the microphone's note stands above both */
+@media (max-width: 353px) { .shell.phone .talkfloat .talk-bubble { bottom: calc(100% + 138px); } }
+/* on a touch screen the key also holds what the tool bar has no room for: direction and exact size */
+.key-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.key-tools button { min-height: 44px; min-width: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--raise); color: var(--text); font: inherit; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+/* words small enough to need it stand out from the page: pages that are not open are quiet, not faint, and chart notes are darker on white */
+.shell.phone .tabs button:not(.on) { color: var(--muted); }
+:root[data-theme="light"] .line-badge { color: #c4001a; }
+:root[data-theme="light"] .line-badge.kind-branch { color: #9a5b00; } :root[data-theme="light"] .line-badge.kind-async { color: #0060c8; } :root[data-theme="light"] .line-badge.kind-return { color: #1b7a37; }
+/* on a phone a finger on the step itself opens the same page as its question mark, so the mark gives its room to the pencil */
+@media (pointer: coarse) { .shell.phone .box-more { opacity: 0; pointer-events: none; } .shell.phone .box-more:focus-visible { opacity: 1; } }
+
+/* a layer over the whole screen ends where the keyboard begins */
+:root.is-typing :is(.drop.sheet, .settings) { top: var(--seen-top, 0) !important; bottom: auto !important; height: var(--seen) !important; max-height: none !important; }
+:root.is-typing .settings-sheet { max-height: 100%; }
+
+/* almost no room above the keyboard: the box being typed in is laid over the strip that can be seen, wherever it lives. Whatever holds it is made plain, so nothing bends, scales or covers it.
+   Only while the cursor is really in a box: Send takes it away before the keyboard has gone, and the page must not be blank meanwhile. */
+:root.is-tight:has(:is(textarea, input:not([type="checkbox"]):not([type="range"]):not([type="file"]), [data-testid="chat-send"]):focus) {
+  :focus-within:not(:focus) { transform: none !important; transform-style: flat !important; perspective: none !important; filter: none !important; backdrop-filter: none !important; will-change: auto !important; contain: none !important; container-type: normal !important; animation: none !important; zoom: 1 !important; --drawn: 1 !important; z-index: 9999 !important; }
+  & body :focus-within:not(:focus) { overflow: visible !important; clip-path: none !important; mask: none !important; }
+  & body * { visibility: hidden; }
+  :is(textarea, input:not([type="checkbox"]):not([type="range"]):not([type="file"])):focus { position: fixed !important; top: var(--seen-top, 0) !important; bottom: auto !important; left: 0 !important; right: auto !important; width: calc(100% - var(--beside, 0px)) !important; max-width: none !important; height: var(--seen) !important; min-height: 0 !important; max-height: none !important; margin: 0 !important; box-sizing: border-box !important; z-index: 9999 !important; background: var(--bg) !important; color: var(--text) !important; transform: none !important; zoom: 1 !important; visibility: visible !important; }
+  .chat-row { --beside: 64px; }
+  .chat-row:focus-within [data-testid="chat-send"] { position: fixed !important; top: calc(var(--seen-top, 0px) + 2px) !important; right: 8px !important; z-index: 10000 !important; margin: 0 !important; }
+  .chat-row:focus-within [data-testid="chat-send"], .chat-row:focus-within [data-testid="chat-send"] * { visibility: visible !important; }
 }

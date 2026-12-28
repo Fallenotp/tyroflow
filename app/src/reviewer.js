@@ -27,12 +27,31 @@ Then one plain sentence saying why.`;
 export const REVIEWS = {
   second: { at: 11, name: 'A second opinion', standard: 'Could this design work as drawn? Check that every step has something leading into it and out of it, that each handoff says what is passed along, and that nothing the idea needs is missing.' },
   final: { at: 18, name: 'Independent check', standard: 'Could someone who was not in the conversation carry this plan out from what is written? Check that every step is connected, every step has a proof a person could really check, every handoff has a passing grade, and no two parts disagree.' },
+  vague: { at: 18, name: 'Second look at unclear words', standard: `Judge only words in the request or the plan that a builder would have to guess at, never the design, the steps or the style. The first vagueness paper (if there is one) was written by the planner, which may have called its own request clear, so read the request fresh and do not take that paper's verdict as true. Every issue must quote 3 or more words, copied exactly from the request or the plan, in double quotes, and say what a builder would have to guess there. If every part is clear enough to build from, write the single line: none, and the verdict accept.` },
   specialists: { at: 9, name: 'Specialist views', standard: 'Look at the design as the two or three kinds of specialist this project would normally need, each on their own. For each issue, say which specialist would raise it.' },
   attack: { at: 16, name: 'Try to break it', standard: 'Your only job is to find holes. Look for the ways this plan fails in real use: what a careless user, a missing piece, or a bad day would break.' },
 };
-export const reviewKindsAt = (n, on = {}) => Object.entries(REVIEWS).filter(([k, r]) => r.at === n && (k === 'second' || k === 'final' || on[k])).map(([k]) => k);
+export const reviewKindsAt = (n, on = {}) => Object.entries(REVIEWS).filter(([k, r]) => r.at === n && (k === 'second' || k === 'final' || (k === 'vague' ? !on.no_vague_check : on[k]))).map(([k]) => k);
 
-export const reviewTask = (cards, kind) => `The plan (the steps on the beginner's chart, with what each hands to the next):\n${String(cards).slice(0, 150000)}\n\nWhat to check it against: ${(REVIEWS[kind] || REVIEWS.final).standard}`;
+export const reviewTask = (cards, kind) => kind === 'vague'
+  ? `${String(cards).slice(0, 150000)}\n\nWhat to check it against: ${REVIEWS.vague.standard}`
+  : `The plan (the steps on the beginner's chart, with what each hands to the next):\n${String(cards).slice(0, 150000)}\n\nWhat to check it against: ${(REVIEWS[kind] || REVIEWS.final).standard}`;
+
+// What the "vague" review is handed in place of the plain plan. The request and the first paper come first, so a long plan is
+// the part that is cut, never them.
+export const vagueReviewCards = (plan, request, paper) => `The person's first message, exactly as written:\n${String(request || '').trim() || '(none)'}\n\nThe first vagueness paper the planner wrote about it:\n${String(paper || '').trim() || 'No vagueness paper was written, so there is none to read.'}\n\nThe finished plan (the steps on the beginner's chart, with what each hands to the next):\n${String(plan || '')}`;
+
+// spaces collapsed, case ignored, curly quotes and no-break spaces made plain
+const norm = (s) => String(s).replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\s+/g, ' ').trim().toLowerCase();
+// Keeps an issue only when it quotes 3 or more words that really are in the plan or the request. Code checks the quote, never the vagueness.
+export function anchorIssues(got, plan, request) {
+  const hay = norm(`${plan}\n${request}`);
+  const quoted = (i) => [...`${i.what} ${i.options}`.matchAll(/["\u201c\u2018]([^"\u201d\u2019]{3,}?)["\u201d\u2019]/g)].map((m) => norm(m[1])).some((q) => q.split(' ').length >= 3 && hay.includes(q));
+  const all = got.issues || [], found = all.filter(quoted), issues = found.slice(0, 5).map((i, k) => ({ ...i, n: k + 1 }));
+  const dropped = all.length - issues.length;
+  const drop = all.length > 0 && !issues.length && got.verdict === 'revise';
+  return { ...got, issues, dropped, verdict: drop ? 'accept with notes' : got.verdict, why: drop ? 'No issue quoted words that are in the request or the plan, so none was kept.' : got.why };
+}
 
 // Reads what the reviewer handed back. Anything that does not fit the form is dropped, so a rambling answer cannot pass as a review.
 export function readReview(raw) {

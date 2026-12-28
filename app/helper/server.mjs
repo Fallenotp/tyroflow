@@ -37,6 +37,8 @@ import { REVIEW_SOUL, REVIEWS, reviewTask, readReview } from '../src/reviewer.js
 import { LEAD_SOUL } from '../src/soul.js';
 import * as fx from '../src/field-expert.js';
 import { publicPage } from './public-source.mjs';
+import { pickTemplate } from './template-pick.mjs';
+import { startProject } from './start-project.mjs';
 import { chatInput, credentialTransport, hideKey, serviceUrl } from './service-config.mjs';
 
 // A passcode protects the app from other devices. This computer itself never needs it.
@@ -652,6 +654,14 @@ const route = async (req, res, send) => {
   if (req.url === '/api/chart' && req.method === 'POST') {
     const body = await read(req, 2 * 1024 * 1024);
     try { return send(200, JSON.stringify(await saveChart(JSON.parse(body)))); } catch { return send(200, JSON.stringify({ ok: false, error: 'The chart could not be saved.' })); }
+  }
+  if (req.url === '/api/template-pick' && req.method === 'POST') {
+    let j; try { j = JSON.parse(await read(req, 64 * 1024)); } catch { return send(400, JSON.stringify({ ok: false, error: 'Bad request' })); }
+    return send(200, JSON.stringify({ ok: true, pick: await pickTemplate(String(j?.job || '')) }));
+  }
+  if (req.url === '/api/start-project' && req.method === 'POST') {
+    let j; try { j = JSON.parse(await read(req, 64 * 1024)); } catch { return send(400, JSON.stringify({ ok: false, error: 'Bad request' })); }
+    return send(200, JSON.stringify({ ok: true, ...(await startProject({ title: typeof j?.title === 'string' ? j.title.slice(0, 200) : '', projectType: j?.project_type, short: !!j?.short, planId: typeof j?.plan_id === 'string' ? j.plan_id.slice(0, 200) : '' })) }));
   }
   if (req.url === '/api/expert' && req.method === 'POST') {
     let j; try { j = JSON.parse(await read(req, 256 * 1024)); } catch { return send(400, JSON.stringify({ ok: false, error: 'Bad request' })); }

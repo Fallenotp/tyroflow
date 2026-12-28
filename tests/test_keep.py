@@ -84,8 +84,8 @@ try:
     ok("the panel has what the drop-down had", "The AI asks you questions" in P("details").inner_text() and "Proof it works" in P("details").inner_text())
     P("details-close").tap(); ph.wait_for_timeout(700)
     ok("closing it goes back to the chart", P("box-Questions").is_visible())
-    P("more-Questions").tap(); ph.wait_for_timeout(1200)
-    ok("the question mark does the same", P("details").is_visible() and P("drop-Questions").count()==0)
+    q=P("box-Questions").bounding_box(); ph.touchscreen.tap(q["x"]+q["width"]-12, q["y"]+q["height"]-12); ph.wait_for_timeout(1200)   # on a phone the whole step is one button: the mark in its corner is not drawn
+    ok("the corner where the question mark sits does the same", P("details").is_visible() and P("drop-Questions").count()==0)
     P("details-edit").scroll_into_view_if_needed(); P("details-edit").tap(); ph.wait_for_timeout(900)
     eb=P("editcard-Questions").bounding_box()
     ok("editing on a phone is a whole page, not a small sheet", eb and eb["x"]==0 and eb["width"]==390 and eb["height"]>650)

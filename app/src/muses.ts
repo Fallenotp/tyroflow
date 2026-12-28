@@ -12,12 +12,6 @@ const maskColors: Record<keyof typeof muses, string> = {
 
 export const museColor = (muse: string) => maskColors[muse as keyof typeof muses] ?? maskColors.round;
 
-export function variantFor(count: number, last: number) {
-  if (count <= 1) return 0;
-  const pick = Math.floor(Math.random() * (last < 0 ? count : count - 1));
-  return last >= 0 && pick >= last ? pick + 1 : pick;
-}
-
 export type Expression = 'wink' | 'shock' | 'blink' | 'smile' | 'sleep' | 'laugh';
 
 // Coordinates are shared with tools/muse-preview/muses.py, with the origin at the head centre.

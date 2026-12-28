@@ -26,7 +26,7 @@ import { Box } from './box';
 import { tidyPlaces } from './tidy';
 import { KINDS, kindOf, areaOf } from './kinds';
 import { PlanningStrip } from './planning-strip';
-import { setSurface, registerApplier, applyOp, setOpen, useOpen, useSurface, setFileNote, useFileNote, registerFit, registerPan, sizeHeld, closeStep, onRemoveSteps } from './live';
+import { setSurface, registerApplier, applyOp, setOpen, useOpen, useSurface, setFileNote, useFileNote, registerFit, registerPan, sizeHeld, stepIntoView, hasTouch, closeStep, onRemoveSteps } from './live';
 import { skipBuild, building, playful } from './buildup';
 import { log, currentState, subscribe } from './record';
 import { FlickStroke, flickStep } from './chart-flick';
@@ -125,6 +125,9 @@ function useProps(startNarrow: boolean) {
   );
 }
 
+// On a touch screen the chart stays one column for longer: side by side, its words would shrink to half their size.
+const narrowBelow = () => (hasTouch() ? 900 : NARROW);
+
 // Re-arranges the chart when its panel is squeezed or widened, and holds the two quiet corner controls.
 function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
   const tools = usePlaygroundTools();
@@ -135,7 +138,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
   // show the whole chart; in the single-column view fill the width and start at the top, so boxes stay readable
   const fit = () => {
     try {
-      if (mode.current !== 'narrow' || !box.current || box.current.clientWidth >= NARROW) {
+      if (mode.current !== 'narrow' || !box.current || box.current.clientWidth >= narrowBelow()) {
         // show everything with room around it, and clear of the corner controls
         const j = ctx.document.toJSON() as any; if (!j.nodes.length) return;
         const l = Math.min(...j.nodes.map((n: any) => n.meta.position.x - (n.data?.w ?? 175) / 2)), r = Math.max(...j.nodes.map((n: any) => n.meta.position.x + (n.data?.w ?? 175) / 2));
@@ -147,11 +150,16 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
         return;
       }
       const json = ctx.document.toJSON() as any; if (!json.nodes.length) return;
-      const w = box.current.clientWidth, h = box.current.clientHeight, bw = 175 + 150;
+      const w = box.current.clientWidth, h = box.current.querySelector('.chart-surface')?.clientHeight || box.current.clientHeight, bw = 175 + 150;
       const top = Math.min(...json.nodes.map((n: any) => n.meta.position.y));
-      const fh = (bw * h) / w;   // before the chart is laid out its width is 0: do not fit to a size that is not a number
-      if (!Number.isFinite(fh) || !Number.isFinite(top) || w <= 0) return;
-      ctx.playground.config.fitView(new Rectangle(-bw / 2, top - 44, bw, fh), false, 0);   // the first step starts clear of the progress bar
+      const bottom = Math.max(...json.nodes.map((n: any) => n.meta.position.y + 110));
+      const topPadding = 44, bottomPadding = 32;   // the first step starts clear of the progress bar
+      const widthHeight = (bw * h) / w;   // before the chart is laid out its width is 0: do not fit to a size that is not a number
+      const columnHeight = bottom - top + topPadding + bottomPadding;
+      if (!Number.isFinite(widthHeight) || !Number.isFinite(columnHeight) || w <= 0) return;
+      // a short column is shown whole; a long one stops at a readable size and is scrolled
+      const fitHeight = Math.max(widthHeight, Math.min(columnHeight, h / (hasTouch() ? 1 : 0.75)));
+      ctx.playground.config.fitView(new Rectangle(-bw / 2, top - topPadding, bw, fitHeight), false, 0);
     } catch {}
   };
   const fitRef = useRef(fit); fitRef.current = fit;
@@ -166,7 +174,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
   // Which way the chart runs: left to right, top to bottom, or chosen by the width of its panel.
   const [flow, setFlow] = useState<'auto' | 'across' | 'down'>(() => { try { return (localStorage.getItem('tyroflow.flow') as any) || 'auto'; } catch { return 'auto'; } });
   const flowRef = useRef(flow); flowRef.current = flow;
-  const want = (w: number) => (flowRef.current === 'down' ? 'narrow' : flowRef.current === 'across' ? 'wide' : w < NARROW ? 'narrow' : 'wide');
+  const want = (w: number) => (flowRef.current === 'down' ? 'narrow' : flowRef.current === 'across' ? 'wide' : w < narrowBelow() ? 'narrow' : 'wide');
   // re-arranges every box and line for the new direction
   const arrange = (next: 'wide' | 'narrow') => {
     const now = ctx.document.toJSON() as any;
@@ -230,7 +238,8 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
         if (next !== (mode.current ?? 'wide')) arrangeRef.current(next);
         mode.current = next;
         box.current?.setAttribute('data-mode', next);
-        if (changed && !openRef.current && !sizeHeld()) [60, 400].forEach((ms) => setTimeout(() => fitRef.current(), ms));
+        // just after a step is pressed the chart keeps its size, so it only slides to that step
+        if (changed && !openRef.current) { const show = sizeHeld() ? stepIntoView : () => fitRef.current(); [60, 400].forEach((ms) => setTimeout(show, ms)); }
       }, 150);
     });
     ro.observe(box.current);
@@ -478,7 +487,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
   useEffect(() => { const z = (tools as any).zoom || 1; const reading = anyOpen?.startsWith('box:') || anyOpen?.startsWith('line:'); if (reading && (z / zoomAtOpen.current > 1.25 || z / zoomAtOpen.current < 0.8)) setOpen(null); }, [zoomNow]);
   useEffect(() => {
     let at: any = null;
-    const close = () => { (document.activeElement as HTMLElement | null)?.blur?.(); setTimeout(() => setOpen(null), 0); };   // leaving a field saves it first
+    const close = (typing = false) => { if (!typing) (document.activeElement as HTMLElement | null)?.blur?.(); setTimeout(() => setOpen(null), 0); };   // leaving a field saves it first; a tap in the row that holds the cursor, Send above all, keeps it there
     const dn = (ev: PointerEvent) => { at = { x: ev.clientX, y: ev.clientY, t: ev.target }; };
     const upp = (ev: PointerEvent) => {
       const s = at; at = null; const t = s?.t as HTMLElement; if (!t?.closest || Math.hypot(ev.clientX - s.x, ev.clientY - s.y) > 8) return;
@@ -492,7 +501,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
           if (words) { if (words.getAttribute('aria-expanded') !== 'true') setTimeout(() => words.click(), 0); return; }
         }
       }
-      close();
+      close(!!t.closest('.chat-row')?.contains(document.activeElement));
       if (t.closest('.chart') && !t.closest('[class*="gedit-selector-bounds"]')) {
         if (ctx.selection.selection.length) { ctx.selection.selection = []; setPicked(0); }
         if (currentState().pointer) log('point', { id: null });
@@ -579,7 +588,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
   return (<>
     {pick && <div className={`pickbox${pick.armed ? ' armed' : ''}`} data-testid="pickbox" style={{ left: pick.left, top: pick.top, width: pick.width, height: pick.height }} />}
     {picked > 0 && pickedByBox.current && <div className="picked" data-testid="picked">{picked === 1 ? '1 step picked. Drag it to move it.' : `${picked} steps picked. Drag any one of them to move them all.`} <button onClick={() => { ctx.selection.selection = []; setPicked(0); }}>Let go</button> <button className="picked-remove" data-testid="picked-remove" onClick={() => removeSteps(pickedIds())}>Remove</button></div>}
-    {!anyOpen && bands.map((b) => <div key={b.label} className="band" data-testid="band" style={{ left: b.left, top: b.top, width: b.width, height: b.height }}><span>{b.label}</span></div>)}
+    {!anyOpen && <div className="bands">{bands.map((b) => <div key={b.label} className="band" data-testid="band" style={{ left: b.left, top: b.top, width: b.width, height: b.height }}><span>{b.label}</span></div>)}</div>}
     <StepList host={box as any} />
     {(surface.nodes || []).length === 0 && (
       <div className="empty-chart" data-testid="empty-chart">
@@ -613,9 +622,15 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
           <li><i className="k-band" />Steps that belong to the same area of the plan</li>
           {KINDS.map((k) => <li key={k.id} data-testid={`key-${k.id}`}><i className={`k-box kind-${k.id}`} />{k.name}: {k.plain}</li>)}
           <li><i className="k-dir"><BroomSparkles size={13} strokeWidth={1.75} /></i>The broom button tidies the chart: every step evenly spaced, in order. Undo puts it back</li>
-          <li><i className="k-dir">↘</i>The arrow button in the corner switches the chart between left to right, top to bottom, and automatic</li>
+          <li className="k-flow"><i className="k-dir">↘</i>The arrow button in the corner switches the chart between left to right, top to bottom, and automatic</li>
           <li><i className="k-in" />This step has more steps inside. Open it from its drop-down</li>
         </ul>
+        <div className="key-tools" role="group" aria-label="Size and direction">
+          <button data-testid="key-flow" onClick={cycleFlow}>Direction: {flow === 'auto' ? 'chosen for you' : flow === 'down' ? 'top to bottom' : 'left to right'}</button>
+          <button data-testid="key-zoom" onClick={() => ctx.playground.config.updateConfig({ zoom: 1 })}>Regular size (now {zoomNow}%)</button>
+          <button aria-label="Smaller" data-testid="key-smaller" onClick={() => (tools as any).zoomout?.()}><Minus size={16} strokeWidth={1.75} /></button>
+          <button aria-label="Larger" data-testid="key-larger" onClick={() => (tools as any).zoomin?.()}><Plus size={16} strokeWidth={1.75} /></button>
+        </div>
         {note && <p className="dim" data-testid="file-note">{note}</p>}
       </div>
     )}
