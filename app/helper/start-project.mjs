@@ -95,7 +95,7 @@ function begin(folder, { title, projectType, short }, { script, python, timeout,
     const stop = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch {} };
     const end = (r) => { clearTimeout(timer); rmSync(scratch, { recursive: true, force: true }); done(r); };
     const timer = setTimeout(() => { stop(); end(no('The tool took too long and was stopped.')); }, timeout);
-    child.stdout.on('data', (d) => { if (out.length < 20000) out += d; });
+    child.stdout.setEncoding('utf8').on('data', (d) => { if (out.length < 20000) out += d; });
     child.on('error', () => end(no('The start tool could not be run.')));
     child.on('close', (code) => end(read(out, code)));
   });

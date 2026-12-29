@@ -22,14 +22,15 @@ const safePlan = (p) => String(p || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 
 const fileOf = (dir, about, plan) => (about === 'plan' ? join(dir, 'plans', `${safePlan(plan)}.md`) : join(dir, `${about}.md`));
 const linesOf = (text) => String(text || '').split('\n').map((l) => l.trim()).filter((l) => l.startsWith('- ')).map((l) => l.slice(2).trim()).filter(Boolean);
 const textOf = (lines) => lines.map((l) => `- ${l}`).join('\n') + (lines.length ? '\n' : '');
-const readLines = async (dir, file) => { try { return linesOf(await readOwn(dir, file)); } catch { return []; } };
+const readLines = async (dir, file) => { try { return linesOf(await readOwn(dir, file)); } catch (e) { if (e.code === 'ENOENT') return []; throw e; } };   // one that cannot be read is not empty: it would be written over
+const seeLines = async (...a) => { try { return await readLines(...a); } catch { return []; } };   // only to look at
 
 // What the person typed, taken from the app's own record of the conversation.
 export const saidBy = (logLines) => logLines.map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((e) => e && e.type === 'chat.msg' && e.who === 'you' && !e.generated).map((e) => String(e.text || ''));
 
 async function reindex(dir) {
   let plans = []; try { plans = (await listOwn(dir, join(dir, 'plans'))).filter((f) => f.endsWith('.md')).sort(); } catch {}
-  const have = []; for (const f of ['person.md', 'lessons.md']) if ((await readLines(dir, join(dir, f))).length) have.push(f);
+  const have = []; for (const f of ['person.md', 'lessons.md']) if ((await seeLines(dir, join(dir, f))).length) have.push(f);
   await writeOwn(dir, join(dir, 'index.md'), ['# Memory', '', ...have.map((f) => `- [${f.replace('.md', '')}](${f})`), ...plans.map((f) => `- [plan ${f.replace('.md', '')}](plans/${f})`), ''].join('\n'));
 }
 
@@ -59,12 +60,12 @@ async function save1(dir, { about, plan, line, quote, replaces }, said) {
   lines.push(text);
   const out = textOf(lines);
   if (out.length > CAPS[about]) return { ok: false, why: 'full', cap: CAPS[about], size: out.length };
+  let old = ''; try { old = await readOwn(dir, join(dir, 'proof.ndjson')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   await writeOwn(dir, file, out);
   // read it back: a save that cannot be seen on disk did not happen
   const back = await readLines(dir, file);
   if (!back.some((l) => l === text) || (replaced && back.some((l) => l === replaced))) return { ok: false, why: 'the file did not hold the change' };
   const proof = { t: Date.now(), about, ...(about === 'plan' ? { plan: safePlan(plan) } : {}), line: text, quote: String(quote).trim().slice(0, 400), ...(replaced ? { replaced } : {}) };
-  let old = ''; try { old = await readOwn(dir, join(dir, 'proof.ndjson')); } catch {}
   await writeOwn(dir, join(dir, 'proof.ndjson'), old + JSON.stringify(proof) + '\n');
   await reindex(dir);
   return { ok: true, saved: true, ...(replaced ? { replaced } : {}), size: out.length, cap: CAPS[about] };
@@ -82,7 +83,7 @@ async function forget1(dir, { about, plan, line }) {
 
 // What is read with every message. Empty when nothing has been saved, so a new person pays nothing.
 export async function standing(dir) {
-  const person = await readLines(dir, join(dir, 'person.md')), lessons = await readLines(dir, join(dir, 'lessons.md'));
+  const person = await seeLines(dir, join(dir, 'person.md')), lessons = await seeLines(dir, join(dir, 'lessons.md'));
   if (!person.length && !lessons.length) return '';
   return ['What you already know about this person, from earlier plans. Use it; do not read it back to them.',
     person.length ? `About them:\n${textOf(person).trim()}` : '', lessons.length ? `Corrections they made before. Do not repeat these mistakes:\n${textOf(lessons).trim()}` : ''].filter(Boolean).join('\n');
@@ -92,11 +93,11 @@ export async function standing(dir) {
 // `own`: this plan's record, for when the person comes back to it. `others`: records of other plans, for "what you already have".
 export async function records(dir, { plan, own, others }) {
   const out = [];
-  if (own && safePlan(plan)) { const l = await readLines(dir, fileOf(dir, 'plan', plan)); if (l.length) out.push(`What was settled in this plan before:\n${textOf(l).trim()}`); }
+  if (own && safePlan(plan)) { const l = await seeLines(dir, fileOf(dir, 'plan', plan)); if (l.length) out.push(`What was settled in this plan before:\n${textOf(l).trim()}`); }
   if (others) {
     let files = []; try { files = (await listOwn(dir, join(dir, 'plans'))).filter((f) => f.endsWith('.md') && f !== `${safePlan(plan)}.md`).sort(); } catch {}
     let room = 2400; const parts = [];
-    for (const f of files) { const l = await readLines(dir, join(dir, 'plans', f)); if (!l.length) continue; const t = `From the earlier plan "${f.replace('.md', '')}":\n${textOf(l).trim()}`; if (t.length > room) break; room -= t.length; parts.push(t); }
+    for (const f of files) { const l = await seeLines(dir, join(dir, 'plans', f)); if (!l.length) continue; const t = `From the earlier plan "${f.replace('.md', '')}":\n${textOf(l).trim()}`; if (t.length > room) break; room -= t.length; parts.push(t); }
     if (parts.length) out.push(`The person's earlier plans. Mention only what could be reused here:\n${parts.join('\n')}`);
   }
   return out.join('\n');
@@ -105,9 +106,9 @@ export async function records(dir, { plan, own, others }) {
 // Everything, for the person to read in settings.
 export async function show(dir) {
   let plans = []; try { plans = (await listOwn(dir, join(dir, 'plans'))).filter((f) => f.endsWith('.md')).sort(); } catch {}
-  const person = await readLines(dir, join(dir, 'person.md')), lessons = await readLines(dir, join(dir, 'lessons.md'));
+  const person = await seeLines(dir, join(dir, 'person.md')), lessons = await seeLines(dir, join(dir, 'lessons.md'));
   const size = (l) => textOf(l).length;
-  return { ok: true, person, lessons, caps: CAPS, sizes: { person: size(person), lessons: size(lessons) }, plans: await Promise.all(plans.map(async (f) => ({ plan: f.replace('.md', ''), lines: await readLines(dir, join(dir, 'plans', f)) }))) };
+  return { ok: true, person, lessons, caps: CAPS, sizes: { person: size(person), lessons: size(lessons) }, plans: await Promise.all(plans.map(async (f) => ({ plan: f.replace('.md', ''), lines: await seeLines(dir, join(dir, 'plans', f)) }))) };
 }
 
 // Read-only check of a memory folder. Returns the list of problems; an empty list means it is sound.

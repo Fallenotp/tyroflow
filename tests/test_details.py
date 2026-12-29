@@ -65,7 +65,7 @@ try:
     ok("after reopening: still pointing at the same handoff", "Build a step to Check it" in T("pointer").inner_text())
     T("line-build_to_check").dblclick(); pg.wait_for_timeout(300)
     ok("after reopening: the passing grade is still on the line", T("contract-grade-build_to_check").input_value()=="all tests pass")
-    lg=pg.evaluate("localStorage.getItem('flowchart.log')").split("\n"); kinds=[json.loads(l)["type"] for l in lg]
+    lg=pg.evaluate("Object.keys(localStorage).filter(k => k.startsWith('flowchart.change.')).map(k => JSON.parse(localStorage[k])).sort((a, b) => a.t - b.t)"); kinds=[e["type"] for e in lg]   # one entry per change
     ok("everything is in one log, one line per action", len(lg)>=8 and {"point","pin.add","contract.set","note.add","note.edit"}<=set(kinds))
     T("note-remove").click(); pg.wait_for_timeout(300); ok("an idea can be removed", T("note").count()==0)
     T("chat-back").click(); pg.wait_for_timeout(200); ok("pointing can be cleared", "Whole plan" in T("pointer").inner_text())

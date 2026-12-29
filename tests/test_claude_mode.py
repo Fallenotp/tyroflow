@@ -61,14 +61,16 @@ try:
     ok("the record is saved in Claude's store, in the person's private area", len(paths)>=1 and all(p.startswith("data/users/u123/log-") for p in paths))
     ok("many actions are kept in few documents", len(paths)==1 and len(store[paths[0]]["events"])>=5)
     ok("every action carries its own id", all(e.get("k") for e in store[paths[0]]["events"]))
-    pg.evaluate("localStorage.removeItem('flowchart.log')"); pg.reload(); pg.wait_for_timeout(3500)
+    pg.evaluate("Object.keys(localStorage).filter(k => /^flowchart\\.(log|change)/.test(k)).forEach(k => localStorage.removeItem(k))"); pg.reload(); pg.wait_for_timeout(3500)
     T("chat-back").click(); pg.wait_for_timeout(300)
     ok("after reopening, everything comes back from Claude's store", T("box-Share it").count()==1 and T("msg-ai").count()==1)
     # a second device: same store, different device id
+    before=json.loads(pg.evaluate("localStorage.getItem('fakedb')"))
     pg.evaluate("localStorage.setItem('tyroflow.device','otherdevice1')"); pg.reload(); pg.wait_for_timeout(3000)
     T("btn-scratch").click(); pg.wait_for_timeout(600); T("note-input").fill("from the second device"); T("note-input").press("Enter"); pg.wait_for_timeout(900)
     store=json.loads(pg.evaluate("localStorage.getItem('fakedb')"))
-    ok("a second device writes its own pages and never overwrites the first", len(store)==2 and any("otherdevice1" in p for p in store))
+    # every open page of the app writes documents of its own; what was there before is there word for word
+    ok("a second device writes its own pages and never overwrites the first", any("otherdevice1" in p and p not in before for p in store) and all(store.get(p)==d for p,d in before.items()))
     ok("...and still sees what the first device did", T("note").count()==1 and pg.locator('[data-testid="box-Share it"]').count()==1)
     # pictures and saving, inside Claude
     from PIL import Image; Image.new("RGB",(900,600),(30,120,220)).save("/tmp/blue.png")

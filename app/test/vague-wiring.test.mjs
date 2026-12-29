@@ -53,7 +53,7 @@ test('no scene or muse file mentions the vague code, and the vague code imports 
 });
 
 test('step 1 and the walk are asked for through the one place the other skills are asked for', () => {
-  assert.match(page, /skillGuide\(planningOf\(currentState\(\)\)/);
+  assert.match(page, /skillGuide\(planningOf\(now\)/);
   assert.match(page, /skillHolds\(planningOf\(st\)/);
 });
 

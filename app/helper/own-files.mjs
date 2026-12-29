@@ -47,6 +47,20 @@ export async function appendOwn(root, file, text) {
   try { await handle.appendFile(text); } finally { await handle.close(); }
 }
 
+export async function cutOwn(root, file, bytes) {
+  await parent(root, file); const handle = await regular(file, fs.O_RDWR);
+  try { await handle.truncate(bytes); } finally { await handle.close(); }
+}
+
+// Comes back when the file is really on the disk, and, the first time, its name in the folder too. No file yet: nothing to wait for.
+const inFolder = new Set();
+export async function settleOwn(root, file) {
+  let handle; try { await parent(root, file); handle = await regular(file, fs.O_RDWR); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
+  try { await handle.sync(); } finally { await handle.close(); }
+  if (inFolder.has(file) || process.platform === 'win32') return;
+  const folder = await open(dirname(file), fs.O_RDONLY); try { await folder.sync(); } finally { await folder.close(); } inFolder.add(file);
+}
+
 export async function writeOwn(root, file, text) {
   await parent(root, file, true);
   const entry = await lstat(file).catch((e) => { if (e.code !== 'ENOENT') throw e; });

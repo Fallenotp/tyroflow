@@ -58,17 +58,26 @@ export function hearAnswer(p: Planning, lastAi: string, said: string): boolean |
 }
 export const heldAt = (p: Planning, to: number) => p.step <= 3 && to > 3 && !p.agreed;
 // The line or two the AI is given each turn.
+// The app counts, the AI judges: without these it cannot see what is loose or ungraded, and would have to guess.
+export function readyFacts(nodes: any[], edges: any[], contracts: Record<string, { grade?: string }>, notes: { text?: string; kind?: string }[]): string {
+  const name = (id: string) => nodes.find((n) => n.id === id)?.data?.label ?? id, some = (l: string[]) => (l.length ? `${l.slice(0, 12).join('; ')}${l.length > 12 ? `; and ${l.length - 12} more` : ''}` : 'none');
+  const alone = nodes.filter((n) => !edges.some((e) => e.sourceNodeID === n.id || e.targetNodeID === n.id)).map((n) => n.data?.label);
+  const loose = notes.filter((n) => !n.kind).map((n) => String(n.text || 'a picture').slice(0, 80));
+  const open = edges.filter((e) => !String(contracts[e.data?.id]?.grade || '').trim()).map((e) => `${name(e.sourceNodeID)} to ${name(e.targetNodeID)}${e.data?.role === 'error' ? ' (goes back after a failure)' : ''}`);
+  return `Counted by the app for that check. Steps connected to nothing: ${some(alone)}. Loose ideas on the scratch pad: ${some(loose)}. Handoffs with no passing grade: ${some(open)}.`;
+}
+const CHECKED = 'check three things yourself and fix or ask about any that fail: every step is connected to another step; no loose ideas are left on the scratch pad; every handoff has a passing grade.';
 export function guide(p: Planning, on: Record<string, boolean>): string {
   const s = stepAt(p.step); const checks = CHECKS.filter((c) => c.at === s.n && on[c.id] && !REVIEWS[c.id]);
   const free = CHECKS.filter((c) => !on[c.id] && !p.offered[c.id]);
-  if (on.no_path) return '';
+  if (on.no_path) return `Before you first call the plan ready, ${CHECKED} Do this once, not every turn, and do not show it to the person as a list or as boxes to tick.`;
   return [
     `Planning path: step ${s.n} of 19, "${s.name}" (part: ${s.stage}${p.short ? ', short path' : ''}). At this step: ${s.tell}`,
     on.expert && p.expert?.[s.n]?.yes ? 'An expert has researched this step. Their findings are in "Expert findings" below: work to that standard, and when you repeat one of their findings keep its source number in square brackets.' : '',
     // what happened to this step's outside reviews, said plainly so the planner never fills the gap itself
     ...reviewKindsAt(s.n, on).map((k) => { const r = p.review?.[`${s.n}:${k}`]; return !r ? '' : r.yes ? `The outside review "${REVIEWS[k].name}" is done (verdict: ${r.verdict}). It is in "Outside review" below.` : `The outside review "${REVIEWS[k].name}" could not be run (${r.why}). Tell the person plainly that this check has NOT been done. Do not do it yourself in its place.`; }),
     checks.length ? `Switched on for this step: ${checks.map((c) => c.tell).join('; ')}.` : '',
-    s.n >= 18 ? 'Before the plan is called ready, check three things yourself and fix or ask about any that fail: every step is connected to another step; no loose ideas are left on the scratch pad; every handoff has a passing grade.' : '',
+    s.n >= 18 ? `Before the plan is called ready, ${CHECKED}` : '',
     s.n === 3 && !p.agreed ? 'The person has not yet said yes to your summary, so the plan stays at step 3. If they said no or changed something, take it in, say the idea back again and ask again.' : '',
     s.n === 19 || (s.n === 3 && !p.agreed) ? '' : `When this step is done, say so in a few words and put {"op":"plan_step","to":${after(s.n, p.short, on)}} in the CHART list. Do not skip ahead unless the person asks.`,
     (s.n === 8 || s.n === 12 || s.n === 17) && free.length ? `If one extra check would clearly help this project, offer it with {"op":"offer_check","id":"one of: ${free.map((c) => c.id).join(', ')}"}; at most one per reply.` : '',

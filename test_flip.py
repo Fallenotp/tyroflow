@@ -120,8 +120,8 @@ def keep_picture(name, b, url):
             variant: +c.dataset.variant, window: [Math.round(c.getBoundingClientRect().width),
             Math.round(c.getBoundingClientRect().height)]})""")
         keep.click()
-        events = pg.evaluate(r"""() => localStorage.getItem('flowchart.log').split('\n')
-            .map(JSON.parse).filter(e => e.type === 'archive.kept')""")
+        events = pg.evaluate(r"""() => Object.keys(localStorage).filter(k => k.startsWith('flowchart.change.')).map(k => JSON.parse(localStorage[k]))
+            .filter(e => e.type === 'archive.kept')""")
         assert len(events) == 1, events
         event = events[0]
         assert {k: event[k] for k in shown} == shown, event

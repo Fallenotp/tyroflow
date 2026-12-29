@@ -215,7 +215,7 @@ def main():
                     case(f"{name}: hints are not cut off with three panels open", three_hints)
                 case(f"{name}: nothing scrolls sideways", lambda: pg.evaluate("() => document.documentElement.scrollWidth > innerWidth + 1 ? document.documentElement.scrollWidth : null"))
                 a.close()
-            def saved():   # a step someone moved, and one they added, stay exactly where the live app puts them
+            def saved():   # a step someone moved, and one they added, stay exactly where a running Tyroflow puts them
                 events = [{"t": 1, "k": "m", "type": "chart.op", "plan": "first", "op": {"op": "move", "narrow": True, "moves": [{"id": "done", "x": 0, "y": 790}]}}, {"t": 2, "k": "n", "type": "chart.op", "plan": "first", "op": {"op": "add_box", "id": "own", "name": "My own", "by": "human"}}]
                 a = App(b, url, (390, 844), events); a.tab("canvas"); a.pg.wait_for_timeout(900)
                 at = a.pg.evaluate("() => Object.fromEntries(window.__tf.document.toJSON().nodes.map(n => [n.id, n.meta.position.y]))"); bad = a.pg.evaluate(OVERLAP, [".box", ".box"]); a.close()
@@ -334,6 +334,71 @@ def main():
                     a.pg.locator(".box-pencil").first.tap(); a.pg.wait_for_timeout(900); bad += [] if a.pg.locator(".drop.edit").count() else [[size, "a tap on the pencil opens nothing"]]; a.close()
                 return bad
             case("phone and tablet: a drag that starts on any part of a step moves it, and a tap on its pencil still edits", drags)
+            def held():   # what arrives from elsewhere never changes the chart under the hand, it is not lost, and neither is what the hand did
+                bad = []
+                late = [{"t": 1, "k": "late0", "type": "plan.new", "id": "late", "name": "Pumpkins"}, {"t": 2, "k": "late1", "type": "chart.op", "plan": "late", "op": {"op": "add_box", "id": "pumpkin", "name": "Pumpkin bed"}}]
+                for what in ("plans beside the app", "another device", "the first answer"):
+                    for hand in ("finger", "mouse"):
+                        if hand == "finger": cx = b.new_context(viewport={"width": 1180, "height": 820}, screen={"width": 1180, "height": 820}, is_mobile=True, has_touch=True)
+                        else: cx = b.new_context(viewport={"width": 1400, "height": 850})   # a plain computer: here the browser's own drag moves the step
+                        cx.add_init_script("localStorage.setItem('tyroflow.usageNoticeSeen','seen'); localStorage.setItem('flowchart.examples','done')")
+                        pg = cx.new_page(); pg.set_default_timeout(5000); store, wait = [], []   # the helper's file, and the answers that are kept back
+                        def helper(route):
+                            path, post = route.request.url.split("/api/")[1].split("?")[0], route.request.method == "POST"
+                            if path == "log" and post: store.append(route.request.post_data); return route.fulfill(json={"ok": True, "count": len(store)})
+                            if path == "log" and what == "the first answer" and not wait: return wait.append(route)
+                            if path == "log": return route.fulfill(body="".join(x + "\n" for x in store))
+                            return route.fulfill(json={"count": len(store)} if path == "log/count" else {"ok": True})
+                        def beside(route):
+                            if what == "plans beside the app": wait.append(route)
+                            else: route.fulfill(status=404)
+                        pg.route("**/api/**", helper); pg.route("**/plans-extra.json", beside); pg.goto(url); pg.wait_for_timeout(2500)
+                        if what != "another device" and not wait: bad.append([what, hand, "was never asked for"]); cx.close(); continue
+                        cdp = cx.new_cdp_session(pg); touch = lambda kind, *at: cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": x, "y": y} for x, y in at]})
+                        step = pg.get_by_test_id("box-Questions"); r = step.bounding_box(); x, y = r["x"] + r["width"] * .3, r["y"] + r["height"] * .5
+                        if hand == "finger": touch("touchStart", (x, y))
+                        else: pg.mouse.move(x, y); pg.mouse.down()
+                        for k in range(1, 9): touch("touchMove", (x, y + 5 * k)) if hand == "finger" else pg.mouse.move(x, y + 5 * k); pg.wait_for_timeout(30)
+                        if hand == "finger": cdp.send("Input.dispatchMouseEvent", {"type": "mousePressed", "x": 5, "y": 400, "button": "left", "clickCount": 1}); cdp.send("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": 5, "y": 400, "button": "left", "clickCount": 1})   # a mouse beside it does not end the finger's hold
+                        pg.evaluate("() => { window.__swapped = 0; new MutationObserver(() => { if (!document.querySelector('[data-testid=\"box-Questions\"]') || document.querySelector('[data-testid=\"box-Pumpkin bed\"]')) window.__swapped++; }).observe(document.body, { childList: true, subtree: true }); }")
+                        store.extend(json.dumps(e) for e in late if what != "plans beside the app")
+                        if what == "plans beside the app": wait[0].fulfill(json={"late": late})
+                        if what == "the first answer": wait[0].fulfill(body="".join(x + "\n" for x in store))
+                        pg.wait_for_timeout(23000 if (what, hand) == ("another device", "finger") else 3500)   # once also for a long hold without a move
+                        if pg.evaluate("window.__swapped") or not step.count() or pg.get_by_test_id("box-Pumpkin bed").count(): bad.append([what, hand, "the chart changed while it was held"])
+                        touch("touchEnd") if hand == "finger" else pg.mouse.up()
+                        pg.wait_for_timeout(4500)
+                        if not any('"move"' in x and "questions" in x for x in store): bad.append([what, hand, "what the hand did was not saved"])
+                        pg.get_by_test_id("btn-plans").click(); pg.wait_for_timeout(400)
+                        if pg.get_by_text("Pumpkins").count(): pg.get_by_text("Pumpkins").first.click(); pg.wait_for_timeout(1200)
+                        if not pg.get_by_test_id("box-Pumpkin bed").count(): bad.append([what, hand, "what came late never arrived"])
+                        cx.close()
+                return bad
+            case("the chart is never swapped while a finger or the mouse holds something, and nothing is lost", held)
+            def pinch():   # a pinch with a finger on a line's words zooms and opens nothing; one finger held still there opens the card
+                bad = []
+                for size in ((390, 844), (820, 1180)):
+                    for together in (True, False):
+                        a = App(b, url, size); a.tab("canvas"); a.pg.wait_for_timeout(500); cdp = a.cx.new_cdp_session(a.pg); r = a.pg.locator(".line-label").nth(1).bounding_box(); x, y = r["x"] + r["width"] / 2, r["y"] + r["height"] / 2
+                        touch = lambda kind, *at: cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": x, "y": y, "id": i} for i, (x, y) in enumerate(at)]})
+                        if not together: touch("touchStart", (x, y)); a.pg.wait_for_timeout(150)
+                        touch("touchStart", (x, y), (x + 100, y))
+                        size0 = a.pg.evaluate("window.__tf.playground.config.zoom")
+                        for k in range(1, 9): touch("touchMove", (x - 3 * k, y), (x + 100 + 3 * k, y)); a.pg.wait_for_timeout(30)
+                        if a.pg.evaluate("window.__tf.playground.config.zoom") <= size0: bad.append([size, together, "it did not zoom"])
+                        a.pg.wait_for_timeout(700); touch("touchEnd"); a.pg.wait_for_timeout(500)
+                        if a.pg.locator(".drop").count(): bad.append([size, together, "a pinch opened a card"])
+                        a.close()
+                    a = App(b, url, size); a.tab("canvas"); a.pg.wait_for_timeout(500); cdp = a.cx.new_cdp_session(a.pg); r = a.pg.locator(".line-label").nth(1).bounding_box()
+                    touch("touchStart", (r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)); a.pg.wait_for_timeout(750); touch("touchEnd"); a.pg.wait_for_timeout(500)
+                    if not a.pg.locator(".line-drop.edit").count(): bad.append([size, "holding still opens nothing"])
+                    a.close(); a = App(b, url, size); a.tab("canvas"); a.pg.wait_for_timeout(500)
+                    if [e for e in a.pg.locator(".line-label").all_inner_texts()][0] != "your description": bad.append([size, "the lines are out of order"])
+                    a.pg.locator(".line-label").first.tap(); a.pg.wait_for_timeout(900)
+                    if not a.pg.locator(".line-drop.read").count() or a.pg.locator(".line-drop.edit").count(): bad.append([size, "a quick tap does not open the card to read"])
+                    a.close()
+                return bad
+            case("phone and tablet: a pinch on a line's words opens no card, a tap opens it to read, and holding still to edit", pinch)
             for name, size in {**PHONES, **TABLET}.items():
                 try: look(name, size)
                 except Exception as e: ok(f"{name}: the walk through the app reaches its end", str(e).splitlines()[0])

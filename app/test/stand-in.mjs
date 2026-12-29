@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const get = globalThis.fetch || globalThis.__get; // ts.mjs takes fetch away
 
 export async function standIn(more = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'tyroflow-standin-'));
+  const dir = more.HOME || mkdtempSync(join(tmpdir(), 'tyroflow-standin-'));   // give HOME to start again in the same folder
   const bin = join(dir, 'claude');
   writeFileSync(bin, `#!${process.execPath}\nlet s='';process.stdin.on('data',(d)=>s+=d).on('end',()=>console.log(JSON.stringify({type:'result',result:s})));\n`);
   chmodSync(bin, 0o755);
@@ -25,6 +25,10 @@ export async function standIn(more = {}) {
     if (!r.ok) throw new Error(r.error);
     return r.text;
   };
-  const post = (path, body) => get(`http://127.0.0.1:${port}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((x) => x.json());
-  return { ask, post, stop };
+  const known = async (path) => (path === '/api/usage' ? { 'if-match': (await get(`http://127.0.0.1:${port}${path}`)).headers.get('etag') } : {});   // as the page does: it says which choice it knows
+  const post = async (path, body) => get(`http://127.0.0.1:${port}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(await known(path)) }, body: JSON.stringify(body) }).then((x) => x.json());
+  const status = (path, body) => get(`http://127.0.0.1:${port}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((x) => x.status);
+  const text = (path) => get(`http://127.0.0.1:${port}${path}`).then((x) => x.text());
+  const look = (path) => get(`http://127.0.0.1:${port}${path}`).then((x) => x.json());
+  return { ask, post, status, text, look, stop, dir, port, quit: () => new Promise((ok) => { server.removeAllListeners('exit'); server.on('exit', ok); server.kill(); }) };
 }

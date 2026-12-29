@@ -5,6 +5,9 @@ const made: Record<string, Promise<any>> = {};
 export const cap = (name: string): Promise<any> =>
   (made[name] ??= (window as any).claude?.use ? (window as any).claude.use(name).catch(() => null) : Promise.resolve(null));
 
+// Gives a call up after a while. (AbortSignal.timeout does the same, but older browsers do not have it.)
+export const within = (ms: number) => { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; };
+
 // Calls to the helper on the person's own computer. Devices other than that computer send the passcode it shows.
 export const signIn = (code: string) => fetch('/api/passcode/login', {
   method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }),

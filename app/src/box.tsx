@@ -8,9 +8,9 @@ import {
   Moon, Monitor, Server, Database, Cloud, Shield, Share2, ExternalLink, Circle, ChevronDown, CircleHelp, Check, X, Trash2, Layers, Pencil, Sparkles, ArrowRight, ArrowLeft,
 } from 'lucide-react';
 import { Speak } from './speak';
-import { log, useRecord } from './record';
+import { log, useRecord, newId } from './record';
 import { KINDS, areaOf } from './kinds';
-import { useOpen, setOpen, isPhone, applyOp, useSurface, useKeepInView, showPanel, askChat , focusStep , askAI } from './live';
+import { useOpen, setOpen, isPhone, useSurface, useKeepInView, showPanel, askChat , focusStep , askAI } from './live';
 import { entrance, building } from './buildup';
 import { FlickStroke, flickEdge, flickStep, grapple, isGrapple } from './chart-flick';
 
@@ -56,7 +56,7 @@ export function Box({ data }: { data: any }) {
   const cctx = useClientContext();
   useKeepInView(open || editing, `${editing ? 'editcard' : 'drop'}-${rec.edits[id]?.name ?? data?.label}`, (dy) => cctx.playground.config.updateConfig({ scrollY: cctx.playground.config.config.scrollY + dy }));
   const toggle = () => { if (phone) { setOpen(null); show(0); return; } setOpen(open ? null : `box:${id}`); log('point', { kind: 'box', id, label: data?.label }); };
-  const remove = () => { const op = { op: 'remove_box', id }; setOpen(null); setTimeout(() => { log('chart.op', { op }); log('point', { id: null }); applyOp(op); }, 0); };
+  const remove = () => { const op = { op: 'remove_box', id }; setOpen(null); setTimeout(() => { log('chart.op', { op }); log('point', { id: null }); }, 0); };
   const pins = rec.pins[id] ?? [];
   const surface = useSurface();
   const ed = rec.edits[id] || {};
@@ -64,9 +64,9 @@ export function Box({ data }: { data: any }) {
   const areas = Array.from(new Set<string>((surface.nodes || []).map((n: any) => (rec.edits[n.id]?.area !== undefined ? rec.edits[n.id].area : n.data?.lane) as string).filter(Boolean)));
   const others = (surface.nodes || []).filter((n: any) => n.id !== id).map((n: any) => ({ id: n.id, name: rec.edits[n.id]?.name ?? n.data?.label }));
   const save = (field: string, v: string) => { const t = v.trim(); const key = field === 'name' ? 'label' : field === 'short' ? 'sublabel' : field === 'about' ? 'explanation' : field; if ((t || field === 'how' || field === 'watch' || field === 'proof') && t !== ((data as any)[key] || '')) log('box.edit', { box: id, fields: { [field]: t } }); };
-  const connect = (to: string) => { if (!to) return; const op = { op: 'add_line', from: id, to, words: 'next' }; log('chart.op', { op }); applyOp(op); };
+  const connect = (to: string) => { if (!to) return; const op = { op: 'add_line', from: id, to, words: 'next' }; log('chart.op', { op }); };
   const child = rec.plans.find((p) => p.parent === rec.current && p.box === id && !p.removed);
-  const drill = () => { setOpen(null); if (child) log('plan.open', { id: child.id }); else log('plan.new', { id: `p${Date.now().toString(36)}`, name: data?.label || 'Step', parent: rec.current, box: id }); };
+  const drill = () => { setOpen(null); if (child) log('plan.open', { id: child.id }); else log('plan.new', { id: newId('p'), name: data?.label || 'Step', parent: rec.current, box: id }); };
   const pointed = rec.pointer?.kind === 'box' && rec.pointer.id === id;
   const explanation = data?.explanation || (human ? 'This is your own idea. It has not been worked out yet.' : 'Nothing written about this step yet.');
   const sheet = (elx: any) => (phone ? createPortal(elx, document.body) : elx);

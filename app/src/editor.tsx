@@ -11,7 +11,7 @@ import { LineLabel } from './line-card';
 import { createFreeSnapPlugin } from '@flowgram.ai/free-snap-plugin';
 import { Maximize, Plus, Minus, SquarePlus, Undo2, Redo2, Info, ChevronRight, X, ArrowRight, ArrowDown, ArrowDownRight , BroomSparkles } from 'lucide-react';
 import { Rectangle } from '@flowgram.ai/utils';
-import { useRecord, withEdits, startsFromSample } from './record';
+import { useRecord, withEdits, startsFromSample, newId } from './record';
 import '@flowgram.ai/free-layout-editor/index.css';
 import { PlaygroundDrag } from '@flowgram.ai/free-layout-editor';
 // The library scrolls the chart when something is dragged to its edge, but it assumes a mouse has moved first.
@@ -24,25 +24,30 @@ import chart from './generated/chart.json';
 import { toSurface, NARROW } from './archify-bridge';
 import { Box } from './box';
 import { tidyPlaces } from './tidy';
+import { chartAt, type Step } from './chart-at';
 import { KINDS, kindOf, areaOf } from './kinds';
 import { PlanningStrip } from './planning-strip';
-import { setSurface, registerApplier, applyOp, setOpen, useOpen, useSurface, setFileNote, useFileNote, registerFit, registerPan, sizeHeld, stepIntoView, hasTouch, closeStep, onRemoveSteps } from './live';
+import { setSurface, setOpen, useOpen, useSurface, setFileNote, useFileNote, registerFit, registerPan, sizeHeld, stepIntoView, hasTouch, closeStep, onRemoveSteps } from './live';
 import { skipBuild, building, playful } from './buildup';
-import { log, currentState, subscribe } from './record';
+import { log, currentState, subscribe, whenReleased } from './record';
 import { FlickStroke, flickStep } from './chart-flick';
 
 const SIDES = ['left', 'right', 'top', 'bottom'] as const;
 const ROLE_COLOR: Record<string, string> = { main: '#8a8a96', branch: '#f0a83a', async: '#0a84ff', return: '#34c759', error: '#ff5a52' };
 
 // While code is changing the chart (replaying, re-arranging), changes are not treated as the person's own.
-let busy = 0, ownRemove = 0;
+let busy = 0;
 const quietly = (f: () => void) => { busy++; try { f(); } finally { setTimeout(() => busy--, 120); } };
 let lastGone: any = null;
+const isNarrow = () => document.querySelector('[data-testid="chart"]')?.getAttribute('data-mode') === 'narrow';
 
 const paintLines = (ctx: any) =>
   ctx.document.linesManager.getAllLines().forEach((l: any) => {
     const c = (ROLE_COLOR as any)[l.lineData?.role]; l.lockedColor = l.lineData?.role && l.lineData.role !== 'main' && c ? c : undefined;
   });
+
+// what a step shows when it is added
+const added = (op: any, lane?: string) => ({ lane, shape: op.shape === 'decision' ? 'decision' : undefined, label: op.name || 'New idea', sublabel: op.short || (op.by === 'human' ? 'Not worked out yet' : ''), explanation: op.about, proof: op.proof ? String(op.proof) : undefined, kind: kindOf(op.kind) ?? (op.by === 'human' ? 'external' : 'backend'), w: 175, madeBy: op.by === 'human' ? 'human' : 'ai' });
 
 function useProps(startNarrow: boolean) {
   return useMemo<FreeLayoutProps>(
@@ -87,7 +92,7 @@ function useProps(startNarrow: boolean) {
         setSurface(ctx.document.toJSON());
         if (busy) return;
         // safety net: if the engine removes a step some other way, write it down, so the record and the chart never disagree and Undo brings it back
-        if (ev?.type === 'DELETE_NODE' && !ownRemove && ev.entity?.id && ev.entity.id !== 'root') {
+        if (ev?.type === 'DELETE_NODE' && ev.entity?.id && ev.entity.id !== 'root') {
           log('chart.op', { op: { op: 'remove_box', id: ev.entity.id } });
           setTimeout(() => { try { ctx.selection.selection = ctx.selection.selection.filter((n: any) => !n.disposed); } catch {} }, 0);
           return;
@@ -102,7 +107,7 @@ function useProps(startNarrow: boolean) {
             let id = reuse?.id || `${line.from.id}_to_${line.to.id}`;
             while (!reuse && ctx.document.linesManager.getAllLines().some((l: any) => l !== line && l.lineData?.id === id)) id += '_2';
             line.lineData = { id, label: reuse?.label ?? '', role: reuse?.role ?? 'main' };
-            log('chart.op', { op: { op: 'add_line', id, from: line.from.id, to: line.to.id, words: reuse?.label ?? '', fails: reuse?.role === 'error', fromPort: j.sourcePortID, toPort: j.targetPortID } });
+            log('chart.op', { op: { op: 'add_line', id, from: line.from.id, to: line.to.id, words: reuse?.label ?? '', fails: reuse?.role === 'error', fromPort: j.sourcePortID, toPort: j.targetPortID, narrow: isNarrow() } });
             paintLines(ctx); setSurface(ctx.document.toJSON());
           }, 60);
         } else if (ev?.type === 'DELETE_LINE') {
@@ -167,53 +172,57 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
   useEffect(() => { registerPan((dx, dy) => { const c = ctx.playground.config.config; ctx.playground.config.updateConfig({ scrollX: c.scrollX + dx, scrollY: c.scrollY + dy }); }, { get: () => ctx.playground.config.config.zoom || 1, set: (zoom) => ctx.playground.config.updateConfig({ zoom }) }); }, [ctx]);
   const lastW = useRef(0);
   const openRef = useRef<string | null>(null);
-  const doneRef = useRef<string[]>(['plan:first']);
-  const wideSaved = useRef<Map<string, { x: number; y: number }>>(new Map());
-  const wasWide = useRef(true);
 
   // Which way the chart runs: left to right, top to bottom, or chosen by the width of its panel.
   const [flow, setFlow] = useState<'auto' | 'across' | 'down'>(() => { try { return (localStorage.getItem('tyroflow.flow') as any) || 'auto'; } catch { return 'auto'; } });
   const flowRef = useRef(flow); flowRef.current = flow;
   const want = (w: number) => (flowRef.current === 'down' ? 'narrow' : flowRef.current === 'across' ? 'wide' : w < narrowBelow() ? 'narrow' : 'wide');
-  // re-arranges every box and line for the new direction
-  const arrange = (next: 'wide' | 'narrow') => {
-    const now = ctx.document.toJSON() as any;
-    const target = toSurface(chart as any, next === 'narrow');
-    const known = new Map<string, any>(target.nodes.map((n: any) => [n.id, n]));
-    if (next === 'narrow') wideSaved.current = new Map(now.nodes.map((n: any) => [n.id, n.meta.position]));
-    // boxes that are not in the starting chart are placed by following the lines: each one after the boxes that lead to it
-    const rank = new Map<string, number>(); const ids = now.nodes.map((n: any) => n.id);
-    ids.forEach((id: string) => rank.set(id, 0));
-    for (let pass = 0; pass < ids.length; pass++) now.edges.forEach((x: any) => { if (x.data?.role !== 'error' && rank.has(x.sourceNodeID) && rank.has(x.targetNodeID)) rank.set(x.targetNodeID, Math.max(rank.get(x.targetNodeID)!, Math.min(rank.get(x.sourceNodeID)! + 1, ids.length))); });
-    const knownNow = now.nodes.filter((n: any) => known.has(n.id));
-    const baseY = knownNow.length ? Math.max(...knownNow.map((n: any) => known.get(n.id).meta.position.y)) + 200 : 0;
-    const baseX = knownNow.length ? Math.min(...knownNow.map((n: any) => known.get(n.id).meta.position.x)) : 0;
-    const slots = new Map<number, number>(); let extra = target.nodes.length;
-    [...now.nodes].sort((p: any, q: any) => rank.get(p.id)! - rank.get(q.id)!).forEach((n: any) => {
-      const k = known.get(n.id);
-      if (next === 'narrow') n.meta.position = k ? k.meta.position : { x: 0, y: extra++ * 150 };
-      else if (k) n.meta.position = wideSaved.current.get(n.id) ?? k.meta.position;
-      else if (wideSaved.current.has(n.id) && wasWide.current) n.meta.position = wideSaved.current.get(n.id);
-      else { const r = rank.get(n.id)!; const s = slots.get(r) ?? 0; slots.set(r, s + 1); n.meta.position = { x: baseX + r * 300, y: baseY + s * 170 }; }
-    });
-    const ports = new Map<string, any>(target.edges.map((x: any) => [x.data.id, x]));
-    now.edges.forEach((x: any) => {
-      const k = ports.get(x.data?.id);
-      if (k) { x.sourcePortID = k.sourcePortID; x.targetPortID = k.targetPortID; }
-      else if (x.data?.role !== 'error') { x.sourcePortID = next === 'narrow' ? 'out-bottom' : 'out-right'; x.targetPortID = next === 'narrow' ? 'in-top' : 'in-left'; }
-    });
+  // Paints the chart as the list of changes says it is (chart-at.ts), and touches only what is different. This is the only way onto the
+  // chart: whatever is done, here or on another device, is written down first and painted from there. A step under the finger is not in
+  // the list yet, so it is left where the finger holds it.
+  const shown = useRef({ sig: '', plan: 'first', narrow: null as boolean | null, at: new Map<string, Step>() });   // it starts with the sample of the first plan
+  const paint = () => {
+    const st = currentState(), narrow = mode.current === 'narrow', sig = `${st.current} ${narrow} ${JSON.stringify(st.ops)}`, before = shown.current;
+    if (sig === before.sig) return;
+    const doc = ctx.document, was = before.plan === st.current && before.narrow === narrow ? before.at : null, now = chartAt(st.ops, startsFromSample(st.current), {}, narrow);
+    const steps = new Map(now.nodes.map((n) => [n.id, n])), lines = new Map(now.lines.map((l) => [l.id, l])), ours = () => doc.linesManager.getAllLines().filter((l: any) => !l.isDrawing);
+    // a step is made anew when it belongs to another plan, or was taken away and added again meanwhile
+    const other = (id: string) => before.plan !== st.current || !steps.has(id) || JSON.stringify(steps.get(id)!.op) !== JSON.stringify(before.at.get(id)?.op);
+    let changed = false; shown.current = { sig, plan: st.current, narrow, at: steps };
     quietly(() => {
-      ctx.document.linesManager.getAllLines().forEach((l) => l.dispose());
-      ctx.document.fromJSON(now);
+      doc.getAllNodes().filter((n: any) => n.id !== 'root' && other(n.id)).forEach((n: any) => {
+        ours().filter((l: any) => l.from?.id === n.id || l.to?.id === n.id).forEach((l: any) => l.dispose()); n.dispose(); changed = true;
+      });
+      // a line that leaves from another side, or comes back in between, is drawn again, and then all of them are: they keep their order, which is also the order of the Tab key
+      const stands = (l: any, want = lines.get(l.lineData?.id), j = l.toJSON()) => !!want && want.from === j.sourceNodeID && want.to === j.targetNodeID && want.ports[0] === j.sourcePortID && want.ports[1] === j.targetPortID;
+      const mine = ours().filter((l: any) => l.lineData?.id || !was);   // without a name yet: just drawn by hand, and about to be written down
+      const kept = mine.map((l: any) => l.lineData?.id).filter((id: string) => lines.has(id)), order = [...lines.keys()];
+      const again = mine.some((l: any) => lines.has(l.lineData?.id) && !stands(l)) || kept.some((id: string, i: number) => id !== order[i]);
+      mine.forEach((l: any) => { if (!lines.has(l.lineData?.id)) changed = true; else if (!again) return; l.dispose(); });
+      const sample = new Map<string, any>((toSurface(chart as any, narrow) as any).nodes.map((n: any) => [n.id, n.data]));
+      now.nodes.forEach((n) => {
+        const there = doc.getNode(n.id), old = was?.get(n.id), pos = { x: n.x, y: n.y };
+        if (!there) { doc.createWorkflowNodeByType('box', pos, { id: n.id, data: n.op ? added(n.op, n.lane) : sample.get(n.id) } as any); changed = true; }
+        else if (!old || old.x !== n.x || old.y !== n.y) there.getData(TransformData).update({ position: pos });
+      });
+      const drawn = new Map(ours().map((l: any) => [l.lineData?.id, l]));
+      now.lines.forEach((l) => {
+        let line: any = drawn.get(l.id);
+        if (!line) {
+          // two lines between the same sides of the same steps: the engine takes them for one, unless the second has a name of its own
+          const twin = ours().some((o: any) => { const j = o.toJSON(); return j.sourceNodeID === l.from && j.targetNodeID === l.to && j.sourcePortID === l.ports[0] && j.targetPortID === l.ports[1]; });
+          line = doc.linesManager.createLine({ from: l.from, to: l.to, fromPort: l.ports[0], toPort: l.ports[1], ...(twin ? { key: `line:${l.id}` } : {}) } as any); if (!line) return;
+          if (was && !kept.includes(l.id)) changed = true;
+        }
+        line.lineData = { ...line.lineData, id: l.id, label: l.label, role: l.role };
+      });
       paintLines(ctx);
-      // positions the person chose for this direction
-      mode.current = next;
-      currentState().ops.filter((o: any) => o.op === 'move').forEach((o: any) => applyOp(o));
     });
-    if (next === 'wide') wasWide.current = true;
-    box.current?.setAttribute('data-mode', next);
-    setSurface(ctx.document.toJSON());
+    setSurface(doc.toJSON());
+    if (changed) setTimeout(() => whenReleased().then(() => fitRef.current()), 80);
   };
+  // turns the chart into the other layout, which has its own places
+  const arrange = (next: 'wide' | 'narrow') => { mode.current = next; box.current?.setAttribute('data-mode', next); paint(); };
   const arrangeRef = useRef(arrange); arrangeRef.current = arrange;
   const cycleFlow = () => {
     const nextFlow = flow === 'auto' ? 'down' : flow === 'down' ? 'across' : 'auto';
@@ -246,116 +255,11 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
     return () => { ro.disconnect(); clearTimeout(t); };
   }, [ctx, box]);
 
-  const waitingRef = useRef<any[]>([]);
-  // one place that changes the chart: add a box, add a line. Used by the + button, the AI's reply, and replay on reopening.
   useEffect(() => {
-    // A line can arrive before one of the steps it joins (the AI sometimes lists them in that order). Such a line waits here
-    // and is drawn as soon as both its steps exist, so it is there whether the plan is being made or opened again later.
-    const waiting: any[] = waitingRef.current;
-    const apply = (op: any): boolean => {
-      let done = false; quietly(() => { done = apply0(op); });
-      if (op?.op === 'add_line' && !done && op.from && op.to && op.from !== op.to && (!ctx.document.getNode(op.from) || !ctx.document.getNode(op.to))) {
-        const id = op.id || `${op.from}_to_${op.to}`; if (!waiting.some((w) => (w.id || `${w.from}_to_${w.to}`) === id)) waiting.push(op);
-      }
-      if (op?.op === 'remove_line') { const i = waiting.findIndex((w) => (w.id || `${w.from}_to_${w.to}`) === op.id); if (i >= 0) waiting.splice(i, 1); }
-      if (op?.op === 'remove_box') { for (let i = waiting.length - 1; i >= 0; i--) if (waiting[i].from === op.id || waiting[i].to === op.id) waiting.splice(i, 1); }
-      if (op?.op === 'add_box' && done && waiting.length) {
-        for (let i = 0; i < waiting.length; ) { const w = waiting[i]; if (ctx.document.getNode(w.from) && ctx.document.getNode(w.to)) { waiting.splice(i, 1); quietly(() => { apply0(w); }); } else i++; }
-      }
-      return done;
-    };
-    const apply0 = (op: any) => {
-      const doc = ctx.document;
-      const json = doc.toJSON() as any;
-      if (op.op === 'add_box') {
-        if (!op.id || doc.getNode(op.id)) return false;
-        const after = op.after && json.nodes.find((x: any) => x.id === op.after);
-        const maxY = json.nodes.length ? Math.max(...json.nodes.map((x: any) => x.meta.position.y)) : -170;
-        const minX = json.nodes.length ? Math.min(...json.nodes.map((x: any) => x.meta.position.x)) : 0;
-        const narrow = mode.current === 'narrow';
-        let pos = { x: minX, y: maxY + 170 };
-        if (after && !narrow) {
-          pos = { x: after.meta.position.x + 300, y: after.meta.position.y };
-          while (json.nodes.some((x: any) => Math.abs(x.meta.position.x - pos.x) < 200 && Math.abs(x.meta.position.y - pos.y) < 120)) pos = { x: pos.x, y: pos.y + 170 };
-        }
-        doc.createWorkflowNodeByType('box', pos, {
-          id: op.id,
-          data: { lane: op.area !== undefined ? (areaOf(op.area) || undefined) : after?.data?.lane, shape: op.shape === 'decision' ? 'decision' : undefined, label: op.name || 'New idea', sublabel: op.short || (op.by === 'human' ? 'Not worked out yet' : ''), explanation: op.about, proof: op.proof ? String(op.proof) : undefined, kind: kindOf(op.kind) ?? (op.by === 'human' ? 'external' : 'backend'), w: 175, madeBy: op.by === 'human' ? 'human' : 'ai' },
-        } as any);
-      } else if (op.op === 'add_line') {
-        const a = doc.getNode(op.from), b = doc.getNode(op.to);
-        if (!a || !b || a === b) return false;
-        const id = op.id || `${op.from}_to_${op.to}`;
-        if (doc.linesManager.getAllLines().some((l: any) => l.lineData?.id === id)) return false;
-        const narrow = mode.current === 'narrow';
-        // a line that goes backwards runs around the outside, so it does not cut through the boxes and words in between
-        const pa = json.nodes.find((x: any) => x.id === op.from)?.meta.position, pb = json.nodes.find((x: any) => x.id === op.to)?.meta.position;
-        const back = pa && pb && (narrow ? pb.y < pa.y : pb.x < pa.x - 40);
-        const fp = op.fromPort || (narrow ? (back ? 'out-right' : 'out-bottom') : back ? 'out-bottom' : 'out-right');
-        const tp = op.toPort || (narrow ? (back ? 'in-right' : 'in-top') : back ? 'in-bottom' : 'in-left');
-        const line = doc.linesManager.createLine({ from: op.from, to: op.to, fromPort: fp, toPort: tp } as any);
-        if (line) line.lineData = { id, label: op.words ?? 'next', role: op.fails ? 'error' : 'main' };
-        paintLines(ctx);
-      } else if (op.op === 'line_kind') {
-        const line = doc.linesManager.getAllLines().find((l: any) => l.lineData?.id === op.id); if (!line) return false;
-        line.lineData = { ...line.lineData, role: op.role || 'main' }; paintLines(ctx); setSurface(doc.toJSON());
-        return true;
-      } else if (op.op === 'move') {
-        // where the person put boxes. Kept apart for the wide chart and the single column.
-        if (!!op.narrow !== (mode.current === 'narrow')) return false;
-        (op.moves || []).forEach((m: any) => { const n = doc.getNode(m.id); if (n) n.getData(TransformData).update({ position: { x: m.x, y: m.y } }); });
-        if (op.tidy || op.faces) {
-          // after a tidy-up every ordinary line leaves and arrives on the sides that face each other
-          const narrow = mode.current === 'narrow'; const j = doc.toJSON() as any; const p = new Map<string, any>(j.nodes.map((n: any) => [n.id, n.meta.position]));
-          j.edges.forEach((x: any) => {
-            if (x.data?.role === 'error') return; const a = p.get(x.sourceNodeID), b = p.get(x.targetNodeID); if (!a || !b) return;
-            // a layout that places steps above and below each other as well as side by side: each line takes the pair of sides that face
-            if (op.faces && !narrow) { const dx = b.x - a.x, dy = b.y - a.y; const across = Math.abs(dx) * 0.6 >= Math.abs(dy); x.sourcePortID = across ? (dx >= 0 ? 'out-right' : 'out-left') : dy >= 0 ? 'out-bottom' : 'out-top'; x.targetPortID = across ? (dx >= 0 ? 'in-left' : 'in-right') : dy >= 0 ? 'in-top' : 'in-bottom'; return; }
-            const back = narrow ? b.y < a.y : b.x < a.x - 40;
-            x.sourcePortID = narrow ? (back ? 'out-right' : 'out-bottom') : back ? 'out-bottom' : 'out-right'; x.targetPortID = narrow ? (back ? 'in-right' : 'in-top') : back ? 'in-bottom' : 'in-left';
-          });
-          quietly(() => { doc.linesManager.getAllLines().forEach((l) => l.dispose()); doc.fromJSON(j); }); paintLines(ctx);
-        }
-        setSurface(doc.toJSON());
-        return true;
-      } else if (op.op === 'remove_box') {
-        const n = doc.getNode(op.id); if (!n) return false;
-        doc.linesManager.getAllLines().filter((l: any) => l.from?.id === op.id || l.to?.id === op.id).forEach((l: any) => l.dispose());
-        ownRemove++; try { n.dispose(); } finally { setTimeout(() => ownRemove--, 120); }
-      } else if (op.op === 'remove_line') {
-        const l = doc.linesManager.getAllLines().find((x: any) => x.lineData?.id === op.id); if (!l) return false;
-        l.dispose();
-      } else return false;
-      setSurface(doc.toJSON());
-      setTimeout(() => fitRef.current(), 80);
-      return true;
-    };
-    registerApplier(apply);
-    // bring back everything added in earlier sittings
-    // bring back everything added earlier, and pick up changes made on another device.
-    // If the list of changes got shorter or different (an undo), start again from the original chart and re-apply.
-    const all = () => {
-      let done = doneRef.current;
-      const st = currentState(); const ops = st.ops; const sig = [`plan:${st.current}`, ...ops.map((o: any) => JSON.stringify(o))];
-      const extends_ = done.every((s, i) => sig[i] === s);
-      if (!extends_) {
-        doc0();
-        done = [sig[0]];
-      }
-      ops.slice(Math.max(0, done.length - 1)).forEach(apply); doneRef.current = sig;
-    };
-    const doc0 = () => {
-      busy++; setTimeout(() => busy--, 200); waitingRef.current.length = 0;
-      ctx.document.linesManager.getAllLines().forEach((l: any) => l.dispose());
-      ctx.document.getAllNodes().filter((n: any) => n.id !== 'root').forEach((n: any) => n.dispose());
-      // the first plan is the sample; every other plan starts empty
-      ctx.document.fromJSON(startsFromSample(currentState().current) ? toSurface(chart as any, mode.current === 'narrow') : { nodes: [], edges: [] });
-      paintLines(ctx); setSurface(ctx.document.toJSON());
-    };
-    const t = setTimeout(all, 700);
+    paint();
     // once everything has been drawn and measured, show the whole chart
     const t2 = [1000, 1700].map((ms) => setTimeout(() => fitRef.current(), ms));
-    const un = subscribe(() => setTimeout(all, 0));
+    const un = subscribe(paint);   // at once: between a change and its painting no finger can come down
     // when the person lets go of a box (or a group of boxes), remember where they put it
     let flick: { step: HTMLElement; stroke: FlickStroke } | undefined;
     const drag = ctx.get<WorkflowDragService>(WorkflowDragService).onNodesDrag((ev) => {
@@ -382,7 +286,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
         if (moves.some((m: any) => { const s: any = was.get(m.id); return !s || Math.abs(s.x - m.x) > 2 || Math.abs(s.y - m.y) > 2; })) log('chart.op', { op: { op: 'move', moves, narrow } });
       }, 30);
     });
-    return () => { registerApplier(null); clearTimeout(t); t2.forEach(clearTimeout); un(); drag.dispose(); };
+    return () => { t2.forEach(clearTimeout); un(); drag.dispose(); };
   }, [ctx]);
 
   // Tidy up: every step back to an even, readable spacing for the direction the chart is in. One Undo puts it back.
@@ -392,7 +296,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
     const j = ctx.document.toJSON() as any; const narrow = mode.current === 'narrow';
     const moves = tidyPlaces(j.nodes, j.edges, narrow); if (!moves.length) return;
     const op = { op: 'move', moves, narrow, tidy: true };
-    const land = () => { tidying.current = false; log('chart.op', { op }); applyOp(op); setTimeout(() => fit(), 80); };
+    const land = () => { tidying.current = false; log('chart.op', { op }); setTimeout(() => fit(), 80); };
     // The steps do not jump: each is tugged a little away from where it is going, like a stretched rubber band, then
     // springs into place, the far ones a touch later. With playful motion off they glide. The saved result is the same.
     if (tidying.current) return;
@@ -420,9 +324,8 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
     requestAnimationFrame(frame);
   };
   const addBox = () => {
-    const op = { op: 'add_box', id: `mine_${Date.now()}`, name: 'New idea', by: 'human' }; building();
+    const op = { op: 'add_box', id: newId('mine_'), name: 'New idea', by: 'human' }; building();
     log('chart.op', { op });
-    applyOp(op);
   };
 
   // Hold a finger or the pen still on empty space, then drag: a box appears, and everything inside it is picked.
@@ -475,7 +378,7 @@ function Surface({ box }: { box: React.RefObject<HTMLDivElement> }) {
   };
   const removeSteps = (ids: string[]) => {
     setOpen(null); ctx.selection.selection = []; setPicked(0);
-    ids.forEach((id) => { const op = { op: 'remove_box', id }; log('chart.op', { op }); applyOp(op); });
+    ids.forEach((id) => { const op = { op: 'remove_box', id }; log('chart.op', { op }); });
     log('point', { id: null }); closeStep();
   };
   useEffect(() => onRemoveSteps((ids) => removeSteps(ids)), [ctx]);

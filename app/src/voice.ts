@@ -24,7 +24,28 @@ export const primeAudio = (): AudioContext | null => {
   return ctx;
 };
 
+// What the person has to know about the voice: it is slow, or a recording is kept because it could not be written down.
+export type VoiceNote = { state: 'slow' | 'kept'; again?: () => void; drop?: () => void } | null;
+let note: VoiceNote = null; const notes = new Set<() => void>();
+const tellNote = (n: VoiceNote) => { note = n; notes.forEach((f) => f()); };
+export const voiceNote = () => note;
+let reading = false; const tellReading = (on: boolean) => { reading = on; notes.forEach((f) => f()); };   // of its own: it never takes the place of what is said about a recording
+export const readingNote = () => reading;
+export const onVoiceNote = (f: () => void) => { notes.add(f); return () => { notes.delete(f); }; };
+
 // ---- listening ----
+// A recording is let go only when it is written down, or when the person says so.
+const hear = (sound: Blob, signal: AbortSignal) => api('/api/voice/hear', { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: sound, signal }).then((x) => x.json());
+export async function writeDown(sound: Blob, ask: (sound: Blob, signal: AbortSignal) => Promise<any> = hear): Promise<string> {
+  for (;;) {
+    const stopper = new AbortController(); let dropped = false; const drop = () => { dropped = true; stopper.abort(); };
+    const slow = setTimeout(() => tellNote({ state: 'slow', drop }), 8000), over = setTimeout(() => stopper.abort(), 600000);
+    let got: any = null; try { got = await ask(sound, stopper.signal); } catch {} finally { clearTimeout(slow); clearTimeout(over); }
+    if (got?.ok || dropped) { tellNote(null); return got?.text || ''; }
+    const again = await new Promise<boolean>((ok) => tellNote({ state: 'kept', again: () => ok(true), drop: () => ok(false) }));
+    tellNote(null); if (!again) return '';
+  }
+}
 // Through the voice server: the microphone is recorded for as long as you like (16,000 samples a second, one channel,
 // about 2 MB a minute), and the whole recording is written down when you stop.
 const RATE = 16000;
@@ -42,7 +63,7 @@ const serverEar = (): Ear => {
   const close = () => { try { node?.disconnect(); src?.disconnect(); mute?.disconnect(); } catch {} stream?.getTracks().forEach((t) => t.stop()); stream = null; node = null; };
   return {
     start: async () => {
-      const c = primeAudio(); if (!c || live) return;
+      if (live) return; const c = primeAudio(); if (!c) { tell('idle'); return; }
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); } catch { tell('denied'); tell('idle'); return; }
       parts = []; n = 0; carry = 0; live = true;
       src = c.createMediaStreamSource(stream); node = c.createScriptProcessor(4096, 1, 1); mute = c.createGain(); mute.gain.value = 0;
@@ -61,27 +82,28 @@ const serverEar = (): Ear => {
       if (!live) return; live = false; close();
       if (n < RATE / 4) { tell('idle'); return; }
       tell('working');
-      try {
-        const r = await api('/api/voice/hear', { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: wav(parts, n) }).then((x) => x.json());
-        if (r?.ok && r.text) finals.forEach((f) => f({ text: r.text })); else if (r && !r.ok) tell('failed');
-      } catch { tell('failed'); }
+      const text = await writeDown(wav(parts, n)); if (text) finals.forEach((f) => f({ text }));
       parts = []; n = 0; tell('idle');
     },
     onFinal: (f) => { finals.push(f); }, onState: (f) => { states.push(f); },
   };
 };
-const browserEar = (): Ear | null => {
+export const browserEar = (): Ear | null => {
   const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition; if (!SR) return null;
   const finals: any[] = [], states: any[] = []; let r: any = null;
   const tell = (state: string) => states.forEach((f) => f({ state }));
   return {
     start: async () => {
-      r = new SR(); r.lang = navigator.language || 'en-US'; r.interimResults = false; r.continuous = false;
-      r.onstart = () => tell('listening'); r.onend = () => tell('idle'); r.onerror = () => tell('idle');
-      r.onresult = (e: any) => { const t = Array.from(e.results as any[]).filter((x: any) => x.isFinal).map((x: any) => x[0].transcript).join(' ').trim(); if (t) finals.forEach((f) => f({ text: t })); };
+      const me = r = new SR(), mine = (f: (e: any) => void) => (e: any) => { if (r === me) f(e); };
+      r.lang = navigator.language || 'en-US'; r.interimResults = false; r.continuous = false;
+      r.onstart = mine(() => tell('listening'));
+      // a mistake is told at once, but it is over only when the browser says so; silence, or being stopped, is no mistake
+      r.onerror = mine((e) => { if (!/no-speech|aborted/.test(e?.error || '')) tell(/not-allowed/.test(e?.error || '') ? 'denied' : 'failed'); });
+      r.onend = mine(() => { r = null; tell('idle'); });
+      r.onresult = mine((e) => { const t = Array.from(e.results as any[]).filter((x: any) => x.isFinal).map((x: any) => x[0].transcript).join(' ').trim(); if (t) finals.forEach((f) => f({ text: t })); });
       r.start();
     },
-    stop: async () => { try { r?.stop(); } catch {} },
+    stop: async () => { if (!r) return; tell('working'); try { r.stop(); } catch { tell('idle'); } },
     onFinal: (f) => { finals.push(f); }, onState: (f) => { states.push(f); },
   };
 };
@@ -122,6 +144,7 @@ const sayByServer = (text: string) => new Promise<boolean>((done) => {
   const finish = (ok: boolean) => { if (over) return; over = true; if (quiet === stop) quiet = null; done(ok); };
   const stop = () => { stopper.abort(); playing.forEach((p) => { try { p.stop(); } catch {} }); finish(true); };
   quiet = stop;
+  setTimeout(() => { if (!started && !over) { stopper.abort(); finish(false); } }, 12000);   // it is there but not ready: somebody else reads, instead of silence
   const get = (i: number) => api('/api/voice/say', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: list[i] }), signal: stopper.signal })
     .then(async (r) => { if (!/^audio\//.test(r.headers.get('content-type') || '')) throw new Error('no sound'); return c.decodeAudioData(await r.arrayBuffer()); });
   (async () => {
@@ -153,27 +176,13 @@ export async function sayAloud(text: string): Promise<void> {
   const v = await voiceInfo();
   if (v?.say && (await sayByServer(text))) return;
   const synth = window.speechSynthesis; if (!synth) return;
-  await new Promise<void>((done) => {
+  if (v?.say) tellReading(true);
+  await new Promise<void>((ok) => {
+    const done = () => { tellReading(false); ok(); };
     synth.cancel(); quiet = () => { synth.cancel(); done(); };
     const u = new SpeechSynthesisUtterance(text); u.onend = () => done(); u.onerror = () => done(); synth.speak(u);
   });
 }
 
-// ---- one microphone for the whole app ----
-// The chat owns the microphone. Any other text box can borrow it: what is heard next goes to that box instead of the chat.
-import { useEffect as useEff, useState as useSt } from 'react';
-let into: { id: number; f: (t: string) => void } | null = null, micState = { ready: false, hearing: false, working: false }, ids = 0;
-const micCmds = new Set<(c: 'start' | 'stop') => void>(), micSubs = new Set<() => void>();
-export const onMicCmd = (f: (c: 'start' | 'stop') => void) => { micCmds.add(f); return () => { micCmds.delete(f); }; };
-export const dictationTarget = () => into?.f || null;
-export const clearDictation = () => { if (into) { into = null; micSubs.forEach((f) => f()); } };
-export const setMicState = (st: Partial<typeof micState>) => { micState = { ...micState, ...st }; micSubs.forEach((f) => f()); };
-export function useDictation(onText: (t: string) => void) {
-  const [id] = useSt(() => ++ids); const [, tick] = useSt(0);
-  useEff(() => { const f = () => tick((n) => n + 1); micSubs.add(f); return () => { micSubs.delete(f); if (into?.id === id) into = null; }; }, []);
-  const mine = into?.id === id;
-  return { ready: micState.ready, on: mine && micState.hearing, busy: mine && micState.working,
-    toggle: () => { if (mine && micState.hearing) { micCmds.forEach((f) => f('stop')); return; } primeAudio(); into = { id, f: onText }; micSubs.forEach((f) => f()); micCmds.forEach((f) => f('start')); } };
-}
 // whether replies should be spoken with the chat out of sight (a microphone and a voice are there to carry the conversation)
 let aside = false; export const setChatAside = (v: boolean) => { aside = v; }; export const chatAside = () => aside;

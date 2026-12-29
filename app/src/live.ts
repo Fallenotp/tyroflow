@@ -6,10 +6,6 @@ const subs = new Set<() => void>();
 export const setSurface = (json: any) => { current = json; subs.forEach((f) => f()); };
 export const useSurface = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => current);
 
-// Changes to the chart (from the + button or from the AI's reply) go through here, so they are logged and re-applied on reopening.
-let applier: ((op: any) => void) | null = null;
-export const registerApplier = (f: ((op: any) => void) | null) => { applier = f; };
-export const applyOp = (op: any) => applier?.(op);
 
 // Which drop-down is open. Only one at a time.
 let openId: string | null = null;

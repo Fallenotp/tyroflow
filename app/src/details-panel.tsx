@@ -1,22 +1,24 @@
 // The Details panel: the full write-up of whichever step you last tapped, with more context than the quick drop-down.
 // When no step is chosen it is the blank page (which the AI can also write on).
-import { Grow } from './grow';
+import { Grow, Draft } from './grow';
 import { useEffect, useState } from 'react';
 import { Sparkles, Pencil, FileText, ArrowRight, Layers, X, Trash2 } from 'lucide-react';
-import { log, useRecord, withEdits } from './record';
+import { after, log, useRecord, withEdits, newId } from './record';
 import { KINDS, kindName } from './kinds';
 import { useSurface, setOpen, showPanel, askChat, usePageView, setPageView, closeStep , askAI, removeStepsNow } from './live';
 import { Speak, Dictate } from './speak';
 import { FlipPanel } from './flip-panel';
+
+const heard = (said: { k: string }[] = []) => said.map((x) => x.k);
 
 function FreePage({ id }: { id: string }) {
   const rec = useRecord();
   const text = rec.panelText[id] ?? '';
   return (
     <div className="freepage">
-      <div className="page-tools"><Dictate testid="page-mic" label="the blank page" onText={(t) => log('panel.text', { id, text: (text ? text.replace(/\s+$/, '') + ' ' : '') + t })} /></div>
-      <textarea key={rec.current + ':' + text} data-testid={`page-${id}`} defaultValue={text} placeholder="A blank page. Write anything you want to keep with this plan. Tap a step on the chart to see its details here instead." aria-label="Blank page"
-        onBlur={(e) => { if (e.target.value !== text) log('panel.text', { id, text: e.target.value }); }} />
+      <div className="page-tools"><Dictate key={`${rec.current}:${id}`} testid="page-mic" label="the blank page" onText={(t) => log('panel.text', { id, text: after(text, t), said: t }, rec.current)} /></div>
+      <Draft key={rec.current} said={rec.said[`page:${id}`]} data-testid={`page-${id}`} defaultValue={text} placeholder="A blank page. Write anything you want to keep with this plan. Tap a step on the chart to see its details here instead." aria-label="Blank page"
+        onBlur={(e) => { if (e.target.value !== text) log('panel.text', { id, text: e.target.value, heard: heard(rec.said[`page:${id}`]) }); }} />
     </div>
   );
 }
@@ -102,13 +104,13 @@ function DetailsFront({ id }: { id: string }) {
             </li>
           ))}
         </ul>
-        <form className="check-add" onSubmit={(e) => { e.preventDefault(); const i = (e.currentTarget.elements.namedItem('c') as HTMLInputElement); const v = i.value.trim(); if (v) { log('check.add', { box: nid, id: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, text: v }); i.value = ''; } }}>
+        <form className="check-add" onSubmit={(e) => { e.preventDefault(); const i = (e.currentTarget.elements.namedItem('c') as HTMLInputElement); const v = i.value.trim(); if (v) { log('check.add', { box: nid, id: newId('c'), text: v }); i.value = ''; } }}>
           <input name="c" data-testid="check-input" placeholder="Something to do, then Enter" aria-label="Add to the checklist" />
         </form>
-        <h2 className="with-mic">In detail <Dictate testid="detail-mic" label="the details of this step" onText={(t) => log('box.edit', { box: nid, fields: { detail: (detail ? detail.replace(/\s+$/, '') + ' ' : '') + t } })} /></h2>
-        <Grow key={nid + ':' + detail} className="detail-text" testid="detail-text" defaultValue={detail}
+        <h2 className="with-mic">In detail <Dictate key={`${rec.current}:${nid}`} testid="detail-mic" label="the details of this step" onText={(t) => log('box.edit', { box: nid, fields: { detail: after(detail, t) }, said: t, base: d.detail }, rec.current)} /></h2>
+        <Grow key={`${rec.current}:${nid}`} said={rec.said[`step:${nid}`]} className="detail-text" testid="detail-text" defaultValue={detail}
           placeholder="The fine detail of this step. Ask the AI to write it, or write your own."
-          onBlur={(e) => { if (e.target.value !== detail) log('box.edit', { box: nid, fields: { detail: e.target.value } }); }} />
+          onBlur={(e) => { if (e.target.value !== detail) log('box.edit', { box: nid, fields: { detail: e.target.value }, heard: heard(rec.said[`step:${nid}`]) }); }} />
         {(ins.length > 0 || outs.length > 0) && <h2>What comes in and goes out</h2>}
         {ins.map((x: any) => <div className="flowline" key={x.data?.id}><strong>From {nameOf(x.sourceNodeID)}:</strong> {x.data?.label || 'no words on the line yet'}{fact(x) && <span> {fact(x)}</span>}</div>)}
         {outs.map((x: any) => <div className={`flowline${x.data?.role === 'error' ? ' bad' : ''}`} key={x.data?.id}><strong>{x.data?.role === 'error' ? 'Back to' : 'To'} {nameOf(x.targetNodeID)}:</strong> {x.data?.label || 'no words on the line yet'}{fact(x) && <span> {fact(x)}</span>}</div>)}

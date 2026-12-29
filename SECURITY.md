@@ -25,7 +25,7 @@ A model or voice service that needs a key must use HTTPS or run on this computer
 
 ## Usage sharing
 
-When a receiver is set up, the helper sends usage numbers to the person who maintains Tyroflow. Sharing starts on. Tyroflow shows a notice the first time you open it in a browser. You can turn sharing off in **Settings → Usage sharing** or in the tour. Your choice applies to every device that opens this Tyroflow and stays in effect after a restart.
+When a receiver is set up, the helper sends usage numbers to the person who maintains Tyroflow. Sharing starts off. Tyroflow says so in a notice the first time you open it in a browser. You can turn sharing on, and off again, in **Settings → Usage sharing** or in the tour. Your choice applies to every device that opens this Tyroflow and stays in effect after a restart.
 
 The helper attempts one JSON report for each completed operation that it measures for its back-end notes. Each report contains six whole numbers.
 

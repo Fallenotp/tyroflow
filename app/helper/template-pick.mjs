@@ -23,7 +23,7 @@ export function pickTemplate(job, { script = SCRIPT, python = PYTHON, timeout = 
     const child = spawn(python, [script, '--', String(job).slice(0, 4000)], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
     const stop = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch {} };
     const timer = setTimeout(() => { stop(); done(NONE); }, timeout);
-    child.stdout.on('data', (d) => { if (out.length < 20000) out += d; });
+    child.stdout.setEncoding('utf8').on('data', (d) => { if (out.length < 20000) out += d; });
     child.on('error', () => { clearTimeout(timer); done(NONE); });
     child.on('close', (code) => { clearTimeout(timer); done(code === 0 ? read(out) : NONE); });
   });

@@ -61,7 +61,11 @@ class Receiver(BaseHTTPRequestHandler):
 
 def call(path: str, body: dict | None = None, timeout: float = 30) -> dict:
     data = None if body is None else json.dumps(body).encode()
-    req = Request(BASE + path, data=data, headers={"content-type": "application/json"})
+    headers = {"content-type": "application/json"}
+    if path == "/api/usage" and body is not None:  # as the page does: it says which choice it knows
+        with urlopen(BASE + path, timeout=timeout) as response:
+            headers["if-match"] = response.headers["etag"]
+    req = Request(BASE + path, data=data, headers=headers)
     with urlopen(req, timeout=timeout) as response:
         return json.load(response)
 
@@ -276,20 +280,24 @@ def main() -> None:
         try:
             with helper(folder, ""):
                 assert ask()["ok"]
-                assert call("/api/usage") == {"enabled": True, "configured": False}
-                expect_rejected_setting({"enabled": False}, 415)
+                assert call("/api/usage") == {"enabled": False, "configured": False}
+                expect_rejected_setting({"enabled": True}, 415)
                 expect_rejected_setting(
-                    {"enabled": False}, 401,
+                    {"enabled": True}, 401,
                     **{"content-type": "application/json", "x-forwarded-for": "192.0.2.5"},
                 )
                 expect_rejected_setting(
-                    {"enabled": "false"}, 400, **{"content-type": "application/json"},
+                    {"enabled": "true"}, 400, **{"content-type": "application/json"},
                 )
-                assert call("/api/usage")["enabled"] is True
+                assert call("/api/usage")["enabled"] is False
                 expect_no_report()
-            print("PASS default on with an empty URL sends nothing")
+            print("PASS default off, and an empty URL sends nothing")
 
             with helper(folder, SINK + "/usage"):
+                assert ask()["ok"]
+                expect_no_report()
+                print("PASS nothing is sent to a receiver before a person turns sharing on")
+                assert call("/api/usage", {"enabled": True})["enabled"] is True
                 expect_no_report()
                 with ThreadPoolExecutor(max_workers=1) as pool:
                     HOLD_REPLY.clear()

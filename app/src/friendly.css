@@ -198,6 +198,8 @@ html, body, #root { font-size: 15px; letter-spacing: 0.005em; }
 
 /* the page itself never pinch-zooms; only the chart does */
 html, body { touch-action: pan-x pan-y; overscroll-behavior: none; }
+/* two quick taps on Send are taps: Safari takes them for a double tap otherwise, and nothing is sent */
+.send { touch-action: manipulation; }
 .chart, .chart * { touch-action: none; }
 .drop, .drop * { touch-action: pan-y; }
 

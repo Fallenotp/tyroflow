@@ -8,7 +8,7 @@ work=$(mktemp -d) || held "no temporary folder"
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' INT TERM
 (cd "$src" && tar cf - --exclude .git --exclude node_modules --exclude app/data --exclude app/dist .) | tar xf - -C "$work" || held "the folder could not be copied"
-# the copy's own packages, else the live app's (only linked and read)
+# the copy's own packages, else a running Tyroflow's (only linked and read)
 mods="$src/app/node_modules"; [ -e "$mods" ] || mods=${TYROFLOW_NODE_MODULES:-"$src/app/node_modules"}
 [ -d "$work/app" ] && [ -e "$mods" ] && ln -s "$mods" "$work/app/node_modules"
 export PYTHONDONTWRITEBYTECODE=1

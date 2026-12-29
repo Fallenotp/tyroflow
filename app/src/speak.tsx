@@ -1,7 +1,8 @@
 // One small speaker button. Reads the text aloud with whichever voice the app has (see voice.ts).
 import { useEffect, useRef, useState } from 'react';
 import { Volume2, Square, Mic } from 'lucide-react';
-import { sayAloud, hush, primeAudio, useDictation } from './voice';
+import { sayAloud, hush, primeAudio } from './voice';
+import { useMicrophone } from './mic';
 
 export function Speak({ text, label }: { text: string; label: string }) {
   const [on, setOn] = useState(false);
@@ -22,10 +23,11 @@ export function Speak({ text, label }: { text: string; label: string }) {
 }
 
 // A small microphone for a text box: press, say it, press again. What was said is handed to the box.
+// It writes to the plan itself. Give it a key for what it writes to, so it never changes its mind about where the words go.
 export function Dictate({ onText, label, testid }: { onText: (t: string) => void; label: string; testid: string }) {
-  const d = useDictation(onText); if (!d.ready) return null;
+  const d = useMicrophone(onText, { lasting: true }); if (!d.ready) return null;
   return (
-    <button type="button" className={`speak mic${d.on ? ' on' : ''}`} data-testid={testid} aria-pressed={d.on} disabled={d.busy} aria-label={d.on ? 'Stop listening' : `Say it instead of typing: ${label}`} title={d.on ? 'Stop listening' : 'Say it instead of typing'} onClick={(e) => { e.stopPropagation(); d.toggle(); }}>
+    <button ref={d.button} type="button" className={`speak mic${d.on ? ' on' : ''}`} data-testid={testid} aria-pressed={d.on} disabled={d.busy} aria-label={d.on ? 'Stop listening' : `Say it instead of typing: ${label}`} title={d.on ? 'Stop listening' : 'Say it instead of typing'} onClick={(e) => { e.stopPropagation(); d.toggle(); }}>
       <Mic size={16} strokeWidth={1.5} />
     </button>
   );

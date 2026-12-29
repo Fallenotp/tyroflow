@@ -3,7 +3,7 @@ import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Group, Panel, Separator, useGroupRef } from 'react-resizable-panels';
 import { Moon, Sun, Download, Layers, Plus, Pencil, Trash2, Check, MessageCircle, Workflow, StickyNote, FileText, PanelRight, PanelLeftClose, PanelRightClose, BookOpen, Columns3, X } from 'lucide-react';
 const TAB_ICON: Record<string, any> = { chat: MessageCircle, canvas: Workflow, scratch: StickyNote, extra1: FileText, extra2: BookOpen };
-import { log, useRecord, currentEvents, currentState, stateBefore, startsFromSample } from './record';
+import { log, useRecord, currentEvents, currentState, stateBefore, startsFromSample, newId } from './record';
 import { chartAt, changes, type Mini } from './chart-at';
 import { useMemo } from 'react';
 import { api } from './claude-runtime';
@@ -16,6 +16,7 @@ import { History as HistoryIcon, Image as ImageIcon, ArrowLeft } from 'lucide-re
 import { setOpen, onShow } from './live';
 import { cap } from './claude-runtime';
 import { useTheme } from './theme';
+import { SavingNote } from './saving-note';
 import { UsageNotice } from './usage';
 import './shell.css';
 
@@ -72,15 +73,18 @@ function HistoryList({ onBack }: { onBack: () => void }) {
   const rec = useRecord();
   const [compare, setCompare] = useState<string | null>(null);
   const sample = startsFromSample(rec.current);
-  const now = useMemo(() => chartAt(rec.ops, sample, rec.edits), [rec.ops, rec.edits, sample]);
+  // A move is drawn in the layout it was made in, the wide chart or the single column; everything else in the one on the screen.
+  const here = document.querySelector('[data-testid="chart"]')?.getAttribute('data-mode') === 'narrow';
+  // undoing or redoing a move is about that move
+  const layout = (e: any, s = e && stateBefore(e.k)) => { const op = e?.type === 'chart.undo' ? s?.ops[e.of ? s.opKeys.indexOf(e.of) : s.ops.length - 1] : e?.type === 'chart.redo' ? s?.undone[e.back ? s.undoneBy.lastIndexOf(e.back) : s.undone.length - 1] : e?.op; return op?.op === 'move' ? !!op.narrow : here; };
   // the chart as it was just before each change to it, drawn small
   const before = useMemo(() => {
     const out = new Map<string, Mini>();
-    currentEvents().filter((e) => CHART_CHANGE.has(e.type)).slice(-40).forEach((e) => { const s = stateBefore(e.k); if (s) out.set(e.k, chartAt(s.ops, sample, s.edits)); });
+    currentEvents().filter((e) => CHART_CHANGE.has(e.type)).slice(-40).forEach((e) => { const s = stateBefore(e.k); if (s) out.set(e.k, chartAt(s.ops, sample, s.edits, layout(e, s))); });
     return out;
-  }, [rec, sample]);
+  }, [rec, sample, here]);
   if (compare && before.has(compare)) {
-    const b = before.get(compare)!; const d = changes(b, now);
+    const b = before.get(compare)!, now = chartAt(rec.ops, sample, rec.edits, layout(currentEvents().find((e) => e.k === compare))); const d = changes(b, now);
     const parts = [d.added.length && `Added since: ${d.added.slice(0, 5).join(', ')}${d.added.length > 5 ? ` and ${d.added.length - 5} more` : ''}.`, d.removed.length && `Removed since: ${d.removed.slice(0, 5).join(', ')}${d.removed.length > 5 ? ` and ${d.removed.length - 5} more` : ''}.`, d.renamed.length && `Renamed: ${d.renamed.slice(0, 5).join(', ')}.`, d.moved > 0 && `${d.moved} ${d.moved === 1 ? 'step has' : 'steps have'} moved.`, d.lines !== 0 && `${Math.abs(d.lines)} ${Math.abs(d.lines) === 1 ? 'line' : 'lines'} ${d.lines > 0 ? 'added' : 'removed'}.`].filter(Boolean) as string[];
     return (
       <div className="history" data-testid="compare">
@@ -177,7 +181,7 @@ function Plans({ onClose }: { onClose: () => void }) {
   const top = (id: string): string => { const p = rec.plans.find((x) => x.id === id); return p?.parent ? top(p.parent) : id; };
   const here = top(rec.current);
   const inClaude = !!(window as any).claude?.use;
-  const nid = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+  const nid = () => newId('p');
   const make = () => { const n = name.trim() || 'New plan'; log('plan.new', { id: nid(), name: n }); setName(''); setOpen(null); onClose(); };
   // a copy carries everything the plan has now, including the charts inside its steps, then goes its own way
   const copy = (p: any) => {
@@ -430,7 +434,7 @@ export function Shell({ panels, talk }: { panels: Record<PanelId, ReactNode>; ta
   if (phone) {
     return (
       <div className="shell phone">
-        <UsageNotice />
+        <SavingNote /><UsageNotice />
         <div className="shell-body">
           {(Object.keys(LABELS) as PanelId[]).map((id) => (
             <div key={id} className="shell-pane" data-testid={`pane-${id}`} hidden={phoneTab !== id}>
@@ -446,7 +450,7 @@ export function Shell({ panels, talk }: { panels: Record<PanelId, ReactNode>; ta
   return (
     <div className="shell">
       {bar}
-      <UsageNotice />
+      <SavingNote /><UsageNotice />
       <Group className="shell-body" orientation="horizontal" key={order.join()} groupRef={groupRef}>
         {shown.flatMap((id, i) => {
           const els = [

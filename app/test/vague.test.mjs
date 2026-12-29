@@ -414,7 +414,7 @@ test('a focused reframe shows the person one plain line; every other case shows 
 
 test('the page hands the chat to the skill guide and shows a focused reframe through shownReframe; the skill texts are untouched', () => {
   const page = readFileSync(new URL('../src/side-panels.tsx', import.meta.url), 'utf8');
-  assert.ok(/skillGuide\(planningOf\(currentState\(\)\), rec\.switches \|\| \{\}, papersOf\(currentState\(\)\), rec\.chat\)/.test(page), 'skillGuide is given the chat');
+  assert.ok(/skillGuide\(planningOf\(now\), rec\.switches \|\| \{\}, papersOf\(now\), rec\.chat\)/.test(page), 'skillGuide is given the chat');
   assert.ok(/shownReframe\(/.test(page), 'a focused reframe goes through shownReframe');
   assert.ok(/import \{[^}]*\bshownReframe\b[^}]*\} from '\.\/idea-skills'/.test(page), 'shownReframe is imported from idea-skills');
 });

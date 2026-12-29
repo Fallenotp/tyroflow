@@ -35,11 +35,10 @@ def center(box: dict[str, float]) -> Point:
 
 
 def ops(page: Page, kind: str) -> list[dict]:
-    raw = page.evaluate("localStorage.getItem('flowchart.log') || ''")
-    return [
-        event["op"] for line in raw.splitlines() if (event := json.loads(line))
-        .get("op", {}).get("op") == kind
-    ]
+    # the changes from before are in one long list, the new ones each in an entry of their own
+    events = page.evaluate("""() => [...(localStorage.getItem('flowchart.log') || '').split('\\n').filter(Boolean).map((l) => JSON.parse(l)),
+        ...Object.keys(localStorage).filter(k => k.startsWith('flowchart.change.')).map(k => JSON.parse(localStorage[k])).sort((a, b) => a.t - b.t)]""")
+    return [event["op"] for event in events if event.get("op", {}).get("op") == kind]
 
 
 def swipe(page: Page, start: Point, end: Point, *,

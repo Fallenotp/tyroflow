@@ -1,6 +1,6 @@
 import { TransformData, type FreeLayoutPluginContext } from '@flowgram.ai/free-layout-editor';
 import { playful } from './buildup';
-import { applyOp, removeStepsNow } from './live';
+import { removeStepsNow } from './live';
 import { currentState, log } from './record';
 
 type Point = { x: number; y: number };
@@ -121,7 +121,6 @@ export function flickStep(ctx: FreeLayoutPluginContext, step: HTMLElement, flick
     moves: [{ id, x: Math.round(x + dx / scale), y: Math.round(y + dy / scale) }],
   };
   log('chart.op', { op });
-  applyOp(op);
   if (motion()) {
     const arrive = { transform: 'none' };
     const from = { transform: translate(-dx / scale, -dy / scale) };
@@ -198,9 +197,8 @@ export function grapple(ctx: FreeLayoutPluginContext, step: HTMLElement, side: S
   const plan = currentState().current;
   const land = () => {
     if (currentState().current !== plan || !step.isConnected || target.disposed || hasLine()) return;
-    const op = { op: 'add_line', from, to, words: '', fromPort: `out-${side}`, toPort: `in-${face}` };
+    const op = { op: 'add_line', from, to, words: '', fromPort: `out-${side}`, toPort: `in-${face}`, narrow: host.closest('[data-mode]')?.getAttribute('data-mode') === 'narrow' };
     log('chart.op', { op });
-    applyOp(op);
   };
   if (motion()) shoot(host, origin, edgeCenter(nearest.rect, face), true, land);
   else land();

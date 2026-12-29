@@ -5,12 +5,12 @@ import { useClientContext } from '@flowgram.ai/free-layout-editor';
 import type { LineRenderProps } from '@flowgram.ai/free-lines-plugin';
 import { X, Trash2, Sparkles, Pencil } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { BUILT_IN, DEFAULT_FIELDS, type Field } from './record';
+import { BUILT_IN, DEFAULT_FIELDS, type Field, newId } from './record';
 import { Settings2, Plus, Eye, EyeOff, RotateCcw } from 'lucide-react';
 import { Speak } from './speak';
 import { log, useRecord } from './record';
 import { lineWait } from './buildup';
-import { useOpen, setOpen, isPhone, applyOp, showPanel, askChat, useKeepInView, useSurface , askAI } from './live';
+import { useOpen, setOpen, isPhone, showPanel, askChat, useKeepInView, useSurface , askAI } from './live';
 
 const quiet = { onMouseDown: (e: any) => e.stopPropagation(), onKeyDown: (e: any) => e.stopPropagation() };
 export function LineLabel({ line }: LineRenderProps) {
@@ -37,7 +37,7 @@ export function LineLabel({ line }: LineRenderProps) {
   const editing = openId === `lineedit:${d.id}`;
   const phone = isPhone();
   const sheet = (el: any) => (phone ? createPortal(el, document.body) : el);
-  const remove = () => { const op = { op: 'remove_line', id: d.id }; setOpen(null); setTimeout(() => { log('chart.op', { op }); log('point', { id: null }); applyOp(op); }, 0); };
+  const remove = () => { const op = { op: 'remove_line', id: d.id }; setOpen(null); setTimeout(() => { log('chart.op', { op }); log('point', { id: null }); }, 0); };
   const from = (line.from as any)?.getExtInfo?.()?.label, to = (line.to as any)?.getExtInfo?.()?.label;
   const fromName = rec.edits[(line.from as any)?.id]?.name ?? (line.from as any)?.toJSON?.()?.data?.label ?? from ?? 'the step before';
   const toName = rec.edits[(line.to as any)?.id]?.name ?? (line.to as any)?.toJSON?.()?.data?.label ?? to ?? 'the next step';
@@ -49,17 +49,17 @@ export function LineLabel({ line }: LineRenderProps) {
   const setFail = (v: string) => {
     if (v !== (c.onFail ?? '')) log('contract.set', { line: d.id, field: 'onFail', value: v });
     // choosing "go back" also draws the red line back on the chart
-    if (v === CHOICES[0] && fromId && toId && d.role !== 'error') { const op = { op: 'add_line', id: `${d.id}_back`, from: toId, to: fromId, words: 'not good enough', fails: true }; log('chart.op', { op }); applyOp(op); }
+    if (v === CHOICES[0] && fromId && toId && d.role !== 'error') { const op = { op: 'add_line', id: `${d.id}_back`, from: toId, to: fromId, words: 'not good enough', fails: true }; log('chart.op', { op }); }
   };
   const steps = (surface.nodes || []).map((n: any) => ({ id: n.id, name: rec.edits[n.id]?.name ?? n.data?.label }));
   // moving a line: take it off and put it back between the new pair, keeping its words and its handoff
   const move = (from: string, to: string) => {
     if (!from || !to || from === to || (from === fromId && to === toId)) return;
     setOpen(null);
-    setTimeout(() => { const off = { op: 'remove_line', id: d.id }; log('chart.op', { op: off }); applyOp(off); const on = { op: 'add_line', id: d.id, from, to, words, fails: d.role === 'error' }; log('chart.op', { op: on }); applyOp(on); }, 0);
+    setTimeout(() => { const off = { op: 'remove_line', id: d.id }; log('chart.op', { op: off }); const on = { op: 'add_line', id: d.id, from, to, words, fails: d.role === 'error' }; log('chart.op', { op: on }); }, 0);
   };
   const KINDS: [string, string, string][] = [['main', 'Normal: work goes on to the next step', ''], ['error', 'Red: goes back if it fails', 'goes back if it fails'], ['branch', 'Amber: only happens sometimes', 'only sometimes'], ['async', 'Blue: happens in the background', 'in the background'], ['return', 'Green: sends an answer back', 'sends an answer back']];
-  const setKind = (role: string) => { if (role === (d.role || 'main')) return; const op = { op: 'line_kind', id: d.id, role }; log('chart.op', { op }); applyOp(op); };
+  const setKind = (role: string) => { if (role === (d.role || 'main')) return; const op = { op: 'line_kind', id: d.id, role }; log('chart.op', { op }); };
   const pointAt = () => log('point', { kind: 'line', id: d.id, label: `${fromName} to ${toName}` });
   const edit = () => { setOpen(`lineedit:${d.id}`); pointAt(); };
   const aiFill = () => { log('point', { kind: 'line', id: d.id, label: `${fromName} to ${toName}` }); setOpen(null); askAI('Fill in this handoff for me: what it is for, how to tell it is good enough, and what should happen if it is not. Then tell me in one or two sentences what you put.'); };
@@ -70,9 +70,14 @@ export function LineLabel({ line }: LineRenderProps) {
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => { e.stopPropagation(); if (hold.current === 'done') { hold.current = null; return; } if (editing) return; setOpen(open ? null : `line:${d.id}`); pointAt(); }}
         onDoubleClick={(e) => { e.stopPropagation(); edit(); }}
-        onTouchStart={() => { hold.current = setTimeout(() => { hold.current = 'done'; edit(); }, 550); }}
-        onTouchMove={() => { if (hold.current !== 'done') clearTimeout(hold.current); }}
-        onTouchEnd={() => { if (hold.current !== 'done') clearTimeout(hold.current); }}
+        onTouchStart={(e) => {
+          if (e.touches.length > 1) return;
+          hold.current = setTimeout(() => { hold.current = 'done'; over(); edit(); }, 550);
+          // Heard on the window: the chart keeps a pinch to itself, and then the words never learn that the finger moved or was joined by another
+          const ends = ['touchstart', 'touchmove', 'touchend', 'touchcancel'], over = () => ends.forEach((n) => window.removeEventListener(n, stop, true));
+          const stop = () => { if (hold.current !== 'done') clearTimeout(hold.current); over(); };
+          ends.forEach((n) => window.addEventListener(n, stop, true));
+        }}
         title="Click to read this handoff. Double-click, or press and hold, to edit it"
       >
         {words || <em className="add-words">add words</em>}{has('grade') && !c.grade && <span className="nograde" data-testid={`nograde-${d.id}`} aria-label="No passing grade yet" title="No passing grade yet" />}
@@ -144,7 +149,7 @@ export function LineLabel({ line }: LineRenderProps) {
                   {fields.filter((f) => f.gone).map((f) => <button key={f.id} data-testid={`field-restore-${f.id}`} title="Bring this question back, with the answers it had" onClick={() => setFields(fields.map((x) => (x.id === f.id ? { ...x, gone: false } : x)))}><RotateCcw size={12} strokeWidth={1.75} />{f.label}</button>)}
                 </div>
               )}
-              <form onSubmit={(e) => { e.preventDefault(); const inp = e.currentTarget.elements.namedItem('q') as HTMLInputElement; const v = inp.value.trim(); if (!v) return; setFields([...fields, { id: `q${Date.now().toString(36)}`, label: v }]); inp.value = ''; }}>
+              <form onSubmit={(e) => { e.preventDefault(); const inp = e.currentTarget.elements.namedItem('q') as HTMLInputElement; const v = inp.value.trim(); if (!v) return; setFields([...fields, { id: newId('q'), label: v }]); inp.value = ''; }}>
                 <input name="q" data-testid="field-new" placeholder="Add your own question, then Enter" aria-label="Add your own question" onKeyDown={(e) => e.stopPropagation()} />
                 <button type="submit" aria-label="Add the question" data-testid="field-add"><Plus size={14} strokeWidth={2} /></button>
               </form>
